@@ -529,11 +529,28 @@ const desmontagem = {
             }
         }
 
+        // --- PREVENIR TROCO DUPLICADO ---
+        // Verificar se já existe uma desmontagem para este evento no histórico
+        const inputLowerCase = input.toLowerCase();
+        const existingDisassembly = (this.historyData || []).find(d => 
+            !d.is_pending && 
+            d.event_name && 
+            d.event_name.trim().toLowerCase() === inputLowerCase
+        );
+
+        if (existingDisassembly) {
+            this.closeModal();
+            utils.showToast('Retomando desmontagem existente...', 'info');
+            return this.editDisassembly(existingDisassembly.id);
+        }
+        // --------------------------------
+
         this.eventName = input;
         this.totalValue = 0;
         this.scannedLabels = [];
         this.looseChangeEntries = [];
         this._lcNextId = 1;
+        this.editingId = null; // Garantir nova desmontagem
         this.closeModal();
 
         document.getElementById('btnStartDesmontagem').classList.add('hidden');
