@@ -154,7 +154,7 @@ const etiquetaModule = {
         }
 
         return `
-      <tr style="cursor: pointer; background-color: var(--bg-surface); border-left: 4px solid var(--primary-color);" 
+      <tr style="cursor: pointer; font-size: 0.85rem; background-color: var(--bg-surface); border-left: 4px solid var(--primary-color);" 
           onclick="etiquetaModule.toggleGroupSelect(event, ${group.id})" >
         <td style="text-align: center;">
           <input type="checkbox" 
@@ -168,7 +168,7 @@ const etiquetaModule = {
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>${base.note_type}</strong></td>
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>${this.formatCurrency(totalValue)}</strong> <small>(${count}x)</small></td>
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background:#555;">${count} códigos</span></td>
-        <td style="white-space: nowrap;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${utils.formatDateTime(base.generation_datetime)}</td>
+        <td style="text-align: center; line-height: 1.2;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${utils.formatDateTime(base.generation_datetime).replace(' ', '<br>')}</td>
         <td style="display: none;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.time_matches ? '✓ Sim' : '✗ Não'}</td>
         <td style="display: none;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.room_time ? utils.formatDateTime(base.room_time) : '-'}</td>
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.created_by_username}</td>
@@ -217,7 +217,7 @@ const etiquetaModule = {
         
         return `
       <tr class="${rowClass}" 
-          onclick="etiquetaModule.toggleRowSelect(event, ${label.id})" style="cursor: pointer; ${isSubRow ? 'background-color: var(--bg-secondary);' : ''}">
+          onclick="etiquetaModule.toggleRowSelect(event, ${label.id})" style="cursor: pointer; font-size: 0.85rem; ${isSubRow ? 'background-color: var(--bg-secondary);' : ''}">
         <td style="text-align: center;">
           <input type="checkbox" 
                  ${isSelected ? 'checked' : ''} 
@@ -230,7 +230,7 @@ const etiquetaModule = {
         <td><strong>${label.note_type}</strong></td>
         <td style="white-space: nowrap;">${this.formatCurrency(value)}</td>
         <td><small>${label.code || '-'}</small></td>
-        <td style="white-space: nowrap;">${utils.formatDateTime(label.generation_datetime)}</td>
+        <td style="text-align: center; line-height: 1.2;">${utils.formatDateTime(label.generation_datetime).replace(' ', '<br>')}</td>
         <td style="display: none;">${label.time_matches ? '✓ Sim' : '✗ Não'}</td>
         <td style="display: none;">${label.room_time ? utils.formatDateTime(label.room_time) : '-'}</td>
         <td>${label.created_by_username}</td>
