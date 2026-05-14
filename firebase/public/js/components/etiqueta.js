@@ -146,10 +146,12 @@ const etiquetaModule = {
             const allAguardando = activeItems.every(l => l.status === 'aguardando' || !l.status);
             const allConsumida = activeItems.every(l => l.status === 'consumida');
             const allReuso = activeItems.every(l => l.status === 'em reutilizacao');
+            const allMontada = activeItems.every(l => l.status === 'montada');
             
             if (allAguardando) statusHtml = '<span class="badge" style="background: #95a5a6; color: white;">Aguardando</span>';
-            else if (allConsumida) statusHtml = '<span class="badge badge-success">Consumida</span>';
+            else if (allConsumida) statusHtml = '<span class="badge badge-error">Consumida</span>';
             else if (allReuso) statusHtml = '<span class="badge badge-warning">Em Reutilização</span>';
+            else if (allMontada) statusHtml = '<span class="badge badge-info">Montada</span>';
             else statusHtml = '<span class="badge" style="background: #7f8c8d; color: white;">Misto</span>';
         }
 
@@ -215,8 +217,9 @@ const etiquetaModule = {
         } else {
             const st = label.status || 'aguardando';
             if (st === 'aguardando') statusHtml = '<span class="badge" style="background: #95a5a6; color: white;">Aguardando</span>';
-            else if (st === 'consumida') statusHtml = '<span class="badge badge-success">Consumida</span>';
+            else if (st === 'consumida') statusHtml = '<span class="badge badge-error">Consumida</span>';
             else if (st === 'em reutilizacao') statusHtml = '<span class="badge badge-warning">Em Reutilização</span>';
+            else if (st === 'montada') statusHtml = '<span class="badge badge-info">Montada</span>';
             else statusHtml = `<span class="badge" style="background: #7f8c8d; color: white; text-transform: capitalize;">${st}</span>`;
         }
         

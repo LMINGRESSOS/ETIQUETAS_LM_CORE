@@ -143,13 +143,17 @@ const dashboard = {
         const activeItems = group.items.filter(l => !l.deleted_at);
         const allDesfeitas = activeItems.length > 0 && activeItems.every(l => l.status === 'desfeita');
         const allReutilizacao = activeItems.length > 0 && activeItems.every(l => l.status === 'em reutilizacao');
+        const allMontada = activeItems.length > 0 && activeItems.every(l => l.status === 'montada');
+        const allConsumida = activeItems.length > 0 && activeItems.every(l => l.status === 'consumida');
         const someDesfeitas = activeItems.some(l => l.status === 'desfeita');
         const someReutilizacao = activeItems.some(l => l.status === 'em reutilizacao');
 
         let lifecycleBadge = '';
         if (!allDeleted) {
             if (allDesfeitas) lifecycleBadge = '<span class="badge" style="background-color: var(--warning-color); color: white; padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">⚠️ Lote Desfeito</span>';
-            else if (allReutilizacao) lifecycleBadge = '<span class="badge badge-info" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">🔄 Em Reutilização</span>';
+            else if (allConsumida) lifecycleBadge = '<span class="badge badge-error" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">❌ Consumido</span>';
+            else if (allReutilizacao) lifecycleBadge = '<span class="badge badge-warning" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">🔄 Em Reutilização</span>';
+            else if (allMontada) lifecycleBadge = '<span class="badge badge-info" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">📦 Montado</span>';
             else if (someDesfeitas || someReutilizacao) lifecycleBadge = '<span class="badge badge-secondary" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">Misto</span>';
         }
 
@@ -209,7 +213,9 @@ const dashboard = {
         let lifecycleBadge = '';
         if (!isDeleted) {
             if (label.status === 'desfeita') lifecycleBadge = '<span class="badge" style="background-color: var(--warning-color); color: white; padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">⚠️ Desfeita</span>';
-            else if (label.status === 'em reutilizacao') lifecycleBadge = '<span class="badge badge-info" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">🔄 Em Reutilização</span>';
+            else if (label.status === 'consumida') lifecycleBadge = '<span class="badge badge-error" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">❌ Consumida</span>';
+            else if (label.status === 'em reutilizacao') lifecycleBadge = '<span class="badge badge-warning" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">🔄 Em Reutilização</span>';
+            else if (label.status === 'montada') lifecycleBadge = '<span class="badge badge-info" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 0.5rem;">📦 Montada</span>';
         }
 
         const indentStr = isSubRow ? '<span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">↳</span>' : '';
