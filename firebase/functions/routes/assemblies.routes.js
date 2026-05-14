@@ -180,11 +180,11 @@ router.get('/', async (req, res) => {
         
         const assemblies = await db.all(sql, params);
         
-        // Count photos per assembly
-        const allPhotos = await db.all('SELECT assembly_id FROM assembly_photos');
+        // Count photos per assembly efficiently
+        const photoCountsRaw = await db.all('SELECT assembly_id, COUNT(id) as count FROM assembly_photos GROUP BY assembly_id');
         const photoCounts = {};
-        allPhotos.forEach(p => {
-            photoCounts[p.assembly_id] = (photoCounts[p.assembly_id] || 0) + 1;
+        photoCountsRaw.forEach(p => {
+            photoCounts[p.assembly_id] = p.count;
         });
         assemblies.forEach(a => {
             a.photo_count = photoCounts[a.id] || 0;
@@ -206,12 +206,12 @@ router.get('/', async (req, res) => {
         const labelMap = {};
         const idArray = Array.from(labelIds);
         
-        // Buscar as etiquetas em lotes (chunks) para nÃ£o sobrecarregar
-        const chunkSize = 50;
+        // Buscar as etiquetas em lotes de 30 (limite nativo do Firestore IN)
+        const chunkSize = 30;
         for (let i = 0; i < idArray.length; i += chunkSize) {
             const chunk = idArray.slice(i, i + chunkSize);
-            const promises = chunk.map(id => db.get("SELECT id, code, note_type, status FROM labels WHERE id = ?", [id]));
-            const fetchedLabels = await Promise.all(promises);
+            const placeholders = chunk.map(() => '?').join(',');
+            const fetchedLabels = await db.all(`SELECT id, code, note_type, status FROM labels WHERE id IN (${placeholders})`, chunk);
             fetchedLabels.forEach(l => {
                 if (l) labelMap[l.id] = l;
             });

@@ -1,4 +1,4 @@
-﻿const express = require('express');
+const express = require('express');
 const router = express.Router();
 const authService = require('../auth');
 const db = require('../database');
@@ -9,7 +9,7 @@ router.use(authService.authMiddleware.bind(authService));
 // Listar todas as etiquetas
 router.get('/', async (req, res) => {
     try {
-        const { note_type, start_date, end_date, created_by, show_deleted, view } = req.query;
+        const { note_type, start_date, end_date, created_by, show_deleted, view, source, status } = req.query;
         let sql = `
       SELECT l.*, u.username as created_by_username,
              du.username as deleted_by_username
@@ -53,6 +53,24 @@ router.get('/', async (req, res) => {
         if (end_date) {
             sql += ' AND DATE(l.generation_datetime) <= DATE(?)';
             params.push(end_date);
+        }
+
+        if (source) {
+            if (source === 'desmontagem') {
+                sql += " AND (l.source = 'desmontagem' OR l.source IS NULL OR l.source = '')";
+            } else {
+                sql += ' AND l.source = ?';
+                params.push(source);
+            }
+        }
+
+        if (status) {
+            if (status === 'aguardando') {
+                sql += " AND (l.status = 'aguardando' OR l.status IS NULL OR l.status = '')";
+            } else {
+                sql += ' AND l.status = ?';
+                params.push(status);
+            }
         }
 
         if (req.query.search) {

@@ -103,7 +103,10 @@ const calculoTrocoModule = {
               <input type="number" id="ct-b17" value="" placeholder="ex: 50" step="0.5" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
             </div>
           </div>
-          <button id="ct-btnCriarMontagem" onclick="calculoTrocoModule.openCreateModal()" style="margin-top: 0.8rem; width: 100%; padding: 0.6rem; background: #00b050; color: white; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: background 0.2s;">📦 Criar Previsão de Troco p/ Evento</button>
+          <div style="display: flex; gap: 0.5rem; margin-top: 0.8rem;">
+            <button id="ct-btnCriarMontagem" onclick="calculoTrocoModule.openCreateModal()" style="flex: 2; padding: 0.6rem; background: #00b050; color: white; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: background 0.2s;">📦 Criar Previsão</button>
+            <button id="ct-btnClonarMontagem" onclick="calculoTrocoModule.openCloneModal()" style="flex: 1; padding: 0.6rem; background: #3b82f6; color: white; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: background 0.2s;">🔄 Clonar Evento</button>
+          </div>
         </div>
 
         <!-- Resultados -->
@@ -139,6 +142,23 @@ const calculoTrocoModule = {
         </div>
       </div>
 
+      <!-- Modal Clonar -->
+      <div id="ct-clonarModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
+        <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
+          <h3 style="margin: 0 0 1rem 0;">Clonar Evento Anterior</h3>
+          <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1rem;">Selecione um evento. As quantidades finais de etiquetas (blocos e avulsos) serão importadas, substituindo os cálculos atuais.</p>
+          <div class="input-group">
+            <label>Busque o Evento (Últimos 7 dias)</label>
+            <input type="text" id="ct-modalCloneInput" list="ct-modalCloneDatalist" class="form-control" placeholder="Digite para buscar ou selecione..." style="width: 100%; padding: 0.5rem; border-radius: 6px;" autocomplete="off">
+            <datalist id="ct-modalCloneDatalist"></datalist>
+          </div>
+          <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+            <button onclick="document.getElementById('ct-clonarModal').style.display='none'" style="flex:1; padding: 0.5rem; background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">Cancelar</button>
+            <button onclick="calculoTrocoModule.confirmClone()" style="flex:1; padding: 0.5rem; background: #3b82f6; color: white; border: none; border-radius: 6px; font-weight: 700; cursor: pointer;">Clonar</button>
+          </div>
+        </div>
+      </div>
+      
       <!-- Modal Criar Montagem -->
       <div id="ct-criarModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
         <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
@@ -543,6 +563,112 @@ const calculoTrocoModule = {
   closeCreateModal() {
     const modal = document.getElementById('ct-criarModal');
     if (modal) modal.style.display = 'none';
+  },
+
+  async openCloneModal() {
+      const modal = document.getElementById('ct-clonarModal');
+      const input = document.getElementById('ct-modalCloneInput');
+      const datalist = document.getElementById('ct-modalCloneDatalist');
+      if (modal) modal.style.display = 'flex';
+      if (input && datalist) {
+          input.value = '';
+          datalist.innerHTML = '';
+          try {
+              const res = await app.apiRequest('/api/assemblies');
+              if(res.ok) {
+                  const items = await res.json();
+                  this._cachedAssemblies = items;
+                  
+                  // Filter for last 7 days
+                  const sevenDaysAgo = new Date();
+                  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+                  const recentItems = items.filter(a => new Date(a.created_at) >= sevenDaysAgo);
+                  
+                  // Sort descending by created_at
+                  const sorted = recentItems.sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+                  
+                  // Formato do valor: "Nome do Evento (14/05/2026) - ID:123"
+                  datalist.innerHTML = sorted.map(a => `<option value="${a.event_name || 'Sem nome'} (${new Date(a.created_at).toLocaleDateString('pt-BR')}) - ID:${a.id}">`).join('');
+              }
+          } catch(e) {
+              console.error(e);
+          }
+      }
+  },
+
+  confirmClone() {
+      const input = document.getElementById('ct-modalCloneInput');
+      if(!input || !input.value) {
+          alert("Busque ou selecione um evento.");
+          return;
+      }
+      
+      const match = input.value.match(/- ID:(\d+)$/);
+      if (!match) {
+          alert("Por favor, selecione uma opção válida da lista (precisa conter o ID).");
+          return;
+      }
+      
+      const id = parseInt(match[1], 10);
+      const a = (this._cachedAssemblies || []).find(x => x.id === id);
+      if(!a) {
+          alert("Evento não encontrado.");
+          return;
+      }
+      
+      const newResults = {
+          moedasMiudas: { label: 'Moedas Miudas', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+          moeda050: { label: 'Moeda - R$ 0,50', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+          moeda100: { label: 'Moeda - R$ 1,00', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+          nota2:    { label: 'Nota 2', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+          nota5:    { label: 'Nota 5', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+          nota10:   { label: 'Nota 10', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+          nota20:   { label: 'Nota 20', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+          bloco:    { label: 'Bloquinho', minR: 0, idealR: 0, qtd: 0, arred: 0 }
+      };
+
+      let boxData = a.box_data || [];
+      if(typeof boxData === 'string') {
+          try { boxData = JSON.parse(boxData); } catch(e) { boxData = []; }
+      }
+
+      let totalTroco = 0;
+      boxData.forEach(item => {
+          for(const k in newResults) {
+              if(newResults[k].label === item.tipo) {
+                  newResults[k].minR = item.blocos;
+                  newResults[k].qtd = item.valor;
+                  totalTroco += item.valor;
+              }
+          }
+      });
+      
+      this._lastResults = newResults;
+      this._lastTotalTroco = totalTroco;
+      
+      // Load event parameters if they exist to make the math roughly match if they edit
+      if(a.event_parameters) {
+          try {
+             let p = a.event_parameters;
+             if(typeof p === 'string') p = JSON.parse(p);
+             document.getElementById('ct-b4').value = p.caixas_duo || 0;
+             document.getElementById('ct-b5').value = p.caixas_kilo || 0;
+             document.getElementById('ct-b6').value = p.bilheteria || 0;
+             document.getElementById('ct-b7').value = p.estacionamento || 0;
+             document.getElementById('ct-b3').value = "Médio"; // Force some text so table doesn't hide
+          } catch(e){}
+      } else {
+         document.getElementById('ct-b3').value = "Médio"; 
+      }
+
+      // Re-render only the table using cloned results
+      this.renderResults(newResults);
+      
+      document.getElementById('ct-clonarModal').style.display = 'none';
+      
+      // Auto open Create Modal to let user give it a new name
+      this.openCreateModal();
+      document.getElementById('ct-modalEventName').value = a.event_name + " (Cópia)";
   },
 
   async confirmCreateMontagem() {

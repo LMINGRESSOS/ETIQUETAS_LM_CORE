@@ -221,12 +221,13 @@ router.get('/', async (req, res) => {
         const labelMap = {};
         const idArray = Array.from(labelIds);
         
-        // Buscar as etiquetas em lotes (chunks) para não sobrecarregar
-        const chunkSize = 50;
+        // Buscar as etiquetas em lotes usando a clausula IN para eliminar N+1 query
+        // Buscar as etiquetas em lotes de 30 (limite nativo do Firestore IN)
+        const chunkSize = 30;
         for (let i = 0; i < idArray.length; i += chunkSize) {
             const chunk = idArray.slice(i, i + chunkSize);
-            const promises = chunk.map(id => db.get("SELECT id, code, note_type, status FROM labels WHERE id = ?", [id]));
-            const fetchedLabels = await Promise.all(promises);
+            const placeholders = chunk.map(() => '?').join(',');
+            const fetchedLabels = await db.all(`SELECT id, code, note_type, status FROM labels WHERE id IN (${placeholders})`, chunk);
             fetchedLabels.forEach(l => {
                 if (l) labelMap[l.id] = l;
             });

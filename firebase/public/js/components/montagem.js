@@ -11,7 +11,8 @@ const montagem = {
 
     historyData: [],
     expandedAssemblies: new Set(),
-    assemblyBoxFilter: {},  // { assemblyId: boxNumber or null }
+    assemblyBoxFilter: {},
+    assemblyTypeFilter: {},  // { assemblyId: boxNumber or null }
     initialized: false,
     photosCache: {},  // { assemblyId: [photos] }
 
@@ -192,7 +193,7 @@ const montagem = {
         return items;
     },
 
-    _renderTypeSummary(items) {
+    _renderTypeSummary(items, assemblyId, activeTypeFilter) {
         const typeMap = {};
         items.forEach(item => {
             const t = String(item.noteType).toLowerCase();
@@ -213,11 +214,18 @@ const montagem = {
         typeConfig.forEach(tc => {
             const data = typeMap[tc.key];
             if (data && data.count > 0) {
-                html += `<div style="display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: var(--bg-card); padding: 0.3rem 0.7rem; border-radius:6px; border-left:3px solid ${tc.color}; font-size:0.85rem;">
+                const isActive = activeTypeFilter === tc.key;
+                const bgColor = isActive ? 'var(--primary)' : 'var(--bg-card)';
+                const textColor = isActive ? '#fff' : 'var(--text-primary)';
+                const borderColor = isActive ? 'var(--primary)' : 'var(--border-color)';
+                const spanBg = isActive ? 'rgba(255,255,255,0.2)' : `${tc.color}22`;
+                const spanText = isActive ? '#fff' : tc.color;
+                
+                html += `<div onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${tc.key}')" style="cursor:pointer; transition: all 0.15s ease; display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: ${bgColor}; color: ${textColor}; padding: 0.3rem 0.7rem; border-radius:6px; border: 1px solid ${borderColor}; border-left:3px solid ${isActive ? '#fff' : tc.color}; font-size:0.85rem;">
                     <strong>${tc.label}</strong>
-                    <span style="background:${tc.color}22; color:${tc.color}; padding:0.1rem 0.4rem; border-radius:4px; font-weight:700;">${data.count}</span>
-                    <span style="color:var(--text-muted);">•</span>
-                    <span style="color:var(--success-color); font-weight:600;">${dashboard.formatCurrency(data.total)}</span>
+                    <span style="background:${spanBg}; color:${spanText}; padding:0.1rem 0.4rem; border-radius:4px; font-weight:700;">${data.count}</span>
+                    <span style="color:${isActive ? 'rgba(255,255,255,0.7)' : 'var(--text-muted)'};">&bull;</span>
+                    <span style="color:${isActive ? '#fff' : 'var(--success-color)'}; font-weight:600;">${dashboard.formatCurrency(data.total)}</span>
                 </div>`;
             }
         });
@@ -324,14 +332,15 @@ const montagem = {
 
                 // --- Resumo por tipo ---
                 const itemsForSummary = activeBoxFilter ? allItems.filter(i => i.boxId === activeBoxFilter) : allItems;
-                const typeSummaryHtml = this._renderTypeSummary(itemsForSummary);
+                const activeTypeFilter = this.assemblyTypeFilter[a.id] || null;
+                const typeSummaryHtml = this._renderTypeSummary(itemsForSummary, a.id, activeTypeFilter);
                 if (typeSummaryHtml) {
                     const filterLabel = activeBoxFilter ? ` — Caixa ${activeBoxFilter}` : '';
                     html += `
                         <tr class="row-sub-item" style="background-color: var(--bg-surface);">
                             <td colspan="9" style="padding: 0.5rem 1rem;">
                                 <div style="margin-bottom:0.3rem;"><strong style="font-size:0.85rem; color:var(--text-muted);">Quantidade por Tipo${filterLabel}:</strong></div>
-                                ${typeSummaryHtml}
+                                ${activeTypeFilter ? `<div onclick="event.stopPropagation(); montagem.clearTypeFilter(${a.id})" style="cursor:pointer; display:inline-flex; align-items:center; margin-right:1rem; margin-top:0.3rem; background: var(--bg-card); color: var(--text-primary); padding: 0.3rem 0.7rem; border-radius:6px; font-size:0.85rem; transition: all 0.15s ease; border: 1px solid var(--border-color);">📋 <strong>Limpar Filtro</strong></div>` : ''}${typeSummaryHtml}
                             </td>
                         </tr>
                     `;
@@ -359,12 +368,14 @@ const montagem = {
 
                 // --- Lista de etiquetas (filtrada se aplicável) ---
                 if (labelCount > 0) {
-                    const filteredItems = activeBoxFilter ? allItems.filter(i => i.boxId === activeBoxFilter) : allItems;
-
-                    if (filteredItems.length === 0 && activeBoxFilter) {
+                    let filteredItems = activeBoxFilter ? allItems.filter(i => i.boxId === activeBoxFilter) : allItems;
+                    if (activeTypeFilter) {
+                        filteredItems = filteredItems.filter(i => String(i.noteType).toLowerCase() === activeTypeFilter);
+                    }
+                    if (filteredItems.length === 0 && (activeBoxFilter || activeTypeFilter)) {
                         html += `
                             <tr class="row-sub-item" style="background-color: var(--bg-secondary);">
-                                <td colspan="9" class="text-center text-muted" style="padding: 1rem;">Nenhuma etiqueta na Caixa ${activeBoxFilter}.</td>
+                                <td colspan="9" class="text-center text-muted" style="padding: 1rem;">Nenhuma etiqueta com os filtros selecionados.</td>
                             </tr>
                         `;
                     }

@@ -302,7 +302,8 @@ const desmontagem = {
                 const labelDataArray = d.scanned_labels_data || [];
                 const allItems = this._buildLabelList(labelIds, labelDataArray, allLabels);
 
-                const typeSummaryHtml = this._renderTypeSummary(allItems);
+                const activeTypeFilter = this.assemblyTypeFilter[d.id] || null;
+                const typeSummaryHtml = this._renderTypeSummary(allItems, d.id, activeTypeFilter);
                 if (typeSummaryHtml) {
                     html += `
                         <tr class="row-sub-item" style="background-color: var(--bg-surface);">
@@ -389,7 +390,7 @@ const desmontagem = {
         return items;
     },
 
-    _renderTypeSummary(items) {
+    _renderTypeSummary(items, assemblyId, activeTypeFilter) {
         const typeMap = {};
         items.forEach(item => {
             const t = String(item.noteType).toLowerCase();
@@ -410,11 +411,18 @@ const desmontagem = {
         typeConfig.forEach(tc => {
             const data = typeMap[tc.key];
             if (data && data.count > 0) {
-                html += `<div style="display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: var(--bg-card); padding: 0.3rem 0.7rem; border-radius:6px; border-left:3px solid ${tc.color}; font-size:0.85rem;">
+                const isActive = activeTypeFilter === tc.key;
+                const bgColor = isActive ? 'var(--primary)' : 'var(--bg-card)';
+                const textColor = isActive ? '#fff' : 'var(--text-primary)';
+                const borderColor = isActive ? 'var(--primary)' : 'var(--border-color)';
+                const spanBg = isActive ? 'rgba(255,255,255,0.2)' : `${tc.color}22`;
+                const spanText = isActive ? '#fff' : tc.color;
+                
+                html += `<div onclick="event.stopPropagation(); desmontagem.filterByType(${assemblyId}, '${tc.key}')" style="cursor:pointer; transition: all 0.15s ease; display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: ${bgColor}; color: ${textColor}; padding: 0.3rem 0.7rem; border-radius:6px; border: 1px solid ${borderColor}; border-left:3px solid ${isActive ? '#fff' : tc.color}; font-size:0.85rem;">
                     <strong>${tc.label}</strong>
-                    <span style="background:${tc.color}22; color:${tc.color}; padding:0.1rem 0.4rem; border-radius:4px; font-weight:700;">${data.count}</span>
-                    <span style="color:var(--text-muted);">•</span>
-                    <span style="color:var(--success-color); font-weight:600;">${dashboard.formatCurrency(data.total)}</span>
+                    <span style="background:${spanBg}; color:${spanText}; padding:0.1rem 0.4rem; border-radius:4px; font-weight:700;">${data.count}</span>
+                    <span style="color:${isActive ? 'rgba(255,255,255,0.7)' : 'var(--text-muted)'};">&bull;</span>
+                    <span style="color:${isActive ? '#fff' : 'var(--success-color)'}; font-weight:600;">${dashboard.formatCurrency(data.total)}</span>
                 </div>`;
             }
         });

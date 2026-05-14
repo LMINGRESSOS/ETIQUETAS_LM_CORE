@@ -1,5 +1,6 @@
 const admin = require('firebase-admin');
 const bcrypt = require('bcrypt');
+const { FieldValue } = require('firebase-admin/firestore');
 
 // Inicializar Firebase Admin SDK
 admin.initializeApp();
@@ -33,7 +34,7 @@ class Database {
                 username,
                 password_hash: passwordHash,
                 role: 'master',
-                created_at: admin.firestore.FieldValue.serverTimestamp()
+                created_at: FieldValue.serverTimestamp()
             });
             console.log('Usuário master padrão criado com sucesso.');
         }
@@ -82,7 +83,7 @@ class Database {
             if (vals[i] === '?') {
                 data[col] = params[paramIndex++];
             } else if (vals[i].toUpperCase() === 'CURRENT_TIMESTAMP') {
-                data[col] = admin.firestore.FieldValue.serverTimestamp();
+                data[col] = FieldValue.serverTimestamp();
             } else {
                 let v = vals[i].replace(/^'|'$/g, '');
                 if (!isNaN(v) && v !== '') v = Number(v);
@@ -91,9 +92,9 @@ class Database {
         });
 
         // Adicionar timestamps
-        if (!data.created_at) data.created_at = admin.firestore.FieldValue.serverTimestamp();
-        if (table === 'labels' && !data.updated_at) data.updated_at = admin.firestore.FieldValue.serverTimestamp();
-        if (table === 'audit_logs' && !data.timestamp) data.timestamp = admin.firestore.FieldValue.serverTimestamp();
+        if (!data.created_at) data.created_at = FieldValue.serverTimestamp();
+        if (table === 'labels' && !data.updated_at) data.updated_at = FieldValue.serverTimestamp();
+        if (table === 'audit_logs' && !data.timestamp) data.timestamp = FieldValue.serverTimestamp();
 
         // Obter próximo ID auto-incrementado
         const nextId = await this._getNextId(table);
@@ -132,9 +133,9 @@ class Database {
                     updateData[col] = paramVal;
                 }
             } else if (val === 'CURRENT_TIMESTAMP') {
-                updateData[col] = admin.firestore.FieldValue.serverTimestamp();
+                updateData[col] = FieldValue.serverTimestamp();
             } else if (val && val.includes('+ 1')) {
-                updateData[col] = admin.firestore.FieldValue.increment(1);
+                updateData[col] = FieldValue.increment(1);
             } else if (val === 'NULL') {
                 updateData[col] = null;
             }
@@ -416,7 +417,16 @@ class Database {
                 if (count > 0) {
                     const values = params.slice(paramCount, paramCount + count);
                     paramCount += count;
-                    memoryFilters.push({ field, op: 'in', values });
+                    if (count <= 30) {
+                        const dbField = field === 'id' ? '_numericId' : field;
+                        const mappedValues = field === 'id' ? values.map(v => typeof v === 'number' ? v : parseInt(v, 10)) : values;
+                        filters.push({ field: dbField, op: 'in', value: mappedValues });
+                        if (field === 'id') {
+                            memoryFilters.push({ field: 'id', op: 'in', values: mappedValues });
+                        }
+                    } else {
+                        memoryFilters.push({ field, op: 'in', values });
+                    }
                 }
                 continue;
             }

@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const db = require('./database');
 const crypto = require('crypto');
 const admin = require('firebase-admin');
+const { FieldValue } = require('firebase-admin/firestore');
 
 const JWT_EXPIRES_IN = '8h';
 const SERVER_SESSION_ID = crypto.randomBytes(16).toString('hex');
@@ -23,7 +24,7 @@ async function getOrCreateJwtSecret() {
             console.log('[AUTH] JWT Secret carregado do Firestore.');
         } else {
             JWT_SECRET = crypto.randomBytes(64).toString('hex');
-            await configRef.set({ secret: JWT_SECRET, created_at: admin.firestore.FieldValue.serverTimestamp() });
+            await configRef.set({ secret: JWT_SECRET, created_at: FieldValue.serverTimestamp() });
             console.log('[AUTH] JWT Secret gerado e salvo no Firestore.');
         }
     } catch (err) {

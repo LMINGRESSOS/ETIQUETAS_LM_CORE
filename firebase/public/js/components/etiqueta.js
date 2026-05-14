@@ -29,6 +29,8 @@ const etiquetaModule = {
             const userId = document.getElementById('etq-filterUser') ? document.getElementById('etq-filterUser').value : '';
             const search = document.getElementById('etq-filterSearch').value;
             const showDeleted = document.getElementById('etq-filterDeleted') ? document.getElementById('etq-filterDeleted').value : 'false';
+            const source = document.getElementById('etq-filterSource') ? document.getElementById('etq-filterSource').value : '';
+            const status = document.getElementById('etq-filterStatus') ? document.getElementById('etq-filterStatus').value : '';
 
             let url = '/api/labels?';
             const params = new URLSearchParams();
@@ -40,6 +42,8 @@ const etiquetaModule = {
             if (userId) params.append('created_by', userId);
             if (search) params.append('search', search);
             if (showDeleted === 'true') params.append('show_deleted', 'true');
+            if (source) params.append('source', source);
+            if (status) params.append('status', status);
 
             const response = await app.apiRequest(url + params.toString());
 
@@ -132,6 +136,23 @@ const etiquetaModule = {
         const allDeleted = group.items.length > 0 && group.items.every(l => !!l.deleted_at);
         const hasDeleted = group.items.some(l => !!l.deleted_at);
 
+        let statusHtml = '';
+        if (allDeleted) {
+            statusHtml = '<span class="badge badge-error">🗑 Removido</span>';
+        } else if (hasDeleted) {
+            statusHtml = '<span class="badge badge-warning">⚠ Parcial</span>';
+        } else {
+            const activeItems = group.items.filter(l => !l.deleted_at);
+            const allAguardando = activeItems.every(l => l.status === 'aguardando' || !l.status);
+            const allConsumida = activeItems.every(l => l.status === 'consumida');
+            const allReuso = activeItems.every(l => l.status === 'em reutilizacao');
+            
+            if (allAguardando) statusHtml = '<span class="badge" style="background: #95a5a6; color: white;">Aguardando</span>';
+            else if (allConsumida) statusHtml = '<span class="badge badge-success">Consumida</span>';
+            else if (allReuso) statusHtml = '<span class="badge badge-warning">Em Reutilização</span>';
+            else statusHtml = '<span class="badge" style="background: #7f8c8d; color: white;">Misto</span>';
+        }
+
         return `
       <tr style="cursor: pointer; background-color: var(--bg-surface); border-left: 4px solid var(--primary-color);" 
           onclick="etiquetaModule.toggleGroupSelect(event, ${group.id})" >
@@ -153,14 +174,7 @@ const etiquetaModule = {
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.created_by_username}</td>
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background: ${(base.source || 'desmontagem') === 'etiqueta' ? '#e67e22' : '#3498db'}; font-size: 0.7rem;">${(base.source || 'desmontagem') === 'etiqueta' ? 'Etiqueta' : 'Desmontagem'}</span></td>
         ${isMaster ? `<td style="text-align: center; font-weight: 600;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${totalPrints}</td>` : ''}
-        ${isMaster && showDeleted ? `
-          <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">
-            ${allDeleted
-                        ? `<span class="badge badge-error">🗑 Todos Removidos</span>`
-                        : (hasDeleted ? `<span class="badge badge-warning">⚠ Parcial</span>` : '<span class="badge badge-success">✓ Ativos</span>')
-                    }
-          </td>
-        ` : ''}
+        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${statusHtml}</td>
         <td style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
           ${!allDeleted ? `
           <button class="btn btn-info" style="padding: 0.5rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.printGroup(${group.id})" title="Visualizar Lote">
@@ -190,6 +204,17 @@ const etiquetaModule = {
         const indentStr = isSubRow ? '<span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">↳</span>' : '';
         const rowClass = `${isSelected ? 'row-selected' : ''} ${isDeleted ? 'row-deleted' : ''} ${isSubRow ? 'row-sub-item' : ''}`;
         
+        let statusHtml = '';
+        if (isDeleted) {
+            statusHtml = `<span class="badge badge-error" title="Motivo: ${(label.deletion_reason || '').replace(/"/g, '&quot;')}&#10;Por: ${label.deleted_by_username || '?'}">🗑 Removida</span>`;
+        } else {
+            const st = label.status || 'aguardando';
+            if (st === 'aguardando') statusHtml = '<span class="badge" style="background: #95a5a6; color: white;">Aguardando</span>';
+            else if (st === 'consumida') statusHtml = '<span class="badge badge-success">Consumida</span>';
+            else if (st === 'em reutilizacao') statusHtml = '<span class="badge badge-warning">Em Reutilização</span>';
+            else statusHtml = `<span class="badge" style="background: #7f8c8d; color: white; text-transform: capitalize;">${st}</span>`;
+        }
+        
         return `
       <tr class="${rowClass}" 
           onclick="etiquetaModule.toggleRowSelect(event, ${label.id})" style="cursor: pointer; ${isSubRow ? 'background-color: var(--bg-secondary);' : ''}">
@@ -211,14 +236,7 @@ const etiquetaModule = {
         <td>${label.created_by_username}</td>
         <td><span class="badge" style="background: ${(label.source || 'desmontagem') === 'etiqueta' ? '#e67e22' : '#3498db'}; font-size: 0.7rem;">${(label.source || 'desmontagem') === 'etiqueta' ? 'Etiqueta' : 'Desmontagem'}</span></td>
         ${isMaster ? `<td style="text-align: center; font-weight: 600;">${label.print_count || 0}</td>` : ''}
-        ${isMaster && showDeleted ? `
-          <td>
-            ${isDeleted
-                        ? `<span class="badge badge-error" title="Motivo: ${(label.deletion_reason || '').replace(/"/g, '&quot;')}&#10;Por: ${label.deleted_by_username || '?'}">🗑 Removida</span>`
-                        : '<span class="badge badge-success">✓ Ativa</span>'
-                    }
-          </td>
-        ` : ''}
+        <td>${statusHtml}</td>
         <td>
           ${!isDeleted ? `
           <button class="btn btn-info" style="padding: 0.5rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.printLabel(${label.id})" title="Visualizar">
@@ -261,15 +279,6 @@ const etiquetaModule = {
 
         const printCountHeader = document.getElementById('etq-printCountHeader');
         if (printCountHeader) printCountHeader.style.display = isMaster ? '' : 'none';
-
-        const statusHeader = document.getElementById('etq-statusHeader');
-        if (statusHeader) {
-            if (isMaster && showDeleted) {
-                statusHeader.classList.remove('hidden');
-            } else {
-                statusHeader.classList.add('hidden');
-            }
-        }
 
         const colSpan = isMaster ? 15 : 13;
         if (this.labels.length === 0) {
