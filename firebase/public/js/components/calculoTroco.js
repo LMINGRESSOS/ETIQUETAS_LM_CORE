@@ -1,0 +1,671 @@
+const calculoTrocoModule = {
+  // Constants from spreadsheet column K
+  vars: {
+    K6: 200,
+    K7: 300,
+    K8: 300,
+    K9: 300,
+    K10: 250,
+    K11: 'alto',
+    K12: 'medio',
+    K13: 'baixo',
+    K14: 'muitobaixo'
+  },
+
+  init() {
+    this.renderView();
+    this.bindEvents();
+    this.calculate();
+  },
+
+  renderView() {
+    const container = document.getElementById('calculoTroco-container');
+    if (!container) return;
+
+    container.innerHTML = `
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start;">
+        <!-- Inputs -->
+        <div style="background: var(--bg-card); padding: 1rem; border: 1px solid var(--border-color); border-radius: 8px;">
+          <h3 style="margin: 0 0 0.8rem 0; font-size: 0.95rem; color: var(--text-color);">Parâmetros do Evento</h3>
+          
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem;">
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Fluxo Espécie</label>
+              <input type="text" id="ct-b3" value="Médio" placeholder="Digite..." autocomplete="off" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Caixas (DUO)</label>
+              <input type="number" id="ct-b4" value="0" min="0" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Caixas KILO (TAB)</label>
+              <input type="number" id="ct-b5" value="0" min="0" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem;">
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Qtd. Bilheteria</label>
+              <input type="number" id="ct-b6" value="0" min="0" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Qtd. Estacion.</label>
+              <input type="number" id="ct-b7" value="0" min="0" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Vlr Bilhet. (R$)</label>
+              <input type="number" id="ct-b8" value="0" min="0" step="0.01" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Vlr Estac. (R$)</label>
+              <input type="number" id="ct-b9" value="0" min="0" step="0.01" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem;">
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Moeda quebrada? (1 ou 0.5)</label>
+              <input type="number" id="ct-b10" value="1" min="0" step="0.5" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Atração FAMOSA?</label>
+              <select id="ct-b15" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+                <option value="Não">Não</option>
+                <option value="Sim">Sim</option>
+              </select>
+            </div>
+          </div>
+
+          <p style="margin: 0.6rem 0 0.3rem 0; font-size: 0.8rem; font-weight: 600; color: var(--text-secondary);">Cardápio demanda mais notas?</p>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem;">
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.7rem; margin-bottom: 2px;">Tipo 1</label>
+              <input type="number" id="ct-b11" value="" placeholder="ex: 2" step="0.5" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.7rem; margin-bottom: 2px;">Tipo 2</label>
+              <input type="number" id="ct-b12" value="" placeholder="ex: 5" step="0.5" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.7rem; margin-bottom: 2px;">Tipo 3</label>
+              <input type="number" id="ct-b13" value="" placeholder="ex: 10" step="0.5" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.7rem; margin-bottom: 2px;">Tipo 4</label>
+              <input type="number" id="ct-b14" value="" placeholder="ex: 0.5" step="0.5" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.7rem; margin-bottom: 2px;">Tipo 5</label>
+              <input type="number" id="ct-b16" value="" placeholder="ex: 20" step="0.5" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+            <div class="input-group" style="margin-bottom: 0;">
+              <label style="font-size: 0.7rem; margin-bottom: 2px;">Tipo 6</label>
+              <input type="number" id="ct-b17" value="" placeholder="ex: 50" step="0.5" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+            </div>
+          </div>
+          <button id="ct-btnCriarMontagem" onclick="calculoTrocoModule.openCreateModal()" style="margin-top: 0.8rem; width: 100%; padding: 0.6rem; background: #00b050; color: white; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: background 0.2s;">📦 Criar Previsão de Troco p/ Evento</button>
+        </div>
+
+        <!-- Resultados -->
+        <div style="background: var(--bg-card); padding: 1rem; border: 1px solid var(--border-color); border-radius: 8px;">
+          <h3 style="margin: 0 0 0.8rem 0; font-size: 0.95rem; color: var(--text-color);">Quantidade Necessária</h3>
+          <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+              <tr>
+                <th style="text-align: left; padding: 0.5rem 0.6rem; border-bottom: 2px solid var(--border-color); font-size: 0.8rem;">Tipo</th>
+                <th style="text-align: center; padding: 0.5rem 0.6rem; border-bottom: 2px solid var(--border-color); background: rgba(0,0,0,0.8); color: white; font-size: 0.8rem;">Em Blocos</th>
+                <th style="text-align: right; padding: 0.5rem 0.6rem; border-bottom: 2px solid var(--border-color); background: #00b050; color: white; font-size: 0.8rem;">Valor Troco</th>
+                <th style="text-align: right; padding: 0.5rem 0.6rem; border-bottom: 2px solid var(--border-color); background: #4472c4; color: white; font-size: 0.8rem;">Média Cx</th>
+              </tr>
+            </thead>
+            <tbody id="ct-resultsBody"></tbody>
+            <tfoot style="font-weight: bold;">
+              <tr>
+                <td style="padding: 0.5rem 0.6rem; border-top: 2px solid var(--border-color); background: #00b050; color: white; text-align: center; font-size: 0.85rem;" colspan="2">Total</td>
+                <td style="text-align: right; padding: 0.5rem 0.6rem; border-top: 2px solid var(--border-color); background: #00b050; color: white; font-size: 0.85rem;" id="ct-totalTroco">R$ 0,00</td>
+                <td style="text-align: right; padding: 0.5rem 0.6rem; border-top: 2px solid var(--border-color); background: #00b050; color: white; font-size: 0.85rem;"></td>
+              </tr>
+              <tr>
+                <td style="padding: 0.5rem 0.6rem; background: #ed7d31; color: white; text-align: center; font-size: 0.85rem;" colspan="3">Média Reposição</td>
+                <td style="text-align: right; padding: 0.5rem 0.6rem; background: #ed7d31; color: white; font-size: 0.85rem;" id="ct-mediaRepo">R$ 0,00</td>
+              </tr>
+              <tr>
+                <td style="padding: 0.5rem 0.6rem; background: #4472c4; color: white; text-align: center; font-size: 0.85rem;" colspan="3">Média Caixa</td>
+                <td style="text-align: right; padding: 0.5rem 0.6rem; background: #4472c4; color: white; font-size: 0.85rem;" id="ct-mediaCaixa">R$ 0,00</td>
+              </tr>
+            </tfoot>
+          </table>
+
+        </div>
+      </div>
+
+      <!-- Modal Criar Montagem -->
+      <div id="ct-criarModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
+        <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
+          <h3 style="margin: 0 0 1rem 0;">Criar Montagem</h3>
+          <div class="input-group">
+            <label>Nome do Evento</label>
+            <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="18">
+          </div>
+          <div class="input-group" style="margin-top: 0.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <label style="margin: 0;">Cliente B2B Parceiro (Opcional)</label>
+              <button onclick="if(window.clientesModule) clientesModule.openCreateModal();" type="button" style="background: transparent; border: none; color: var(--primary); cursor: pointer; font-size: 0.8rem; font-weight: bold; padding: 0;">+ Novo Parceiro</button>
+            </div>
+            <select id="ct-modalClientSelect" class="form-control" style="width: 100%; padding: 0.5rem; border-radius: 6px;">
+              <option value="">Carregando parceiros...</option>
+            </select>
+          </div>
+          <p id="ct-modalError" style="color: #ef4444; font-size: 0.85rem; display: none; margin: 0.5rem 0;"></p>
+          <p id="ct-modalResumo" style="font-size: 0.85rem; color: var(--text-secondary); margin: 0.5rem 0;"></p>
+          <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+            <button onclick="calculoTrocoModule.closeCreateModal()" style="flex:1; padding: 0.5rem; background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">Cancelar</button>
+            <button onclick="calculoTrocoModule.confirmCreateMontagem()" style="flex:1; padding: 0.5rem; background: #00b050; color: white; border: none; border-radius: 6px; font-weight: 700; cursor: pointer;">Criar</button>
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
+  bindEvents() {
+    const inputs = ['ct-b3', 'ct-b4', 'ct-b5', 'ct-b6', 'ct-b7', 'ct-b8', 'ct-b9', 'ct-b10', 'ct-b11', 'ct-b12', 'ct-b13', 'ct-b14', 'ct-b15', 'ct-b16', 'ct-b17'];
+    inputs.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', () => this.calculate());
+        el.addEventListener('change', () => this.calculate());
+      }
+    });
+    
+    // Inline autocomplete for ct-b3
+    const b3Input = document.getElementById('ct-b3');
+    if (b3Input) {
+      const options = ['Alto', 'Médio', 'Baixo', 'Muito Baixo'];
+      b3Input.addEventListener('input', (e) => {
+        if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteContentForward') return;
+        const val = b3Input.value;
+        if (!val) return;
+        
+        // Normalize val for searching (remove accents, to lowercase)
+        const normVal = val.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        
+        const match = options.find(o => o.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().startsWith(normVal));
+        if (match && match.length > val.length) {
+          b3Input.value = val + match.substring(val.length);
+          b3Input.setSelectionRange(val.length, match.length);
+        }
+      });
+    }
+  },
+
+  getNum(id) {
+    const val = document.getElementById(id).value;
+    return val === '' ? 0 : parseFloat(val) || 0;
+  },
+
+  getStr(id) {
+    return document.getElementById(id).value;
+  },
+
+  vlookup(val, colIndex) {
+    if (!window.fluxoData) return 0;
+    for (let row of window.fluxoData) {
+      if (row[0] == val) {
+        return parseFloat(row[colIndex - 1]) || 0;
+      }
+    }
+    return 0;
+  },
+
+  calculate() {
+    let b3Raw = this.getStr('ct-b3') || '';
+    
+    if (!b3Raw.trim()) {
+      const tbody = document.getElementById('ct-resultsBody');
+      if (tbody) tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #ef4444; font-weight: bold; padding: 1rem;">Preencha o Fluxo Espécie para ver a simulação.</td></tr>';
+      document.getElementById('ct-totalTroco').textContent = 'R$ 0,00';
+      document.getElementById('ct-mediaRepo').textContent = 'R$ 0,00';
+      document.getElementById('ct-mediaCaixa').textContent = 'R$ 0,00';
+      this._lastTotalTroco = 0;
+      this._lastResults = null;
+      return;
+    }
+
+    // Normalize string: remove accents, lowercase, remove spaces
+    const b3 = b3Raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "");
+
+    const b4 = this.getNum('ct-b4'); // Caixas
+    const b5 = this.getNum('ct-b5'); // Caixas Kilo
+    const b6 = this.getNum('ct-b6'); // Bilheteria
+    const b7 = this.getNum('ct-b7'); // Estacionamento
+    const b8 = this.getNum('ct-b8');
+    const b9 = this.getNum('ct-b9');
+    const b10 = this.getNum('ct-b10');
+    
+    const cards = [
+      this.getNum('ct-b11'),
+      this.getNum('ct-b12'),
+      this.getNum('ct-b13'),
+      this.getNum('ct-b14'),
+      this.getNum('ct-b16'),
+      this.getNum('ct-b17')
+    ];
+    const b15 = this.getStr('ct-b15');
+
+    const K = this.vars;
+
+    let results = {
+      moedasMiudas: { label: 'Moedas Miudas', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+      moeda050: { label: 'Moeda - R$ 0,50', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+      moeda100: { label: 'Moeda - R$ 1,00', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+      nota2:    { label: 'Nota 2', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+      nota5:    { label: 'Nota 5', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+      nota10:   { label: 'Nota 10', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+      nota20:   { label: 'Nota 20', minR: 0, idealR: 0, qtd: 0, arred: 0 },
+      bloco:    { label: 'Bloquinho', minR: 0, idealR: 0, qtd: 0, arred: 0 }
+    };
+
+    // Helper counts
+    const countCards = (val) => cards.filter(c => c === val).length;
+    const hasCard = (val) => cards.some(c => c === val);
+
+    // --- Row 3: Moedas Miudas (based on B5 = Caixas KILO) ---
+    let exprA = 0;
+    if (b5 > 0) {
+      if (b3 === K.K12) exprA = this.vlookup(b5, 12) / 4;
+      else if (b3 === K.K11) exprA = this.vlookup(b5, 24) / 4;
+      else if (b3 === K.K13 && b10 === 1) exprA = this.vlookup(b5, 36) / 4;
+      else if (b3 === K.K14 && b10 === 1) exprA = this.vlookup(b5, 36) / 2;
+    }
+    let exprB = 0;
+    if (hasCard(0.1)) {
+      const v = this.vlookup(Math.floor(b5/4) === 0 ? 1 : Math.floor(b5/2), 24);
+      exprB = countCards(0.5) * v; // Using 0.5 because Excel literally uses COUNTIF(..., 0.5)
+    }
+    
+    let i3 = 0;
+    const exprTotal = exprA + exprB;
+    // Emulates Excel formula: IF(INT(EXPR/15) = EXPR, EXPR, 15*INT(B5/2)) + IF(B5=1,15,0)
+    // Excel evaluates `INT(exprTotal + exprB/15) = exprTotal + exprB` due to parenthesis placement.
+    // This is true only if exprB = 0 and exprTotal is an integer.
+    if (Math.floor(exprA + exprB / 15) === exprA + exprB) {
+      i3 = exprA + exprB;
+    } else {
+      i3 = 15 * Math.floor(b5 / 2);
+    }
+    if (b5 === 1) {
+      i3 += 15;
+    }
+    results.moedasMiudas.qtd = i3;
+    results.moedasMiudas.idealR = b4 === 0 ? 0 : i3 / b4;
+    results.moedasMiudas.arred = i3 === 0 ? 0 : (Math.floor(i3*0.6/i3) ? i3*0.6 : Math.ceil(i3*0.6/50)*50);
+
+    // --- Row 4: Moeda 0.50 ---
+    let i4 = 0;
+    if (b3 === K.K12) i4 = b10 === 0.5 ? this.vlookup(b4, 12)/2 : 0;
+    else if (b3 === K.K11) i4 = b10 === 0.5 ? this.vlookup(b4, 24)/2 : 0;
+    else if (b3 === K.K13) i4 = b10 === 0.5 ? this.vlookup(b4, 36)/2 : 0;
+    else if (b3 === K.K14) i4 = b10 === 0.5 ? this.vlookup(b4, 36)/2 : 0;
+    
+    if (hasCard(0.5)) {
+      const v = this.vlookup(Math.floor(b4/2) === 0 ? 1 : Math.floor(b4/2), 24);
+      i4 += countCards(0.5) * v;
+    }
+    results.moeda050.qtd = i4;
+    results.moeda050.idealR = b4 === 0 ? 0 : i4 / b4; // Note: formula M4
+    results.moeda050.arred = i4 === 0 ? 0 : (Math.floor(i4*0.6/i4) ? i4*0.6 : Math.ceil(i4*0.6/50)*50);
+
+    // --- Row 5: Moeda 1.00 ---
+    let i5 = 0;
+    if (b3 === K.K12) i5 = (b10 === 1 ? this.vlookup(b4, 12) : 0) + (b10 === 0.5 ? this.vlookup(b4, 12)/2 : 0);
+    else if (b3 === K.K11) i5 = (b10 === 1 ? this.vlookup(b4, 24) : 0) + (b10 === 0.5 ? this.vlookup(b4, 24)/2 : 0);
+    else if (b3 === K.K13) i5 = (b10 === 1 ? this.vlookup(b4, 36) : 0) + (b10 === 0.5 ? this.vlookup(b4, 36)/2 : 0);
+    else if (b3 === K.K14) i5 = (b10 === 1 ? this.vlookup(b4, 48) : 0) + (b10 === 0.5 ? this.vlookup(b4, 48)/2 : 0);
+
+    if (hasCard(1)) i5 += countCards(1) * this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 24);
+    if (b15 === 'Sim') i5 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 24);
+    if (b5 > 0) i5 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 24);
+    results.moeda100.qtd = i5;
+    results.moeda100.idealR = b4 === 0 ? 0 : i5 / b4;
+    results.moeda100.arred = i5 === 0 ? 0 : (Math.floor(i5*0.6/i5) ? i5*0.6 : Math.ceil(i5*0.6/50)*50);
+
+    // --- Row 6: Nota 2 ---
+    let i6 = 0;
+    if (b3 === K.K12) i6 = hasCard(2) ? this.vlookup(b4, 3) + countCards(2)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 3) : this.vlookup(b4, 3);
+    else if (b3 === K.K11) i6 = hasCard(2) ? this.vlookup(b4, 15) + countCards(2)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 15) : this.vlookup(b4, 15);
+    else if (b3 === K.K13) i6 = hasCard(2) ? this.vlookup(b4, 27) + countCards(2)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 27) : this.vlookup(b4, 27);
+    else if (b3 === K.K14) i6 = hasCard(2) ? this.vlookup(b4, 39) + countCards(2)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 39) : this.vlookup(b4, 39);
+
+    if (b15 === 'Sim') i6 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 27);
+    if (b5 > 0) i6 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 27);
+    results.nota2.qtd = i6;
+    results.nota2.idealR = b4 === 0 ? 0 : i6 / b4;
+    results.nota2.arred = i6 === 0 ? 0 : (Math.floor(i6*0.6/i6) ? i6*0.6 : Math.ceil(i6*0.6/300)*300);
+
+    // --- Row 7: Nota 5 ---
+    let i7 = 0;
+    if (b3 === K.K12) i7 = hasCard(5) ? this.vlookup(b4, 6) + countCards(5)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 6) : this.vlookup(b4, 6);
+    else if (b3 === K.K11) i7 = hasCard(5) ? this.vlookup(b4, 18) + countCards(5)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 18) : this.vlookup(b4, 18);
+    else if (b3 === K.K13) i7 = hasCard(5) ? this.vlookup(b4, 30) + countCards(5)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 30) : this.vlookup(b4, 30);
+    else if (b3 === K.K14) i7 = hasCard(5) ? this.vlookup(b4, 42) + countCards(5)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 42) : this.vlookup(b4, 42);
+
+    if (b3 === K.K12 || b3 === K.K11 || b3 === K.K14) {
+       if (b6 > 0 && b8/2 !== Math.floor(b8/2)) i7 += K.K7 * b6;
+       if (b7 > 0 && b9/2 !== Math.floor(b9/2)) i7 += K.K7 * b7;
+    }
+    if (b15 === 'Sim') i7 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 30);
+    if (b5 > 0) i7 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 30);
+    if (b4 === 0 || b5 === 0) i7 += K.K7 * b6; // Or b7? Spreadsheet says K7*B6
+    results.nota5.qtd = i7;
+    results.nota5.idealR = (b4 === 0 ? 0 : i7 / b4) + (b4 === 0 && b6 > 0 ? i7 / b6 : 0);
+    results.nota5.arred = i7 === 0 ? 0 : (Math.floor(i7*0.6/i7) ? i7*0.6 : Math.ceil(i7*0.6/300)*300);
+
+    // --- Row 8: Nota 10 ---
+    let i8 = 0;
+    if (b3 === K.K12) i8 = hasCard(10) ? this.vlookup(b4, 9) + countCards(10)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 9) : this.vlookup(b4, 9);
+    else if (b3 === K.K11) i8 = hasCard(10) ? this.vlookup(b4, 21) + countCards(10)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 21) : this.vlookup(b4, 21);
+    else if (b3 === K.K13) i8 = hasCard(10) ? this.vlookup(b4, 33) + countCards(10)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 33) : this.vlookup(b4, 33);
+    else if (b3 === K.K14) i8 = hasCard(10) ? this.vlookup(b4, 45) + countCards(10)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 45) : this.vlookup(b4, 45);
+
+    if (b3 === K.K12 || b3 === K.K11 || b3 === K.K14) {
+       if (b6 > 0 && b8/2 === Math.floor(b8/2)) i8 += K.K8 * b6;
+       if (b7 > 0 && b9/2 === Math.floor(b9/2)) i8 += K.K8 * b7;
+    }
+    if (b15 === 'Sim') i8 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 33);
+    if (b5 > 0) i8 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 33);
+    if (b4 === 0 || b5 === 0) i8 += K.K7 * b7;
+    results.nota10.qtd = i8;
+    results.nota10.idealR = (b4 === 0 ? 0 : i8 / b4) + (b4 === 0 && b6 > 0 ? i8 / b6 : 0);
+    results.nota10.arred = i8 === 0 ? 0 : (Math.floor(i8*0.6/i8) ? i8*0.6 : Math.ceil(i8*0.6/300)*300);
+
+    // --- Row 9: Nota 20 ---
+    let i9 = 0;
+    if (b3 === K.K12 || true) { // the IF condition evaluates both to same true/false
+      if (b6 > 0 && b4 < 1) i9 += b6 * K.K9;
+    }
+    if (hasCard(20)) {
+      i9 += 100 * (b7 + b6) * countCards(20);
+    }
+    results.nota20.qtd = i9;
+    results.nota20.idealR = (b4 === 0 ? 0 : i9 / b4) + (b4 === 0 && b6 > 0 ? i9 / b6 : 0);
+    // Nota 20 arredondada formula wasn't present, we'll keep it 0 or follow same pattern?
+    results.nota20.arred = i9 === 0 ? 0 : Math.ceil(i9*0.6/100)*100;
+
+    // --- Row 10: Bloquinho ---
+    let i10 = 0;
+    if (b3 === K.K12 || true) {
+      i10 = (b4 + b5) * K.K10;
+    }
+    results.bloco.qtd = i10;
+    results.bloco.idealR = b4 === 0 ? 0 : i10 / b4;
+    results.bloco.arred = i10 === 0 ? 0 : (Math.floor(i10*0.6/i10) ? i10*0.6 : Math.ceil(i10*0.6/250)*250);
+
+    // Mins (H column equivalents * something)
+    // Actually the MinR$ is fixed or dependent on I
+    results.moedasMiudas.minR = results.moedasMiudas.qtd / 3;
+    results.moeda050.minR = results.moeda050.qtd / 5;
+    results.moeda100.minR = results.moeda100.qtd / 50;
+    results.nota2.minR = results.nota2.qtd / K.K6;
+    results.nota5.minR = results.nota5.qtd / K.K7;
+    results.nota10.minR = results.nota10.qtd / K.K8;
+    results.nota20.minR = results.nota20.qtd / K.K9;
+    results.bloco.minR = results.bloco.qtd / K.K10;
+
+    this.renderResults(results);
+  },
+
+  renderResults(results) {
+    const tbody = document.getElementById('ct-resultsBody');
+    if (!tbody) return;
+
+    const b4 = this.getNum('ct-b4');
+    const b6 = this.getNum('ct-b6');
+
+    let html = '';
+    let totTroco = 0;
+    let mediaRepoSum = 0; // SUM(M4:M9) = all except Bloquinho
+    let mediaCaixaSum = 0; // SUM(M4:M10) = all including Bloquinho
+
+    const formatR = (val) => val === 0 ? '-' : val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    const keys = Object.keys(results);
+    for (const key of keys) {
+      const r = results[key];
+      const emBlocos = Math.round(r.minR || 0);
+      const valorTroco = Math.round(r.qtd || 0);
+      totTroco += valorTroco;
+      
+      // Média Cx = I / B4 (for notas 5,10,20 also adds IF(B4=0, I/B6, 0))
+      let mediaCx = 0;
+      if (b4 > 0) {
+        mediaCx = valorTroco / b4;
+      }
+      if (b4 === 0 && b6 > 0 && (key === 'nota5' || key === 'nota10' || key === 'nota20')) {
+        mediaCx = valorTroco / b6;
+      }
+
+      // Média Reposição = sum of mediaCx for everything EXCEPT bloquinho
+      if (key !== 'bloco' && key !== 'moeda050') {
+        mediaRepoSum += mediaCx;
+      }
+      // Média Caixa = sum of mediaCx for everything EXCEPT moeda 0.50
+      if (key !== 'moeda050') {
+        mediaCaixaSum += mediaCx;
+      }
+      
+      html += `
+        <tr>
+          <td style="padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color); font-weight: 500; font-size: 0.85rem;">${r.label}</td>
+          <td style="text-align: center; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color); font-weight: bold; background: rgba(0,0,0,0.05); font-size: 0.85rem;">${emBlocos}</td>
+          <td style="text-align: right; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color); font-size: 0.85rem;">${formatR(valorTroco)}</td>
+          <td style="text-align: right; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color); font-size: 0.85rem; color: #4472c4;">${mediaCx ? formatR(mediaCx) : '-'}</td>
+        </tr>
+      `;
+    }
+
+    tbody.innerHTML = html;
+    document.getElementById('ct-totalTroco').textContent = formatR(totTroco);
+    document.getElementById('ct-mediaRepo').textContent = formatR(mediaRepoSum);
+    document.getElementById('ct-mediaCaixa').textContent = formatR(mediaCaixaSum);
+
+    // Store last results and totTroco for creating montagem
+    this._lastTotalTroco = totTroco;
+    this._lastResults = results;
+  },
+
+  openCreateModal() {
+    const modal = document.getElementById('ct-criarModal');
+    if (!modal) return;
+    
+    const fluxoEspecie = document.getElementById('ct-b3').value.trim();
+    if (!fluxoEspecie) {
+      alert('O Fluxo Espécie é obrigatório. Por favor, preencha-o antes de continuar.');
+      return;
+    }
+
+    const totalTroco = this._lastTotalTroco || 0;
+    if (totalTroco <= 0) {
+      alert('Preencha os parâmetros primeiro para gerar valores de troco.');
+      return;
+    }
+    document.getElementById('ct-modalEventName').value = '';
+    document.getElementById('ct-modalError').style.display = 'none';
+    const formatR = (val) => val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    // Build preview of per-type breakdown
+    const results = this._lastResults || {};
+    let resumoLines = [];
+    for (const key in results) {
+      const r = results[key];
+      const qtd = Math.round(r.qtd || 0);
+      const blocos = Math.round(r.minR || 0);
+      if (qtd > 0) {
+        resumoLines.push(`${r.label}: ${blocos} blocos → ${formatR(qtd)}`);
+      }
+    }
+    const resumo = resumoLines.length > 0
+      ? `Previsão de troco para o evento:\n${resumoLines.join('\n')}\nTotal: ${formatR(totalTroco)}`
+      : `Total de troco: ${formatR(totalTroco)}`;
+    
+    document.getElementById('ct-modalResumo').textContent = resumo;
+    document.getElementById('ct-modalResumo').style.whiteSpace = 'pre-line';
+    modal.style.display = 'flex';
+    
+    this.reloadClientsDropdown();
+
+    setTimeout(() => document.getElementById('ct-modalEventName').focus(), 100);
+  },
+
+  reloadClientsDropdown(selectedId = null) {
+    app.apiRequest('/api/clients').then(res => res.json()).then(clients => {
+      const select = document.getElementById('ct-modalClientSelect');
+      if (select) {
+        // preserve current value if selectedId is not provided
+        const currentVal = selectedId !== null ? selectedId : select.value;
+        select.innerHTML = '<option value="">Nenhum (Avulso)</option>';
+        clients.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = c.name;
+          select.appendChild(opt);
+        });
+        if (currentVal) select.value = currentVal;
+      }
+    }).catch(err => {
+      console.error('Erro ao carregar clientes:', err);
+      const select = document.getElementById('ct-modalClientSelect');
+      if (select) select.innerHTML = '<option value="">Erro ao carregar</option>';
+    });
+
+    setTimeout(() => document.getElementById('ct-modalEventName').focus(), 100);
+  },
+
+  closeCreateModal() {
+    const modal = document.getElementById('ct-criarModal');
+    if (modal) modal.style.display = 'none';
+  },
+
+  async confirmCreateMontagem() {
+    const eventName = document.getElementById('ct-modalEventName').value.trim();
+    const errorEl = document.getElementById('ct-modalError');
+    
+    if (!eventName) {
+      errorEl.textContent = 'O nome do evento é obrigatório.';
+      errorEl.style.display = 'block';
+      return;
+    }
+
+    const qtdBilheteria = parseFloat(document.getElementById('ct-b6').value) || 0;
+    const vlrBilheteria = parseFloat(document.getElementById('ct-b8').value) || 0;
+    const qtdEstacionamento = parseFloat(document.getElementById('ct-b7').value) || 0;
+    const vlrEstacionamento = parseFloat(document.getElementById('ct-b9').value) || 0;
+
+    if (qtdBilheteria > 0) {
+      if (vlrBilheteria <= 0 || vlrBilheteria % 5 !== 0) {
+        errorEl.textContent = 'O Valor da Bilheteria (Vlr Bilhet.) é obrigatório e deve ser múltiplo de 5 ou 10.';
+        errorEl.style.display = 'block';
+        return;
+      }
+    }
+
+    if (qtdEstacionamento > 0) {
+      if (vlrEstacionamento <= 0 || vlrEstacionamento % 5 !== 0) {
+        errorEl.textContent = 'O Valor do Estacionamento (Vlr Estac.) é obrigatório e deve ser múltiplo de 5 ou 10.';
+        errorEl.style.display = 'block';
+        return;
+      }
+    }
+
+    const totalTroco = this._lastTotalTroco || 0;
+    const results = this._lastResults || {};
+
+    // Build previsao breakdown per type
+    const previsaoTroco = [];
+    for (const key in results) {
+      const r = results[key];
+      const qtd = Math.round(r.qtd || 0);
+      const blocos = Math.round(r.minR || 0);
+      if (qtd > 0) {
+        previsaoTroco.push({ tipo: r.label, blocos: blocos, valor: qtd });
+      }
+    }
+
+    const clientSelect = document.getElementById('ct-modalClientSelect');
+    const clientId = clientSelect ? clientSelect.value : null;
+    let clientName = null;
+    if (clientId && clientSelect.options[clientSelect.selectedIndex]) {
+        clientName = clientSelect.options[clientSelect.selectedIndex].text;
+    }
+
+    const eventParameters = {
+        estacionamento: parseFloat(document.getElementById('ct-b7').value) || 0,
+        caixas_duo: parseFloat(document.getElementById('ct-b4').value) || 0,
+        caixas_kilo: parseFloat(document.getElementById('ct-b5').value) || 0,
+        bilheteria: parseFloat(document.getElementById('ct-b6').value) || 0
+    };
+
+    try {
+      const payload = {
+        event_name: eventName,
+        total_value: totalTroco,
+        loose_change: 0,
+        box_count: 0,
+        box_data: previsaoTroco,
+        scanned_labels: [],
+        client_id: clientId,
+        client_name: clientName,
+        event_parameters: eventParameters
+      };
+
+      const response = await app.apiRequest('/api/assemblies', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (response.ok) {
+        this.closeCreateModal();
+        if (typeof app.showToast === 'function') {
+          app.showToast(`Previsão de troco para "${eventName}" criada com sucesso!`);
+        } else {
+          alert(`Previsão de troco para "${eventName}" criada com sucesso!`);
+        }
+        // Reset event parameters
+        const defaultValues = {
+          'ct-b3': 'Médio',
+          'ct-b4': '0',
+          'ct-b5': '0',
+          'ct-b6': '0',
+          'ct-b7': '0',
+          'ct-b8': '0',
+          'ct-b9': '0',
+          'ct-b10': '1',
+          'ct-b11': '',
+          'ct-b12': '',
+          'ct-b13': '',
+          'ct-b14': '',
+          'ct-b15': 'Não',
+          'ct-b16': '',
+          'ct-b17': ''
+        };
+        for (const [id, val] of Object.entries(defaultValues)) {
+          const el = document.getElementById(id);
+          if (el) el.value = val;
+        }
+        
+        // Trigger recalculation to zero the results table
+        this.calculate();
+      } else {
+        const data = await response.json();
+        errorEl.textContent = data.error || 'Erro ao criar previsão.';
+        errorEl.style.display = 'block';
+      }
+    } catch (error) {
+      console.error('Erro ao criar previsão de troco:', error);
+      errorEl.textContent = 'Falha na comunicação com o servidor.';
+      errorEl.style.display = 'block';
+    }
+  }
+};
+
+window.calculoTrocoModule = calculoTrocoModule;

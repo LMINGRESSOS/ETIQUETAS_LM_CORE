@@ -1,0 +1,44 @@
+{
+  "name": "etiqueta-lm-core",
+  "version": "1.0.0",
+  "description": "Sistema de gerenciamento e controle de notas/valores com autenticação e logs de auditoria",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "build": "pkg . --output etiqueta-lm-core.exe"
+  },
+  "keywords": [
+    "etiquetas",
+    "controle",
+    "auditoria"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "body-parser": "^1.20.2",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "jsonwebtoken": "^9.0.2",
+    "node-fetch": "^3.3.2",
+    "sqlite3": "^5.1.6",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "pkg": "^5.8.1",
+    "png-to-ico": "^3.0.1",
+    "sharp": "^0.34.5"
+  },
+  "bin": "server.js",
+  "pkg": {
+    "scripts": "server.js",
+    "assets": [
+      "public/**/*",
+      "node_modules/sqlite3/lib/binding/**/*"
+    ],
+    "targets": [
+      "node18-win-x64"
+    ]
+  }
+}

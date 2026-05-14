@@ -1,0 +1,110 @@
+const express = require('express');
+const router = express.Router();
+const authService = require('../auth');
+const dbInstance = require('../database');
+
+// Todas as rotas requerem autenticação
+router.use(authService.authMiddleware.bind(authService));
+
+// GET /api/clients - Retorna todos os clientes
+router.get('/', async (req, res) => {
+    try {
+        const db = dbInstance.db;
+        const snapshot = await db.collection('b2b_clients')
+                                 .orderBy('name', 'asc')
+                                 .get();
+        const clients = [];
+        snapshot.forEach(doc => {
+            clients.push({ id: doc.id, ...doc.data() });
+        });
+        res.json(clients);
+    } catch (error) {
+        console.error('Erro ao buscar clientes:', error);
+        res.status(500).json({ error: 'Erro ao buscar clientes B2B' });
+    }
+});
+
+// POST /api/clients - Cria um novo cliente
+router.post('/', async (req, res) => {
+    try {
+        const db = dbInstance.db;
+        const { name, cities, notes } = req.body;
+        
+        if (!name) {
+            return res.status(400).json({ error: 'O nome do cliente é obrigatório' });
+        }
+
+        const clientData = {
+            name: name.trim(),
+            cities: cities ? cities.trim() : '',
+            notes: notes ? notes.trim() : '',
+            created_at: new Date().toISOString()
+        };
+
+        const docRef = await db.collection('b2b_clients').add(clientData);
+        res.status(201).json({ id: docRef.id, ...clientData });
+    } catch (error) {
+        console.error('Erro ao criar cliente:', error);
+        res.status(500).json({ error: 'Erro ao criar cliente B2B' });
+    }
+});
+
+// PUT /api/clients/:id - Atualiza um cliente existente
+router.put('/:id', async (req, res) => {
+    try {
+        const db = dbInstance.db;
+        const { id } = req.params;
+        const { name, cities, notes } = req.body;
+        
+        if (!name) {
+            return res.status(400).json({ error: 'O nome do cliente é obrigatório' });
+        }
+
+        const docRef = db.collection('b2b_clients').doc(id);
+        const doc = await docRef.get();
+        if (!doc.exists) {
+            return res.status(404).json({ error: 'Cliente não encontrado' });
+        }
+
+        const updateData = {
+            name: name.trim(),
+            cities: cities ? cities.trim() : '',
+            notes: notes ? notes.trim() : '',
+            updated_at: new Date().toISOString()
+        };
+
+        await docRef.update(updateData);
+        res.json({ id, ...doc.data(), ...updateData });
+    } catch (error) {
+        console.error('Erro ao atualizar cliente:', error);
+        res.status(500).json({ error: 'Erro ao atualizar cliente B2B' });
+    }
+});
+
+// DELETE /api/clients/:id - Exclui um cliente
+router.delete('/:id', async (req, res) => {
+    try {
+        const db = dbInstance.db;
+        const { id } = req.params;
+        
+        // Verificar se existem montagens atreladas a este cliente
+        const linkedAssemblies = await dbInstance.all('SELECT id FROM assemblies WHERE client_id = ?', [id]);
+        if (linkedAssemblies && linkedAssemblies.length > 0) {
+            return res.status(400).json({ error: 'Não é possível excluir o parceiro, pois existem eventos/trocos atrelados a ele.' });
+        }
+        
+        const docRef = db.collection('b2b_clients').doc(id);
+        const doc = await docRef.get();
+        if (!doc.exists) {
+            return res.status(404).json({ error: 'Cliente não encontrado' });
+        }
+
+        await docRef.delete();
+        res.json({ message: 'Cliente excluído com sucesso' });
+    } catch (error) {
+        console.error('Erro ao excluir cliente:', error);
+        res.status(500).json({ error: 'Erro ao excluir cliente B2B' });
+    }
+});
+
+module.exports = router;

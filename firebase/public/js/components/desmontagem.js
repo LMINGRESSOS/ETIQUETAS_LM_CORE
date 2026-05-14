@@ -1,0 +1,1354 @@
+// Componente de Desmontagem - Fluxo: Iniciar → Nome do Evento → Scanner QR + Nova Etiqueta
+const desmontagem = {
+    eventName: '',
+    editingId: null,
+    totalValue: 0,
+    scannedLabels: [],
+    isScanning: false,
+    loadedAssemblies: [],
+    fluxoData: null,
+    initialized: false,
+    expandedDisassemblies: new Set(),
+    historyData: [],
+    totalPreviousLooseChange: 0,
+    looseChangeEntries: [],
+    _lcNextId: 1,
+
+    init() {
+        if (!this.initialized) {
+            this.initialized = true;
+            this.applyPresetFilter();
+        } else {
+            this.loadHistory();
+        }
+    },
+
+    applyPresetFilter() {
+        const preset = document.getElementById('desmontagemFilterPreset').value;
+        const startDateEl = document.getElementById('desmontagemFilterStartDate');
+        const endDateEl = document.getElementById('desmontagemFilterEndDate');
+        
+        const today = new Date();
+        const year = today.getFullYear();
+        const month = String(today.getMonth() + 1).padStart(2, '0');
+        
+        if (preset === 'todos') {
+            startDateEl.value = '';
+            endDateEl.value = '';
+        } else if (preset === 'hoje') {
+            const dateStr = `${year}-${month}-${String(today.getDate()).padStart(2, '0')}`;
+            startDateEl.value = dateStr;
+            endDateEl.value = dateStr;
+        } else if (preset === 'mes') {
+            startDateEl.value = `${year}-${month}-01`;
+            const lastDay = new Date(year, today.getMonth() + 1, 0).getDate();
+            endDateEl.value = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
+        } else if (preset === 'semana_passada') {
+            const dayOfWeek = today.getDay();
+            const jsDay = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+            const firstDayOfWeek = new Date(today);
+            firstDayOfWeek.setDate(today.getDate() - jsDay - 7);
+            const lastDayOfWeek = new Date(firstDayOfWeek);
+            lastDayOfWeek.setDate(firstDayOfWeek.getDate() + 6);
+            
+            startDateEl.value = `${firstDayOfWeek.getFullYear()}-${String(firstDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(firstDayOfWeek.getDate()).padStart(2, '0')}`;
+            endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;
+        } else if (preset === 'semana') {
+            // Semana atual (Segunda a Domingo)
+            const dayOfWeek = today.getDay();
+            const jsDay = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+            const firstDayOfWeek = new Date(today);
+            firstDayOfWeek.setDate(today.getDate() - jsDay);
+            const lastDayOfWeek = new Date(firstDayOfWeek);
+            lastDayOfWeek.setDate(firstDayOfWeek.getDate() + 6);
+            
+            startDateEl.value = `${firstDayOfWeek.getFullYear()}-${String(firstDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(firstDayOfWeek.getDate()).padStart(2, '0')}`;
+            endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;
+        }
+        
+        this.loadHistory();
+    },
+
+    async loadHistory() {
+        try {
+            // Auto-close partials mais antigas que 14 dias
+            try {
+                const autoCloseRes = await app.apiRequest('/api/disassemblies/auto-close-partials', { method: 'POST' });
+                if (autoCloseRes.ok) {
+                    const autoCloseData = await autoCloseRes.json();
+                    if (autoCloseData.closedCount > 0) {
+                        if (typeof app.showToast === 'function') {
+                            app.showToast(`${autoCloseData.closedCount} desmontagem(ns) parcial(is) antiga(s) foi/foram concluída(s) automaticamente.`, 'info');
+                        }
+                    }
+                }
+            } catch (e) {
+                console.error('Erro ao auto-fechar parciais:', e);
+            }
+
+            let url = '/api/disassemblies?';
+            const params = new URLSearchParams();
+            
+            const startDate = document.getElementById('desmontagemFilterStartDate');
+            const endDate = document.getElementById('desmontagemFilterEndDate');
+            
+            const dateTypeEl = document.getElementById('desmontagemFilterDateType');
+            const dateType = dateTypeEl ? dateTypeEl.value : 'montagem';
+            
+            if (startDate && startDate.value) params.append('start_date', startDate.value);
+            if (endDate && endDate.value) params.append('end_date', endDate.value);
+            params.append('date_type', dateType);
+
+            const response = await app.apiRequest(url + params.toString());
+            let disassemblies = [];
+            if (response.ok) {
+                disassemblies = await response.json();
+            }
+
+            // Buscar montagens também para mostrar os que ainda não foram desmontados
+            // Não repassar date_type para montagens — queremos montagens do período original
+            const assemParams = new URLSearchParams();
+            if (startDate && startDate.value) assemParams.append('start_date', startDate.value);
+            if (endDate && endDate.value) assemParams.append('end_date', endDate.value);
+            const assemRes = await app.apiRequest('/api/assemblies?' + assemParams.toString());
+            let assemblies = [];
+            if (assemRes.ok) {
+                assemblies = await assemRes.json();
+            }
+
+            // Identificar montagens que ainda não tem NENHUMA desmontagem
+            const disEvents = new Set(disassemblies.map(d => d.event_name ? d.event_name.toLowerCase().trim() : ''));
+            
+            const validAssemblies = assemblies.filter(a => 
+                a.total_value > 0 && 
+                a.event_name && 
+                !disEvents.has(a.event_name.toLowerCase().trim())
+            );
+
+            // Agrupar por event_name para evitar linhas duplicadas se houver múltiplas montagens para o mesmo evento
+            const groupedAssemblies = {};
+            validAssemblies.forEach(a => {
+                const key = a.event_name.toLowerCase().trim();
+                if (!groupedAssemblies[key]) {
+                    groupedAssemblies[key] = { ...a };
+                } else {
+                    groupedAssemblies[key].total_value += a.total_value;
+                }
+            });
+
+            // Adicionar as "pendentes" no array
+            const pendingRows = Object.values(groupedAssemblies).map(a => ({
+                id: 'pendente_' + a.id,
+                is_pending: true,
+                event_name: a.event_name,
+                created_at: a.created_at,
+                created_by_username: a.created_by_username,
+                client_name: a.client_name,
+                total_value_to_disassemble: a.total_value
+            }));
+
+            // Adicionar client_name às desmontagens concluídas
+            disassemblies.forEach(d => {
+                const key = d.event_name ? d.event_name.toLowerCase().trim() : '';
+                const fullMatch = assemblies.find(va => va.event_name && va.event_name.toLowerCase().trim() === key);
+                d.client_name = fullMatch ? fullMatch.client_name : null;
+            });
+
+            const finalHistory = [...pendingRows, ...disassemblies];
+
+            finalHistory.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+            
+            this.renderHistory(finalHistory);
+            this._populateEventFilter();
+        } catch (error) {
+            console.error('Erro na requisição de histórico:', error);
+            this.renderHistory([]);
+        }
+    },
+
+    _populateEventFilter() {
+        const select = document.getElementById('desmontagemFilterEvent');
+        if (!select) return;
+        const previousValue = select.value;
+        const events = [...new Set((this.historyData || []).map(d => d.event_name).filter(Boolean))].sort();
+        
+        const listId = select.getAttribute('list');
+        if (listId) {
+            const datalist = document.getElementById(listId);
+            if (datalist) datalist.innerHTML = events.map(e => `<option value="${e}">`).join('');
+        } else {
+            select.innerHTML = '<option value="">Todos os Eventos</option>' + events.map(e => `<option value="${e}">${e}</option>`).join('');
+            if (previousValue && events.includes(previousValue)) {
+                select.value = previousValue;
+            }
+        }
+    },
+
+    renderHistory(history) {
+        if (history) this.historyData = history;
+        const tbody = document.getElementById('desmontagemHistoryTableBody');
+        if (!tbody) return;
+
+        // Filtrar por evento selecionado
+        const eventSelect = document.getElementById('desmontagemFilterEvent');
+        const selectedEvent = eventSelect ? eventSelect.value.trim().toLowerCase() : '';
+        const displayData = selectedEvent
+            ? this.historyData.filter(d => (d.event_name || '').toLowerCase().includes(selectedEvent))
+            : this.historyData;
+
+        if (displayData.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Nenhuma desmontagem encontrada.</td></tr>';
+            return;
+        }
+
+        const allLabels = dashboard.data || [];
+        let html = '';
+
+        let desmontadosCount = 0;
+        let aguardandoCount = 0;
+        let parcialCount = 0;
+
+        // Ordenar por Status: 1. Aguardando, 2. Parcial, 3. Desmontado
+        displayData.sort((a, b) => {
+            const getStatusRank = (item) => {
+                if (item.is_pending) return 1;
+                const isTotal = item.is_total == 1 || (item.justification && item.justification.trim() !== '');
+                if (!isTotal) return 2;
+                return 3;
+            };
+            
+            const rankA = getStatusRank(a);
+            const rankB = getStatusRank(b);
+            
+            if (rankA !== rankB) return rankA - rankB;
+            
+            // Se tiverem o mesmo status, ordena por data decrescente
+            return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+        });
+
+        displayData.forEach(d => {
+            let labelIds = [];
+            try { labelIds = d.scanned_labels ? JSON.parse(d.scanned_labels) : []; } catch(e) {}
+            const labelCount = labelIds.length;
+            const isExpanded = this.expandedDisassemblies.has(d.id);
+            const statusBadge = '<span style="color: var(--warning-color); font-weight: 600;">⏳ Aguardando Desmontagem</span>';
+
+            if (d.is_pending) {
+                aguardandoCount++;
+                html += `
+                    <tr style="background-color: rgba(241, 196, 15, 0.15); border-left: 4px solid var(--warning-color); opacity: 0.9;">
+                        <td style="text-align: center;">${utils.formatDateTime(d.created_at).replace(' ', '<br>')}</td>
+                        <td style="text-align: center;"><strong>${d.event_name}</strong><br><small class="text-muted">${d.client_name || 'Não vinculado'}</small></td>
+                        <td style="text-align: center; color: var(--text-muted);">${labelCount}</td>
+                        <td style="text-align: center;">${d.created_by_username || '-'}</td>
+                        <td style="text-align: center; color: var(--primary); font-weight: bold;">${dashboard.formatCurrency(d.total_value_to_disassemble)}</td>
+                        <td style="text-align: center;">${statusBadge}</td>
+                        <td style="text-align: center;">
+                            <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.3rem;" onclick="event.stopPropagation(); desmontagem.startSpecific('${d.event_name.replace(/'/g, "\\'")}')" title="Continuar">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg> Continuar
+                            </button>
+                        </td>
+                    </tr>
+                `;
+                return; // skip the rest of the loop for this item
+            }
+
+            // Usa a flag is_total. Como fallback para antigas, checamos a justificativa (pois só o Concluir pedia justificativa)
+            const isTotal = d.is_total == 1 || (d.justification && d.justification.trim() !== '');
+            const isMissing = d.justification && d.justification.trim() !== '';
+            
+            if (isTotal) {
+                desmontadosCount++;
+            } else {
+                parcialCount++;
+            }
+
+            const borderColor = isTotal ? 'var(--success-color)' : 'var(--warning-color)';
+            const gradientColor = isMissing ? 'rgba(231, 76, 60, 0.15)' : 'rgba(46, 204, 113, 0.12)';
+            
+            let missingWarning = '';
+            if (isMissing) {
+                missingWarning = `<div style="margin-top: 0.5rem; color: var(--error-color); font-size: 0.8rem;">⚠ Justificativa de Quebra/Falta: ${d.justification}</div>`;
+            }
+
+            let isAuto = d.justification && d.justification.includes('Automático');
+            let statusLabel;
+            if (isTotal) {
+                statusLabel = isAuto ? '<span style="color: var(--primary); font-weight: 600;">🤖 Desmontado Auto</span>' : '<span style="color: var(--success-color); font-weight: 600;">✔ Desmontado</span>';
+            } else {
+                statusLabel = '<span style="color: var(--warning-color); font-weight: 600;">⏳ Parcial</span>';
+            }
+
+            html += `
+                <tr style="cursor: pointer; background: linear-gradient(90deg, ${gradientColor} 0%, transparent 100%); border-left: 4px solid ${borderColor};" onclick="desmontagem.toggleDisassemblyExpand(event, ${d.id})">
+                    <td style="text-align: center;">${utils.formatDateTime(d.created_at).replace(' ', '<br>')}</td>
+                    <td style="text-align: center;">
+                        <strong>${d.event_name}</strong><br>
+                        <small class="text-muted" style="color: var(--primary);">${d.client_name || 'Não vinculado'}</small>
+                        ${missingWarning}
+                    </td>
+                    <td style="text-align: center;">${labelCount}</td>
+                    <td style="text-align: center;">${d.created_by_username || '-'}</td>
+                    <td style="text-align: center; color: ${borderColor}; font-weight: bold;">${dashboard.formatCurrency(d.total_value)}</td>
+                    <td style="text-align: center;">${statusLabel}</td>
+                    <td style="text-align: center; white-space: nowrap;">
+                        <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); desmontagem.editDisassembly('${d.id}')" title="Editar Desmontagem"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
+                        <button class="btn btn-error" style="padding: 0.3rem;" onclick="event.stopPropagation(); desmontagem.deleteDisassembly('${d.id}')" title="Excluir Desmontagem"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button>
+                    </td>
+                </tr>
+            `;
+
+            if (isExpanded) {
+                const labelDataArray = d.scanned_labels_data || [];
+                const allItems = this._buildLabelList(labelIds, labelDataArray, allLabels);
+
+                const typeSummaryHtml = this._renderTypeSummary(allItems);
+                if (typeSummaryHtml) {
+                    html += `
+                        <tr class="row-sub-item" style="background-color: var(--bg-surface);">
+                            <td colspan="7" style="padding: 0.5rem 1rem;">
+                                <div style="margin-bottom:0.3rem;"><strong style="font-size:0.85rem; color:var(--text-muted);">Quantidade por Tipo:</strong></div>
+                                ${typeSummaryHtml}
+                            </td>
+                        </tr>
+                    `;
+                }
+
+                if (labelCount > 0) {
+                    allItems.forEach(item => {
+                        html += `
+                            <tr class="row-sub-item" style="background-color: var(--bg-secondary);">
+                                <td colspan="2"><span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">↳</span><strong>#${item.actualId}</strong> <small class="text-muted">(${item.code === '-' ? '-' : item.code}) <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${item.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></td>
+                                <td><strong>${item.noteType}</strong></td>
+                                <td></td> <!-- Coluna Troco Avulso fica vazia -->
+                                <td style="color: var(--text-muted);">${dashboard.formatCurrency(item.valor)}</td>
+                                <td></td><td></td> <!-- Status e Ações -->
+                            </tr>
+                        `;
+                    });
+                }
+            }
+        });
+        tbody.innerHTML = html;
+
+        const elDesmontados = document.getElementById('desmontagemDesmontadosCount');
+        if (elDesmontados) elDesmontados.textContent = desmontadosCount;
+        const elAguardando = document.getElementById('desmontagemAguardandoCount');
+        if (elAguardando) elAguardando.textContent = aguardandoCount;
+        const elParcial = document.getElementById('desmontagemParcialCount');
+        if (elParcial) elParcial.textContent = parcialCount;
+    },
+
+    toggleDisassemblyExpand(event, id) {
+        if (event.target.tagName.toLowerCase() === 'button' || event.target.closest('button')) {
+            return;
+        }
+        if (this.expandedDisassemblies.has(id)) {
+            this.expandedDisassemblies.delete(id);
+            this.renderHistory();
+        } else {
+            this.expandedDisassemblies.add(id);
+            // Se as etiquetas não estiverem cacheadas no dashboard, busca primeiro para não exibir "Desconhecido"
+            if (!dashboard.data || dashboard.data.length === 0) {
+                app.apiRequest('/api/labels').then(res => res.json()).then(data => {
+                    dashboard.data = data;
+                    this.renderHistory();
+                }).catch(e => {
+                    console.error("Erro ao carregar etiquetas para expandir:", e);
+                    this.renderHistory();
+                });
+                return; // Aguarda a busca terminar para renderizar
+            }
+            this.renderHistory();
+        }
+    },
+
+    _buildLabelList(labelIds, labelDataArray, allLabels) {
+        const items = [];
+        labelIds.forEach(lid => {
+            const actualId = typeof lid === 'object' ? lid.id : lid;
+
+            let code = '-';
+            let noteType = 'Desconhecido';
+            let valor = 0;
+
+            const enrichedLbl = labelDataArray.find(l => String(l.id) === String(actualId));
+            if (enrichedLbl) {
+                code = enrichedLbl.code;
+                noteType = enrichedLbl.note_type;
+                valor = dashboard.getLabelValue(enrichedLbl.note_type);
+            } else {
+                const lbl = allLabels.find(x => String(x.id) === String(actualId));
+                code = lbl ? lbl.code : '-';
+                noteType = lbl ? lbl.note_type : 'Desconhecido';
+                valor = lbl ? dashboard.getLabelValue(lbl.note_type) : 0;
+            }
+
+            items.push({ actualId, code, noteType, valor });
+        });
+        return items;
+    },
+
+    _renderTypeSummary(items) {
+        const typeMap = {};
+        items.forEach(item => {
+            const t = String(item.noteType).toLowerCase();
+            if (!typeMap[t]) typeMap[t] = { count: 0, total: 0 };
+            typeMap[t].count++;
+            typeMap[t].total += item.valor;
+        });
+
+        const typeConfig = [
+            { key: '2',     label: 'Tipo 2',  color: '#3498db' },
+            { key: '5',     label: 'Tipo 5',  color: '#9b59b6' },
+            { key: '10',    label: 'Tipo 10', color: '#722f37' },
+            { key: 'bloco', label: 'Bloco',   color: '#e67e22' },
+            { key: 'moedas',label: 'Moedas',  color: '#f1c40f' }
+        ];
+
+        let html = '';
+        typeConfig.forEach(tc => {
+            const data = typeMap[tc.key];
+            if (data && data.count > 0) {
+                html += `<div style="display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: var(--bg-card); padding: 0.3rem 0.7rem; border-radius:6px; border-left:3px solid ${tc.color}; font-size:0.85rem;">
+                    <strong>${tc.label}</strong>
+                    <span style="background:${tc.color}22; color:${tc.color}; padding:0.1rem 0.4rem; border-radius:4px; font-weight:700;">${data.count}</span>
+                    <span style="color:var(--text-muted);">•</span>
+                    <span style="color:var(--success-color); font-weight:600;">${dashboard.formatCurrency(data.total)}</span>
+                </div>`;
+            }
+        });
+
+        return html;
+    },
+
+    async start() {
+        const select = document.getElementById('desmontagemEventSelect');
+        if (select) {
+            select.innerHTML = '<option value="" disabled selected>Carregando eventos...</option>';
+        }
+        document.getElementById('desmontagemEventError').classList.add('hidden');
+        
+        try {
+            const response = await app.apiRequest('/api/fluxo');
+            if (response.ok) {
+                this.fluxoData = await response.json();
+                this.populateSelect();
+            }
+        } catch (e) {
+            console.error('Erro ao carregar dados do fluxo:', e);
+            if (select) select.innerHTML = '<option value="" disabled selected>Erro ao carregar eventos</option>';
+        }
+
+        document.getElementById('desmontagemEventModal').classList.add('active');
+        // Resetar o checkbox ao abrir
+        const check = document.getElementById('desmontagemShowFinalized');
+        if (check) check.checked = false;
+        
+        setTimeout(() => { if(select) select.focus(); }, 100);
+    },
+
+    populateSelect() {
+        const select = document.getElementById('desmontagemEventSelect');
+        const showFinalized = document.getElementById('desmontagemShowFinalized') ? document.getElementById('desmontagemShowFinalized').checked : false;
+        
+        if (!select || !this.fluxoData) return;
+
+        // Filtra eventos montados
+        let montados = this.fluxoData.filter(e => e.event_name && e.total_montado > 0);
+        
+        select.innerHTML = '<option value="" disabled selected>Selecione um evento...</option>';
+        
+        if (montados.length === 0) {
+            select.innerHTML = '<option value="" disabled selected>Nenhum evento montado disponível</option>';
+            return;
+        }
+
+        let hasOptions = false;
+
+        montados.forEach(e => {
+            const montado = parseFloat(e.total_montado) || 0;
+            const desmontado = parseFloat(e.total_desmontado) || 0;
+            const isFinalized = e.is_finalized || desmontado >= montado;
+            const isPartial = !isFinalized && desmontado > 0;
+
+            // Se for finalizado e a caixa não estiver marcada, ignora
+            if (isFinalized && !showFinalized) return;
+
+            const option = document.createElement('option');
+            option.value = e.event_name;
+            
+            if (isFinalized) {
+                option.textContent = `${e.event_name} (✅ Finalizado)`;
+            } else if (isPartial) {
+                option.textContent = `${e.event_name} (⚠ Parcial: -R$ ${desmontado.toFixed(2)})`;
+            } else {
+                option.textContent = e.event_name;
+            }
+            
+            select.appendChild(option);
+            hasOptions = true;
+        });
+
+        if (!hasOptions) {
+            select.innerHTML = '<option value="" disabled selected>Nenhum evento pendente disponível</option>';
+        }
+    },
+
+    closeModal() {
+        document.getElementById('desmontagemEventModal').classList.remove('active');
+    },
+
+    confirmStart() {
+        const select = document.getElementById('desmontagemEventSelect');
+        const input = select ? select.value : '';
+        const err = document.getElementById('desmontagemEventError');
+        
+        if (!input) {
+            err.textContent = 'Selecione um evento para iniciar a desmontagem.';
+            err.classList.remove('hidden');
+            return;
+        }
+
+        if (this.fluxoData) {
+            const inputLower = input.toLowerCase();
+            const eventInfo = this.fluxoData.find(e => e.event_name && e.event_name.trim().toLowerCase() === inputLower);
+
+            if (!eventInfo) {
+                err.textContent = 'Este evento não existe na guia de Montagem. Inicie uma desmontagem de um evento válido.';
+                err.classList.remove('hidden');
+                return;
+            }
+        }
+
+        this.eventName = input;
+        this.totalValue = 0;
+        this.scannedLabels = [];
+        this.looseChangeEntries = [];
+        this._lcNextId = 1;
+        this.closeModal();
+
+        document.getElementById('btnStartDesmontagem').classList.add('hidden');
+        document.getElementById('desmontagemContent').classList.remove('hidden');
+        document.getElementById('desmontagemActiveHeader').classList.remove('hidden');
+        const historyContainer = document.getElementById('desmontagemHistoryContainer');
+        if (historyContainer) historyContainer.classList.add('hidden');
+        document.getElementById('desmontagemEventName').textContent = this.eventName;
+
+        this.updateTable();
+        this.loadAssembliesAndInitScanner();
+    },
+
+    async startSpecific(eventName) {
+        // Obter os dados de fluxo primeiro, pois confirmStart e onScanSuccess precisam deles para validar
+        try {
+            const response = await app.apiRequest('/api/fluxo');
+            if (response.ok) {
+                this.fluxoData = await response.json();
+            }
+        } catch (e) {
+            console.error('Erro ao carregar dados do fluxo:', e);
+        }
+
+        this.eventName = eventName;
+        this.totalValue = 0;
+        this.scannedLabels = [];
+        this.looseChangeEntries = [];
+        this._lcNextId = 1;
+        this.closeModal();
+
+        document.getElementById('btnStartDesmontagem').classList.add('hidden');
+        document.getElementById('desmontagemContent').classList.remove('hidden');
+        document.getElementById('desmontagemActiveHeader').classList.remove('hidden');
+        const historyContainer = document.getElementById('desmontagemHistoryContainer');
+        if (historyContainer) historyContainer.classList.add('hidden');
+        document.getElementById('desmontagemEventName').textContent = this.eventName;
+
+        this.updateTable();
+        this.loadAssembliesAndInitScanner();
+        
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+
+    async loadAssembliesAndInitScanner() {
+        try {
+            // Carregar montagens prévias para validar as etiquetas
+            const response = await app.apiRequest('/api/assemblies?_t=' + Date.now());
+            if (response.ok) {
+                this.loadedAssemblies = await response.json();
+            } else {
+                this.loadedAssemblies = [];
+                console.warn('Não foi possível carregar as montagens prévias.');
+            }
+        } catch (error) {
+            console.error('Erro ao buscar assemblies:', error);
+            this.loadedAssemblies = [];
+        }
+
+        try {
+            // Carregar desmontagens anteriores do mesmo evento (Opção A: Visualizar o que já foi desmontado)
+            const disRes = await app.apiRequest(`/api/disassemblies?event_name=${encodeURIComponent(this.eventName)}`);
+            if (disRes.ok) {
+                const disassemblies = await disRes.json();
+                this.totalPreviousLooseChange = 0;
+                const allLabels = dashboard.data || [];
+                
+                disassemblies.forEach(d => {
+                    if (this.editingId && String(d.id) === String(this.editingId)) return;
+
+                    this.totalPreviousLooseChange += parseFloat(d.loose_change || 0);
+                    
+                    if (d.scanned_labels) {
+                        try {
+                            const arr = JSON.parse(d.scanned_labels);
+                            arr.forEach(lbl => {
+                                // Adiciona flag isLoaded para não enviar de novo ao salvar e impedir exclusão visual
+                                let loadedLabel = typeof lbl === 'object' ? { ...lbl, isLoaded: true } : { id: lbl, isLoaded: true };
+                                
+                                // Enriquecer com note_type se não existir (BUG 2: IDs simples sem note_type)
+                                if (!loadedLabel.note_type) {
+                                    const found = allLabels.find(x => String(x.id) === String(loadedLabel.id));
+                                    if (found) {
+                                        loadedLabel.note_type = found.note_type;
+                                        loadedLabel.code = loadedLabel.code || found.code;
+                                    }
+                                }
+                                
+                                this.scannedLabels.push(loadedLabel);
+                            });
+                        } catch (e) {
+                            console.error('Erro ao parsear scanned_labels anteriores', e);
+                        }
+                    }
+                });
+                
+                // Recalcular total da tela (etiquetas lidas + trocos avulsos anteriores)
+                this.totalValue = this.scannedLabels.reduce((sum, l) => {
+                    return sum + dashboard.getLabelValue(l.note_type);
+                }, 0) + this.totalPreviousLooseChange;
+                
+                this.updateTable();
+            }
+        } catch (error) {
+            console.error('Erro ao buscar disassemblies anteriores:', error);
+        }
+        
+        this.initScanner();
+    },
+
+    stop() {
+        if (!confirm('Deseja realmente parar a desmontagem?')) return;
+        this._cleanup();
+    },
+
+    _cleanup() {
+        this.isScanning = false;
+        this.editingId = null;
+        this.editingOriginalValue = 0;
+        this.totalPreviousLooseChange = 0;
+        this.looseChangeEntries = [];
+        this._lcNextId = 1;
+        
+        const input = document.getElementById('desmontagemScannerInput');
+        if (input) {
+            input.value = '';
+            input.onkeyup = null;
+        }
+
+        document.getElementById('btnStartDesmontagem').classList.remove('hidden');
+        document.getElementById('desmontagemContent').classList.add('hidden');
+        document.getElementById('desmontagemActiveHeader').classList.add('hidden');
+        document.getElementById('desmontagemHistoryContainer').classList.remove('hidden');
+
+        // Reabilitar os botoes de salvar para as proximas operacoes
+        const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]');
+        btns.forEach(b => { 
+            b.disabled = false; 
+            if (b.dataset.originalHtml) b.innerHTML = b.dataset.originalHtml; 
+        });
+
+        // Recarregar o histórico
+        this.loadHistory();
+    },
+
+    initScanner() {
+        this.isScanning = true;
+        const input = document.getElementById('desmontagemScannerInput');
+        if (input) {
+            input.value = '';
+            // Só focar no scanner se o usuário NÃO estiver digitando no troco avulso
+            const active = document.activeElement;
+            const avulsoInput = document.getElementById('desmontagemTrocoAvulsoInput');
+            const avulsoBtn = document.getElementById('desmontagemTrocoAvulsoBtn');
+            if (active !== avulsoInput && active !== avulsoBtn) {
+                input.focus();
+            }
+            
+            document.querySelector('#desmontagemContent .scanner-container').onclick = () => {
+                const cur = document.activeElement;
+                if (cur !== avulsoInput && cur !== avulsoBtn) input.focus();
+            };
+
+            if (this._scanTimeout) clearTimeout(this._scanTimeout);
+
+            input.onkeyup = (e) => {
+                if (e.key === 'Enter') {
+                    if (this._scanTimeout) clearTimeout(this._scanTimeout);
+                    const text = input.value.trim();
+                    if (text) {
+                        this.onScanSuccess(text);
+                    }
+                    input.value = '';
+                }
+            };
+
+            input.oninput = (e) => {
+                if (this._scanTimeout) clearTimeout(this._scanTimeout);
+                const text = input.value.trim();
+                // Apenas envia automaticamente se parecer um UUID lido pelo scanner
+                if (text.length >= 32 && text.includes('-')) {
+                    this._scanTimeout = setTimeout(() => {
+                        this.onScanSuccess(text);
+                        input.value = '';
+                    }, 300);
+                }
+            };
+        }
+    },
+
+    async onScanSuccess(decodedText) {
+        if (!this.isScanning) return;
+
+        const rawCodes = decodedText.split(',').map(c => c.trim()).filter(c => c.length > 0);
+        if (rawCodes.length === 0) return;
+
+        for (const code of rawCodes) {
+            // Evitar duplicados
+            if (this.scannedLabels.some(l => String(l.code).toLowerCase() === code.toLowerCase() || String(l.id) === code)) {
+                continue;
+            }
+
+            try {
+                const response = await app.apiRequest(`/api/labels?search=${encodeURIComponent(code)}&view=desmontagem`);
+                
+                if (response.ok) {
+                    const labels = await response.json();
+                    
+                    const searchCode = code.toLowerCase();
+                    const matchedLabel = labels.find(l => 
+                        (l.code && String(l.code).toLowerCase() === searchCode) || 
+                        String(l.id) === searchCode
+                    );
+
+                    if (matchedLabel) {
+                        if (this.scannedLabels.some(l => String(l.id) === String(matchedLabel.id))) {
+                            if (rawCodes.length === 1) alert(`A etiqueta #${matchedLabel.id} já foi adicionada nesta desmontagem!`);
+                            continue;
+                        } 
+                        
+                        // Validar se foi montada no evento selecionado
+                        let foiMontada = false;
+                        const normalizedTargetName = this.eventName.trim().toLowerCase();
+                        const eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
+
+                        for (const assembly of eventAssemblies) {
+                            try {
+                                const labelsStr = assembly.scanned_labels ? String(assembly.scanned_labels) : '[]';
+                                const parsedLabels = JSON.parse(labelsStr === '' ? '[]' : labelsStr);
+                                if (parsedLabels.some(l => {
+                                    if (typeof l === 'object') {
+                                        return String(l.id) === String(matchedLabel.id) || 
+                                            (l.code && matchedLabel.code && String(l.code).toLowerCase() === String(matchedLabel.code).toLowerCase());
+                                    }
+                                    return String(l) === String(matchedLabel.id) || 
+                                        (matchedLabel.code && String(l).toLowerCase() === String(matchedLabel.code).toLowerCase());
+                                })) {
+                                    foiMontada = true;
+                                    break;
+                                }
+                            } catch(e) {
+                                console.error('Erro ao processar labels da montagem:', e);
+                            }
+                        }
+
+                        if (!foiMontada) {
+                            if (rawCodes.length === 1) alert(`A etiqueta #${matchedLabel.id} NÃO consta como montada para o evento "${this.eventName}". Verifique se é a etiqueta correta.`);
+                        }
+                        
+                        this.playBeep();
+                        this.scannedLabels.unshift(matchedLabel);
+                        this.totalValue += dashboard.getLabelValue(matchedLabel.note_type);
+                        this.updateTable();
+                    } else {
+                        if (rawCodes.length === 1) alert(`Etiqueta não encontrada na base de dados: ${code}`);
+                    }
+                } else {
+                    console.error('Erro na requisição da etiqueta:', code);
+                }
+            } catch (error) {
+                console.error('Erro ao processar leitura do código:', code, error);
+            }
+        }
+    },
+
+    playBeep() {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            const ctx = new AudioContext();
+            const osc = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(800, ctx.currentTime);
+            
+            gainNode.gain.setValueAtTime(0.1, ctx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+            
+            osc.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            
+            osc.start();
+            osc.stop(ctx.currentTime + 0.1);
+        } catch (e) {
+            // fallback silencioso
+        }
+    },
+
+    removeLabel(id, force = false) {
+        const index = this.scannedLabels.findIndex(l => String(l.id) === String(id));
+        if (index > -1) {
+            const label = this.scannedLabels[index];
+            if (label.isLoaded && !force) {
+                alert('Esta etiqueta já foi salva anteriormente e não pode ser removida por aqui.');
+                return;
+            }
+            this.totalValue -= dashboard.getLabelValue(label.note_type);
+            this.scannedLabels.splice(index, 1);
+            this.updateTable();
+        }
+    },
+
+    reprintLabel(id) {
+        const label = this.scannedLabels.find(l => String(l.id) === String(id));
+        if (label) {
+            labelEditor.printLabel(label);
+        }
+    },
+
+    async deleteLabelFromSystem(id) {
+        if (!confirm(`Tem certeza que deseja DELETAR a etiqueta #${id} do sistema permanentemente? Essa ação não pode ser desfeita.`)) return;
+
+        let reason = 'Deletada durante a desmontagem';
+        if (app.user.role !== 'master') {
+            const pwd = prompt('Para deletar do sistema, insira a senha master:');
+            if (!pwd) return;
+            reason = pwd; // No backend, a rota DELETE /api/labels/:id verifica o body.reason como senha se no for master
+        }
+
+        try {
+            const response = await app.apiRequest(`/api/labels/${id}`, {
+                method: 'DELETE',
+                body: { reason: reason }
+            });
+
+            if (response.ok) {
+                alert(`Etiqueta #${id} deletada do sistema com sucesso.`);
+                this.removeLabel(id, true);
+            } else {
+                const err = await response.json();
+                alert(`Erro ao deletar: ${err.error || 'Senha incorreta ou sem permissão.'}`);
+            }
+        } catch (error) {
+            console.error(error);
+            alert('Erro de rede ao tentar deletar etiqueta.');
+        }
+    },
+
+    getLooseChangeTotal() {
+        return this.looseChangeEntries
+            .filter(e => !e.isLoaded)
+            .reduce((sum, e) => sum + (parseFloat(e.value) || 0), 0);
+    },
+
+    addLooseChange() {
+        const input = document.getElementById('desmontagemTrocoAvulsoInput');
+        if (!input) return;
+        const value = parseFloat(input.value);
+        if (!value || value <= 0) {
+            alert('Digite um valor maior que zero.');
+            return;
+        }
+        this.looseChangeEntries.push({ id: this._lcNextId++, value: value, isLoaded: false });
+        input.value = '';
+        input.focus();
+        this.renderLooseChangeEntries();
+        this.updateTable();
+    },
+
+    removeLooseChange(entryId) {
+        const idx = this.looseChangeEntries.findIndex(e => e.id === entryId);
+        if (idx > -1) {
+            const entry = this.looseChangeEntries[idx];
+            if (entry.isLoaded) {
+                alert('Este valor já foi salvo anteriormente e não pode ser removido.');
+                return;
+            }
+            this.looseChangeEntries.splice(idx, 1);
+            this.renderLooseChangeEntries();
+            this.updateTable();
+        }
+    },
+
+    renderLooseChangeEntries() {
+        const container = document.getElementById('desmontagemLooseChangeList');
+        if (!container) return;
+        const newEntries = this.looseChangeEntries.filter(e => !e.isLoaded);
+        if (newEntries.length === 0) {
+            container.innerHTML = '';
+            return;
+        }
+        let html = '';
+        newEntries.forEach(e => {
+            html += `<div style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.25rem 0.4rem; margin-top: 0.3rem; background: var(--bg-card); border-radius: 6px; border-left: 3px solid var(--warning-color); font-size: 0.85rem;">`;
+            html += `<span>💰 <strong>${dashboard.formatCurrency(e.value)}</strong></span>`;
+            html += `<button class="btn btn-error" style="padding: 0.15rem 0.4rem; font-size: 0.75rem; line-height: 1;" onclick="desmontagem.removeLooseChange(${e.id})" title="Remover">❌</button>`;
+            html += `</div>`;
+        });
+        container.innerHTML = html;
+
+    },
+
+
+    updateTable() {
+        const looseTotal = this.getLooseChangeTotal();
+        const finalTotal = this.totalValue + looseTotal;
+
+        let montadoTotalValue = 0;
+        if (this.eventName && this.loadedAssemblies) {
+            const normalizedTargetName = this.eventName.trim().toLowerCase();
+            const eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
+            montadoTotalValue = eventAssemblies.reduce((acc, a) => acc + (parseFloat(a.total_value) || 0), 0);
+        }
+
+        document.getElementById('desmontagemCount').textContent = this.scannedLabels.length;
+        
+        const desmontagemTotalEl = document.getElementById('desmontagemTotalValue');
+        if (desmontagemTotalEl) {
+            desmontagemTotalEl.textContent = dashboard.formatCurrency(finalTotal);
+            if (montadoTotalValue > 0) {
+                if (finalTotal < montadoTotalValue) {
+                    desmontagemTotalEl.style.color = 'var(--error-color)'; // Vermelho (abaixo)
+                } else if (finalTotal === montadoTotalValue) {
+                    desmontagemTotalEl.style.color = 'var(--success-color)'; // Verde (igual)
+                } else {
+                    desmontagemTotalEl.style.color = 'var(--warning-color)'; // Amarelo (ultrapassou)
+                }
+            } else {
+                desmontagemTotalEl.style.color = 'var(--text-color)'; // Padrão se não houver montagem
+            }
+        }
+
+        const montadoTotalEl = document.getElementById('desmontagemMontadoTotal');
+        if (montadoTotalEl) {
+            montadoTotalEl.textContent = dashboard.formatCurrency(montadoTotalValue);
+        }
+
+        const totalEtiquetasSpan = document.getElementById('desmontagemEtiquetasTotal');
+        if (totalEtiquetasSpan) {
+            totalEtiquetasSpan.textContent = dashboard.formatCurrency(this.totalValue);
+        }
+
+        const totalAvulsoSpan = document.getElementById('desmontagemTrocoAvulsoTotal');
+        if (totalAvulsoSpan) {
+            totalAvulsoSpan.textContent = dashboard.formatCurrency(looseTotal);
+            totalAvulsoSpan.style.color = looseTotal > 0 ? 'var(--warning-color)' : 'var(--text-muted)';
+        }
+
+        const tbody = document.getElementById('desmontagemTableBody');
+        
+        if (this.scannedLabels.length === 0 && looseTotal === 0 && this.totalPreviousLooseChange === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Nenhuma etiqueta lida ainda. Aguardando leitura...</td></tr>`;
+            return;
+        }
+
+        let html = '';
+        this.scannedLabels.forEach(label => {
+            const valor = dashboard.getLabelValue(label.note_type);
+            const lockIcon = label.isLoaded ? ' <span title="J\u00E1 salvo anteriormente" style="opacity: 0.7; vertical-align: middle;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span>' : '';
+            
+            let btnHtml = '';
+            if (label.isLoaded) {
+                btnHtml = '<button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; opacity: 0.5; cursor: not-allowed;" title="N\u00E3o pode remover etiqueta j\u00E1 salva" disabled><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>';
+            } else if (label._isNewManual) {
+                btnHtml = `
+                    <div style="display: flex; gap: 0.2rem; justify-content: center;">
+                        <button class="btn btn-secondary" style="padding: 0.3rem; font-size: 0.8rem;" onclick="desmontagem.reprintLabel('${label.id}')" title="Reimprimir Etiqueta"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg></button>
+                        <button class="btn btn-warning" style="padding: 0.3rem; font-size: 0.8rem;" onclick="desmontagem.deleteLabelFromSystem('${label.id}')" title="Deletar permanentemente do Banco"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button>
+                        <button class="btn btn-error" style="padding: 0.3rem; font-size: 0.8rem;" onclick="desmontagem.removeLabel('${label.id}')" title="Remover desta desmontagem"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                    </div>
+                `;
+            } else {
+                btnHtml = `<button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.removeLabel('${label.id}')" title="Remover da lista"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>`;
+            }
+                
+            html += `
+                <tr style="animation: highlight 1s ease-out; ${label.isLoaded ? 'opacity: 0.8; background: var(--bg-surface);' : ''}">
+                    <td><div style="display: flex; justify-content: center; gap: 0.5rem; align-items: center;"><span><strong>#${label.id}</strong>${lockIcon}</span><small class="text-muted" style="display: flex; align-items: center; text-align: right;">${label.code || '-'} ${label.code ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${label.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>` : ''}</small></div></td>
+                    <td><strong>${label.note_type}</strong></td>
+                    <td>${dashboard.formatCurrency(valor)}</td>
+                    <td style="text-align: center; min-width: 100px;">
+                        ${btnHtml}
+                    </td>
+                </tr>
+            `;
+        });
+
+        // Linhas de Troco Avulso (novas entradas desta sessão)
+        this.looseChangeEntries.filter(e => !e.isLoaded).forEach(entry => {
+            html += `
+                <tr style="animation: highlight 1s ease-out; background: rgba(241, 196, 15, 0.08);">
+                    <td><strong style="display: inline-flex; align-items: center; gap: 0.2rem;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #f1c40f;"><circle cx="12" cy="12" r="10"></circle><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><line x1="12" y1="18" x2="12" y2="22"></line><line x1="12" y1="2" x2="12" y2="6"></line></svg> Avulso</strong><br><small class="text-muted">Troco avulso manual</small></td>
+                    <td><strong>Avulso</strong></td>
+                    <td style="color: var(--warning-color); font-weight: bold;">${dashboard.formatCurrency(entry.value)}</td>
+                    <td style="text-align: center;">
+                        <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.removeLooseChange('${entry.id}')" title="Remover"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                    </td>
+                </tr>
+            `;
+        });
+
+        // Troco Avulso Anterior (de desmontagens já salvas)
+        if (this.totalPreviousLooseChange > 0) {
+            html += `
+                <tr style="opacity: 0.8; background: var(--bg-surface);">
+                    <td><strong>Troco Avulso</strong> <span title="J\u00E1 salvo anteriormente" style="vertical-align: middle; color: var(--text-muted);"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span><br><small class="text-muted">Valor de desmontagens anteriores</small></td>
+                    <td><strong>Avulso</strong></td>
+                    <td>${dashboard.formatCurrency(this.totalPreviousLooseChange)}</td>
+                    <td style="text-align: center;">
+                        <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; opacity: 0.5; cursor: not-allowed;" title="N\u00E3o pode remover valor j\u00E1 salvo" disabled><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                    </td>
+                </tr>
+            `;
+        }
+
+        tbody.innerHTML = html;
+    },
+    // Abre o modal de criação de etiqueta com evento pré-preenchido
+    novaEtiqueta() {
+        // Pré-preencher o evento no labelEditor
+        labelEditor.lastEventName = this.eventName;
+        labelEditor.openModal(null, 'desmontagem');
+
+        // Após abrir, forçar o checkbox e campo de evento
+        setTimeout(() => {
+            const checkbox = document.getElementById('isFirstDesmontagem');
+            if (checkbox) {
+                checkbox.checked = true;
+                labelEditor.toggleEventName(true);
+                document.getElementById('eventName').value = this.eventName;
+            }
+        }, 100);
+    },
+
+    async save(isTotal = false) {
+        const loose_change = this.getLooseChangeTotal();
+
+        const newLabels = this.scannedLabels.filter(l => !l.isLoaded);
+        
+        if (newLabels.length === 0 && loose_change === 0 && !isTotal) {
+            alert('Não há NOVAS etiquetas ou Troco Avulso para salvar nesta desmontagem parcial.');
+            return;
+        }
+
+        let msg = `Salvar desmontagem "${this.eventName}"?`;
+        if (isTotal) {
+            msg = `CONCLUIR DEFINITIVAMENTE a desmontagem "${this.eventName}"?\n\nAtenção: Etiquetas que não foram lidas serão dadas como CONSUMIDAS e o evento será encerrado.`;
+        } else {
+            if (newLabels.length > 0 && loose_change > 0) msg = `Salvar PARCIALMENTE ${newLabels.length} novas etiquetas e ${dashboard.formatCurrency(loose_change)} de Troco Avulso?`;
+            else if (newLabels.length > 0) msg = `Salvar PARCIALMENTE ${newLabels.length} novas etiquetas para a desmontagem "${this.eventName}"?`;
+            else if (loose_change > 0) msg = `Salvar PARCIALMENTE apenas ${dashboard.formatCurrency(loose_change)} de Troco Avulso para a desmontagem "${this.eventName}"?`;
+        }
+
+        if (!confirm(msg)) return;
+
+        try {
+            const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]');
+            btns.forEach(btn => {
+                btn.disabled = true;
+                btn.dataset.originalHtml = btn.innerHTML;
+                btn.innerHTML = 'Salvando...';
+            });
+
+            const newTotalValue = newLabels.reduce((sum, l) => {
+                return sum + dashboard.getLabelValue(l.note_type);
+            }, 0) + loose_change;
+
+            let totalMontado = 0;
+            let totalDesmontadoAnterior = 0;
+            try {
+                const res = await app.apiRequest('/api/fluxo');
+                if (res.ok) {
+                    const fluxo = await res.json();
+                    const evt = fluxo.find(e => e.event_name && e.event_name.trim().toLowerCase() === this.eventName.trim().toLowerCase());
+                    if (evt) {
+                        totalMontado = parseFloat(evt.total_montado) || 0;
+                        totalDesmontadoAnterior = parseFloat(evt.total_desmontado) || 0;
+                    }
+                }
+            } catch(e) {}
+
+            let projectedFinalTotal = totalDesmontadoAnterior;
+            if (this.editingId) {
+                projectedFinalTotal = projectedFinalTotal - (this.editingOriginalValue || 0) + newTotalValue;
+            } else {
+                projectedFinalTotal += newTotalValue;
+            }
+
+            let justification = null;
+            const roundedMontado = Math.round(totalMontado * 100);
+            const roundedDesmontado = Math.round(projectedFinalTotal * 100);
+
+            if (isTotal && roundedMontado > 0 && roundedDesmontado < roundedMontado) {
+                const falta = (roundedMontado - roundedDesmontado) / 100;
+                justification = prompt(`ATENÇÃO: O valor total desmontado (R$ ${projectedFinalTotal.toFixed(2)}) é MENOR que o valor montado (R$ ${totalMontado.toFixed(2)}).\nFalta: R$ ${falta.toFixed(2)}\n\nPor favor, preencha a justificativa obrigatória para a falta:`);
+                if (!justification || justification.trim() === '') {
+                    alert('A justificativa é obrigatória para quebras/faltas de valor ao Concluir. Salvamento cancelado.');
+                    const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]');
+                    btns.forEach(btn => {
+                        btn.disabled = false;
+                        btn.innerHTML = btn.dataset.originalHtml || 'Tentar Novamente';
+                    });
+                    return;
+                }
+            }
+
+            const payload = {
+                event_name: this.eventName,
+                total_value: newTotalValue,
+                loose_change: loose_change,
+                scanned_labels: newLabels,
+                justification: justification ? justification.trim() : null,
+                is_total: isTotal
+            };
+
+            const url = this.editingId ? `/api/disassemblies/${this.editingId}` : '/api/disassemblies';
+            const method = this.editingId ? 'PUT' : 'POST';
+            const response = await app.apiRequest(url, {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (response.ok) {
+                // Imprimir etiqueta de subtotal
+                if (isTotal) {
+                    // this.printSubtotalLabel(this.eventName, projectedFinalTotal);
+                } else {
+                    // this.printSubtotalLabel(this.eventName, newTotalValue);
+                }
+
+                alert(isTotal ? 'Desmontagem concluída com sucesso!' : 'Desmontagem parcial salva com sucesso!');
+                this._cleanup(); // Finaliza sem pedir confirmação novamente
+            } else {
+                const data = await response.json();
+                alert(data.error || 'Erro ao salvar desmontagem');
+                const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]'); btns.forEach(b => { b.disabled = false; b.innerHTML = b.dataset.originalHtml || 'Tentar Novamente'; });
+            }
+        } catch (error) {
+            console.error('Erro ao salvar:', error);
+            alert('Falha ao comunicar com o servidor.');
+            
+            const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]'); btns.forEach(b => { b.disabled = false; b.innerHTML = b.dataset.originalHtml || 'Tentar Novamente'; });
+        }
+    },
+
+    printSubtotalLabel(eventName, subtotal) {
+        const printWindow = window.open('', '', 'width=600,height=400');
+        if (!printWindow) {
+            console.warn('Popup blocked. Please allow popups for this site.');
+            return;
+        }
+
+        printWindow.document.write('<html><body><h2>Gerando etiqueta de subtotal, aguarde...</h2></body></html>');
+
+        const mmToPx = mm => Math.round(mm * 96 / 25.4);
+        const widthPx = mmToPx(57);
+        const heightPx = mmToPx(57);
+        
+        const canvas = document.createElement('canvas');
+        canvas.width = widthPx;
+        canvas.height = heightPx;
+        const ctx = canvas.getContext('2d');
+
+        // Fundo Branco
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, widthPx, heightPx);
+        
+        ctx.fillStyle = '#000000';
+        ctx.textBaseline = 'middle';
+
+        // Nome do Evento (Topo, centralizado)
+        ctx.textAlign = 'center';
+        let fontSize = 22;
+        ctx.font = `bold ${fontSize}px Arial`;
+        let evtName = eventName || "Evento Não Definido";
+        
+        // Encurtar nome do evento se for muito longo
+        if (ctx.measureText(evtName).width > widthPx - 10) {
+            fontSize = 16;
+            ctx.font = `bold ${fontSize}px Arial`;
+            if (ctx.measureText(evtName).width > widthPx - 10) {
+                evtName = evtName.substring(0, 18) + "...";
+            }
+        }
+        ctx.fillText(evtName, widthPx / 2, heightPx * 0.15);
+
+        // Valor em destaque (centro, grande)
+        ctx.textAlign = 'center';
+        const valueText = dashboard.formatCurrency(subtotal);
+        let valueFontSize = 42;
+        ctx.font = `bold ${valueFontSize}px Arial`;
+        // Ajustar tamanho se o valor for muito largo
+        if (ctx.measureText(valueText).width > widthPx - 16) {
+            valueFontSize = 34;
+            ctx.font = `bold ${valueFontSize}px Arial`;
+        }
+        ctx.fillText(valueText, widthPx / 2, heightPx * 0.50);
+
+        // Data e Hora (Canto inferior esquerdo)
+        const now = new Date();
+        const dateStr = now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+        const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        
+        ctx.textAlign = 'left';
+        ctx.font = '20px Arial';
+        ctx.fillStyle = '#555555';
+        ctx.fillText(`${dateStr} ${timeStr}`, 6, heightPx * 0.90);
+
+        // TROCO (Canto inferior direito, menor)
+        ctx.textAlign = 'right';
+        ctx.font = 'bold 24px Arial';
+        ctx.fillStyle = '#000000';
+        ctx.fillText("TROCO", widthPx - 8, heightPx * 0.90);
+
+        const dataUrl = canvas.toDataURL('image/png');
+
+        printWindow.document.open();
+        printWindow.document.write(`
+            <html>
+                <head>
+                    <title>Imprimir Etiqueta de Troco</title>
+                    <style>
+                        body { display: flex; flex-direction: column; justify-content: flex-start; align-items: center; margin: 0; background-color: #f0f0f0; }
+                        img { border: 1px solid #ccc; max-width: 100%; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 57mm; height: 57mm; }
+                        @media print { 
+                            body { display: block; background: none; margin: 0; padding: 0; } 
+                            img { border: none; box-shadow: none; margin: 0; padding: 0; max-width: none; display: block; width: 57mm; height: 57mm; }
+                        }
+                    </style>
+                </head>
+                <body>
+                    <img src="${dataUrl}" />
+                    <script>
+                        window.onload = function() {
+                            setTimeout(function() {
+                                window.print();
+                            }, 500);
+                        };
+                        
+                        window.onafterprint = function() {
+                            window.close();
+                        };
+                    </script>
+                </body>
+            </html>
+        `);
+        printWindow.document.close();
+    },
+    
+        async editDisassembly(id) {
+        try {
+            const response = await app.apiRequest('/api/disassemblies');
+            if (!response.ok) throw new Error('Erro ao buscar histórico');
+            const data = await response.json();
+            const d = data.find(x => String(x.id) === String(id));
+            
+            if (d) {
+                this.editingId = id;
+                this.eventName = d.event_name;
+                this.editingOriginalValue = parseFloat(d.total_value) || 0;
+                
+                try {
+                    const parsed = d.scanned_labels ? JSON.parse(d.scanned_labels) : [];
+                    const allLabels = dashboard.data || [];
+                    this.totalValue = 0;
+                    this.totalPreviousLooseChange = 0; // Reset as we are only editing this specific disassembly
+
+                    this.scannedLabels = parsed.map(lbl => {
+                        let loadedLabel = typeof lbl === 'object' ? { ...lbl } : { id: lbl };
+                        
+                        if (!loadedLabel.note_type) {
+                            const found = allLabels.find(x => String(x.id) === String(loadedLabel.id));
+                            if (found) {
+                                loadedLabel.note_type = found.note_type;
+                                loadedLabel.code = loadedLabel.code || found.code;
+                            }
+                        }
+                        this.totalValue += dashboard.getLabelValue(loadedLabel.note_type);
+                        return loadedLabel;
+                    });
+                } catch(e) {
+                    console.error("Erro ao parsear etiquetas para edição", e);
+                    this.scannedLabels = [];
+                    this.totalValue = 0;
+                }
+
+                // Carregar troco avulso
+                const savedLooseChange = parseFloat(d.loose_change) || 0;
+                this.looseChangeEntries = [];
+                this._lcNextId = 1;
+                if (savedLooseChange > 0) {
+                    this.looseChangeEntries.push({ id: this._lcNextId++, value: savedLooseChange, isLoaded: false });
+                }
+                this.renderLooseChangeEntries();
+
+                // Transition UI
+                document.getElementById('btnStartDesmontagem').classList.add('hidden');
+                document.getElementById('desmontagemContent').classList.remove('hidden');
+                document.getElementById('desmontagemActiveHeader').classList.remove('hidden');
+                const historyContainer = document.getElementById('desmontagemHistoryContainer');
+                if (historyContainer) historyContainer.classList.add('hidden');
+                document.getElementById('desmontagemEventName').textContent = this.eventName;
+                
+                this.loadAssembliesAndInitScanner();
+
+                utils.showToast('Desmontagem carregada para edição', 'info');
+                
+                // Rolar para o topo
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        } catch (error) {
+            console.error('Erro ao editar desmontagem:', error);
+            utils.showToast('Erro ao carregar desmontagem', 'error');
+        }
+    },
+    
+    async deleteDisassembly(id) {
+        if (!confirm('Deseja realmente excluir esta desmontagem? O fluxo e os totais serão revertidos.')) return;
+
+        try {
+            const response = await app.apiRequest(`/api/disassemblies/${id}`, { method: 'DELETE' });
+            if (response.ok) {
+                alert('Desmontagem excluída com sucesso.');
+                this.loadHistory();
+            } else {
+                const data = await response.json();
+                alert(data.error || 'Erro ao excluir desmontagem.');
+            }
+        } catch (error) {
+            console.error('Erro ao excluir:', error);
+            alert('Falha ao comunicar com o servidor.');
+        }
+    }
+};

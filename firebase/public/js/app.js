@@ -1,0 +1,468 @@
+// Gerenciador de estado da aplicação
+const app = {
+    token: null,
+    user: null,
+
+    // === Inatividade ===
+    INACTIVITY_TIMEOUT: 2 * 60 * 60 * 1000, // 2 horas
+    COUNTDOWN_SECONDS: 30,
+    _inactivityTimer: null,
+    _countdownTimer: null,
+    _countdownValue: 30,
+
+    resetInactivityTimer() {
+        const modal = document.getElementById('inactivityModal');
+        if (modal) modal.style.display = 'none';
+
+        if (this._countdownTimer) {
+            clearInterval(this._countdownTimer);
+            this._countdownTimer = null;
+        }
+
+        if (this._inactivityTimer) clearTimeout(this._inactivityTimer);
+        this._inactivityTimer = setTimeout(() => this._showInactivityWarning(), this.INACTIVITY_TIMEOUT);
+    },
+
+    _showInactivityWarning() {
+        const modal = document.getElementById('inactivityModal');
+        const countdown = document.getElementById('inactivityCountdown');
+        if (!modal || !countdown) { this.logout(); return; }
+
+        this._countdownValue = this.COUNTDOWN_SECONDS;
+        countdown.textContent = this._countdownValue;
+        modal.style.display = 'flex';
+
+        this._countdownTimer = setInterval(() => {
+            this._countdownValue--;
+            countdown.textContent = this._countdownValue;
+            if (this._countdownValue <= 0) {
+                clearInterval(this._countdownTimer);
+                this._countdownTimer = null;
+                modal.style.display = 'none';
+                this.logout();
+            }
+        }, 1000);
+    },
+
+    startInactivityWatcher() {
+        const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+        const handler = () => { if (this.token) this.resetInactivityTimer(); };
+        events.forEach(ev => document.addEventListener(ev, handler, { passive: true }));
+        this._inactivityEvents = { handler, events };
+        this.resetInactivityTimer();
+    },
+
+    stopInactivityWatcher() {
+        if (this._inactivityTimer) { clearTimeout(this._inactivityTimer); this._inactivityTimer = null; }
+        if (this._countdownTimer) { clearInterval(this._countdownTimer); this._countdownTimer = null; }
+        const modal = document.getElementById('inactivityModal');
+        if (modal) modal.style.display = 'none';
+    },
+    // === Fim Inatividade ===
+
+    // === Alerta Blocagem (a cada 1h) ===
+    BLOCAGEM_CHECK_INTERVAL: 60 * 60 * 1000, // 1 hora
+    _blocagemTimer: null,
+
+    startBlocagemAlert() {
+        this.stopBlocagemAlert();
+        // Primeira verificação após 5 segundos (dar tempo de carregar)
+        setTimeout(() => this.checkBlocagem(), 5000);
+        // Repetir a cada 1h
+        this._blocagemTimer = setInterval(() => this.checkBlocagem(), this.BLOCAGEM_CHECK_INTERVAL);
+    },
+
+    stopBlocagemAlert() {
+        if (this._blocagemTimer) {
+            clearInterval(this._blocagemTimer);
+            this._blocagemTimer = null;
+        }
+    },
+
+    async checkBlocagem() {
+        try {
+            const now = new Date();
+            const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+            // Buscar status universal (previsão e contagem)
+            const statusResponse = await this.apiRequest('/api/blocagem/status?month=' + currentMonth);
+            if (!statusResponse.ok) return;
+            const data = await statusResponse.json();
+            
+            const previsao = data.previsao;
+            const sistemaCounts = data.sistema;
+
+            const tipos = [
+                { key: 'tipo_2',     type: '2',     label: 'Tipo 2',  color: '#3498db' },
+                { key: 'tipo_5',     type: '5',     label: 'Tipo 5',  color: '#e74c3c' },
+                { key: 'tipo_10',    type: '10',    label: 'Tipo 10', color: '#2ecc71' },
+                { key: 'tipo_bloco', type: 'bloco', label: 'Bloco',   color: '#9b59b6' },
+                { key: 'tipo_moedas',type: 'moedas',label: 'Moedas',  color: '#f1c40f' }
+            ];
+
+            const alertas = [];
+            for (const t of tipos) {
+                const previsto = parseInt(previsao[t.key], 10) || 0;
+                if (previsto === 0) continue;
+                
+                const sistema = sistemaCounts[t.key] || 0;
+                
+                if (sistema < previsto) {
+                    alertas.push({ label: t.label, color: t.color, sistema, previsto, faltam: previsto - sistema });
+                }
+            }
+
+            if (alertas.length > 0) {
+                this.showBlocagemAlert(alertas, currentMonth);
+            }
+        } catch (error) {
+            console.error('Erro ao verificar blocagem:', error);
+        }
+    },
+
+    showBlocagemAlert(alertas, month) {
+        const months = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+        const [year, m] = month.split('-');
+        const monthLabel = `${months[parseInt(m) - 1]} ${year}`;
+
+        let html = '';
+        const colorMap = {
+            'Tipo 2': '#3498db',
+            'Tipo 5': '#9b59b6',
+            'Tipo 10': '#722f37',
+            'Bloco': '#e67e22',
+            'Moedas': '#f1c40f'
+        };
+        alertas.forEach(a => {
+            const color = colorMap[a.label] || 'var(--warning-color)';
+            html += `
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0.6rem; background: var(--bg-secondary); border-radius: 8px; margin-bottom: 0.4rem; border-left: 3px solid ${color}; font-size: 0.95rem;">
+                    <strong style="color: ${color};">${a.label}</strong>
+                    <span>Sistema: <strong>${a.sistema}</strong> / Previsto: <strong>${a.previsto}</strong></span>
+                    <span style="color: var(--error-color); font-weight: 700;">Faltam ${a.faltam}</span>
+                </div>
+            `;
+        });
+
+        const modal = document.getElementById('blocagemAlertModal');
+        if (modal) {
+            document.getElementById('blocagemAlertMonth').textContent = monthLabel;
+            document.getElementById('blocagemAlertBody').innerHTML = html;
+            modal.classList.add('active');
+        }
+    },
+
+    closeBlocagemAlert() {
+        const modal = document.getElementById('blocagemAlertModal');
+        if (modal) modal.classList.remove('active');
+    },
+    // === Fim Alerta Blocagem ===
+
+    init() {
+        const savedToken = sessionStorage.getItem('token');
+        if (savedToken) {
+            this.token = savedToken;
+            this.verifyToken();
+        } else {
+            this.showLogin();
+        }
+    },
+
+    startSessionMonitor() {
+        this.stopSessionMonitor();
+        this.sessionMonitorInterval = setInterval(async () => {
+            const token = sessionStorage.getItem('token');
+            if (!token) { this.logout(); return; }
+
+            try {
+                const response = await fetch('/api/auth/verify', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!response.ok) {
+                    console.log('Sessão inválida detectada pelo monitor (401 ou erro)');
+                    this.logout();
+                }
+            } catch (error) {
+                console.error('Erro no monitor de sessão:', error);
+            }
+        }, 30000);
+    },
+
+    stopSessionMonitor() {
+        if (this.sessionMonitorInterval) {
+            clearInterval(this.sessionMonitorInterval);
+            this.sessionMonitorInterval = null;
+        }
+    },
+
+    async verifyToken() {
+        try {
+            const response = await fetch('/api/auth/verify', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${this.token}` }
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                const savedSessionId = sessionStorage.getItem('serverSessionId');
+                if (savedSessionId && savedSessionId !== data.serverSessionId) {
+                    console.log('Servidor foi reiniciado - sessão invalidada');
+                    this.logout();
+                    return;
+                }
+                sessionStorage.setItem('serverSessionId', data.serverSessionId);
+                this.user = data.user;
+                this.showApp();
+            } else {
+                this.logout();
+            }
+        } catch (error) {
+            console.error('Erro ao verificar token:', error);
+            this.logout();
+        }
+    },
+
+    setAuth(token, user, serverSessionId) {
+        this.token = token;
+        this.user = user;
+        sessionStorage.setItem('token', token);
+        sessionStorage.setItem('serverSessionId', serverSessionId);
+        this.showApp();
+    },
+
+    logout() {
+        this.stopSessionMonitor();
+        this.stopInactivityWatcher();
+        this.stopBlocagemAlert();
+        this.token = null;
+        this.user = null;
+        sessionStorage.removeItem('token');
+        sessionStorage.removeItem('serverSessionId');
+        this.showLogin();
+    },
+
+    showLogin() {
+        this.stopSessionMonitor();
+        document.getElementById('loginView').classList.remove('hidden');
+        document.getElementById('appView').classList.add('hidden');
+    },
+
+    showApp() {
+        document.getElementById('loginView').classList.add('hidden');
+        document.getElementById('appView').classList.remove('hidden');
+
+        this.startSessionMonitor();
+        this.startInactivityWatcher();
+
+        document.getElementById('currentUser').textContent = this.user.username;
+        const roleElement = document.getElementById('userRole');
+        roleElement.textContent = this.user.role;
+        roleElement.className = `badge badge-${this.user.role}`;
+
+        const usersTab = document.getElementById('usersTab');
+        const logsTab = document.getElementById('logsTab');
+
+        if (this.user.role === 'master') {
+            usersTab.classList.remove('hidden');
+            logsTab.classList.remove('hidden');
+            const filterUserContainer = document.getElementById('filterUserContainer'); if (filterUserContainer) filterUserContainer.classList.remove('hidden');
+        } else {
+            usersTab.classList.add('hidden');
+            logsTab.classList.add('hidden');
+            const filterUserContainer = document.getElementById('filterUserContainer'); if (filterUserContainer) filterUserContainer.classList.add('hidden');
+        }
+
+        if (this.user.role === 'master') {
+            dashboard.loadUsersForFilter();
+            etiquetaModule.loadUsersForFilter();
+        }
+        
+        // Mudar para a aba Blocagem por padrão ao logar
+        this.switchTab('blocagem');
+
+        // Iniciar alerta de blocagem
+        this.startBlocagemAlert();
+    },
+
+    switchTab(viewName) {
+        document.querySelectorAll('.nav-item').forEach(tab => tab.classList.remove('active'));
+        document.querySelector(`.nav-item[data-view="${viewName}"]`).classList.add('active');
+        document.querySelectorAll('.view-content').forEach(view => view.classList.add('hidden'));
+        document.getElementById(`${viewName}View`).classList.remove('hidden');
+
+        if (viewName === 'etiqueta') {
+            etiquetaModule.loadLabels();
+        } else if (viewName === 'labels') {
+            desmontagem.init();
+        } else if (viewName === 'montagem') {
+            montagem.init();
+        } else if (viewName === 'blocagem') {
+            blocagem.load();
+        } else if (viewName === 'fluxo') {
+            fluxo.load();
+        } else if (viewName === 'calculoTroco') {
+            if (!window.calculoTrocoInitialized) {
+                calculoTrocoModule.init();
+                window.calculoTrocoInitialized = true;
+            }
+        } else if (viewName === 'clientes') {
+            if (!window.clientesInitialized) {
+                clientesModule.init();
+                window.clientesInitialized = true;
+            } else {
+                clientesModule.loadClients();
+            }
+        } else if (viewName === 'users') {
+            userManagement.loadUsers();
+        } else if (viewName === 'logs') {
+            auditLogs.loadLogs();
+        }
+    },
+
+    toggleSidebar() {
+        const sidebar = document.getElementById('sidebar');
+        if (sidebar) {
+            sidebar.classList.toggle('collapsed');
+        }
+    },
+
+    async apiRequest(url, options = {}) {
+        const defaultOptions = {
+            cache: 'no-store',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${this.token}`
+            }
+        };
+
+        const mergedOptions = {
+            ...defaultOptions,
+            ...options,
+            headers: { ...defaultOptions.headers, ...options.headers }
+        };
+
+        const response = await fetch(url, mergedOptions);
+
+        if (response.status === 401) {
+            this.logout();
+            throw new Error('Sessão expirada');
+        }
+
+        return response;
+    },
+
+    async copyToClipboard(text) {
+        return utils.copyToClipboard(text);
+    }
+};
+
+// Utilitários
+const utils = {
+    formatDateTime(dateString) {
+        if (!dateString) return '-';
+        const date = new Date(dateString);
+        return date.toLocaleString('pt-BR').replace(',', '');
+    },
+
+    formatDate(dateString) {
+        if (!dateString) return '-';
+        const date = new Date(dateString);
+        return date.toLocaleDateString('pt-BR');
+    },
+
+    showError(elementId, message) {
+        const element = document.getElementById(elementId);
+        element.textContent = message;
+        element.classList.remove('hidden');
+    },
+
+    hideError(elementId) {
+        const element = document.getElementById(elementId);
+        element.classList.add('hidden');
+    },
+
+    async copyToClipboard(text) {
+        const showSuccess = () => {
+            const toast = document.getElementById('toast');
+            if (toast) {
+                toast.textContent = 'Código copiado!';
+                toast.className = 'toast show';
+                setTimeout(() => toast.className = toast.className.replace('show', ''), 3000);
+            } else {
+                alert('Código copiado: ' + text);
+            }
+        };
+
+        const fallbackCopy = (textToCopy) => {
+            const textArea = document.createElement("textarea");
+            textArea.value = textToCopy;
+            textArea.style.position = "fixed";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    showSuccess();
+                } else {
+                    alert('Falha ao copiar o código.');
+                }
+            } catch (err) {
+                console.error('Fallback: Falha ao copiar', err);
+                alert('Falha ao copiar o código.');
+            }
+            document.body.removeChild(textArea);
+        };
+
+        if (!navigator.clipboard) {
+            fallbackCopy(text);
+            return;
+        }
+        
+        try {
+            await navigator.clipboard.writeText(text);
+            showSuccess();
+        } catch (err) {
+            console.error('Falha ao copiar usando clipboard API: ', err);
+            fallbackCopy(text);
+        }
+    }
+};
+
+// Inicializar app
+document.addEventListener('DOMContentLoaded', () => {
+    app.init();
+
+    // Forçar uppercase em todos os campos de texto digitáveis globalmente
+    document.addEventListener('input', function(e) {
+        if (e.target.id === 'username') return;
+        if (e.target.tagName === 'INPUT' && (e.target.type === 'text' || e.target.type === 'search') || e.target.tagName === 'TEXTAREA') {
+            const start = e.target.selectionStart;
+            const end = e.target.selectionEnd;
+            e.target.value = e.target.value.toUpperCase();
+            if (start !== null && end !== null) {
+                e.target.setSelectionRange(start, end);
+            }
+        }
+    }, false);
+
+    // Lógica de expansão do Menu Lateral (Sidebar) com atraso de 10 segundos
+    const sidebar = document.getElementById('sidebar');
+    let expandTimeout = null;
+
+    if (sidebar) {
+        sidebar.addEventListener('mouseenter', () => {
+            if (expandTimeout) clearTimeout(expandTimeout);
+            // Só expande se ficar com o mouse em cima por 10 segundos (10000 ms)
+            expandTimeout = setTimeout(() => {
+                sidebar.classList.add('expanded');
+            }, 10000);
+        });
+
+        sidebar.addEventListener('mouseleave', () => {
+            if (expandTimeout) clearTimeout(expandTimeout);
+            sidebar.classList.remove('expanded');
+        });
+    }
+});

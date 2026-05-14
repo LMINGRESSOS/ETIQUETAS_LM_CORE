@@ -1,0 +1,370 @@
+const express = require('express');
+const router = express.Router();
+const authService = require('../auth');
+const db = require('../database');
+
+// Todas as rotas requerem autenticação
+router.use(authService.authMiddleware.bind(authService));
+
+
+// Fechar automaticamente desmontagens parciais mais antigas que 14 dias
+router.post('/auto-close-partials', async (req, res) => {
+    try {
+        const fourteenDaysAgo = new Date();
+        fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
+        const limitDateStr = fourteenDaysAgo.toISOString();
+        
+        const partials = await db.all(
+            `SELECT id, event_name FROM disassemblies 
+             WHERE (is_total = 0 OR is_total IS NULL) 
+             AND (justification IS NULL OR justification = '') 
+             AND date(created_at) < date(?)`,
+            [limitDateStr]
+        );
+
+        if (!partials || partials.length === 0) {
+            return res.json({ closedCount: 0 });
+        }
+
+        let closedCount = 0;
+        for (const p of partials) {
+            await db.run(
+                `UPDATE disassemblies SET is_total = 1, justification = ? WHERE id = ?`,
+                ['Automático: Mais de 14 dias em parcial', p.id]
+            );
+
+            await db.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                [req.user.id, 'auto_close', 'disassembly', p.id, JSON.stringify({ action: 'auto_closed', event_name: p.event_name, reason: 'Prazo excedido' })]
+            );
+
+            try {
+                const event_name = p.event_name;
+                const assemblies = await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                const allAssembledIds = new Set();
+                for (const a of assemblies) {
+                    try {
+                        const labels = JSON.parse(a.scanned_labels);
+                        labels.forEach(l => { allAssembledIds.add(Number(typeof l === 'object' ? l.id : l)); });
+                    } catch(e) {}
+                }
+
+                const disassemblies = await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                const disassembledIds = new Set();
+                for (const d of disassemblies) {
+                    try {
+                        const labels = JSON.parse(d.scanned_labels);
+                        labels.forEach(l => { disassembledIds.add(Number(typeof l === 'object' ? l.id : l)); });
+                    } catch(e) {}
+                }
+
+                for (const assembledId of allAssembledIds) {
+                    if (!disassembledIds.has(assembledId)) {
+                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                        await db.run(
+                            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                            [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado por tempo limite (14 dias) na desmontagem', event_name })]
+                        );
+                    }
+                }
+            } catch (statusError) {
+                console.error('Erro ao atualizar status das etiquetas no auto-close:', statusError);
+            }
+
+            closedCount++;
+        }
+
+        res.json({ closedCount, closedEvents: partials.map(p => p.event_name) });
+    } catch (error) {
+        console.error('Erro no auto-close de desmontagens:', error);
+        res.status(500).json({ error: 'Erro ao auto-fechar desmontagens', details: error.message });
+    }
+});
+
+// Salvar uma desmontagem
+router.post('/', async (req, res) => {
+    try {
+        const { event_name, total_value, loose_change, scanned_labels, justification, is_total } = req.body;
+
+        if (!event_name || total_value === undefined || !scanned_labels) {
+            return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
+        }
+
+        const scannedLabelsJson = JSON.stringify(scanned_labels);
+        const looseChangeVal = parseFloat(loose_change) || 0;
+
+        const result = await db.run(
+            `INSERT INTO disassemblies (event_name, total_value, loose_change, scanned_labels, justification, is_total, created_at, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+            [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, req.user.id]
+        );
+
+        const disassemblyId = result.id || result.lastID;
+
+        // Registrar log de auditoria
+        await db.run(
+            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+            [req.user.id, 'create', 'disassembly', disassemblyId, JSON.stringify({ event_name, total_value, label_count: scanned_labels.length })]
+        );
+
+        // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
+        try {
+            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' ? l.id : l)));
+            
+            // 1. Apenas o que foi efetivamente desmontado agora ganha status 'em reutilizacao'
+            for (const labelId of disassembledIds) {
+                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', labelId]);
+            }
+            
+            if (is_total) {
+                const assemblies = await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                const allAssembledIds = new Set();
+                for (const a of assemblies) {
+                    try {
+                        const labels = JSON.parse(a.scanned_labels);
+                        labels.forEach(l => {
+                            allAssembledIds.add(Number(typeof l === 'object' ? l.id : l));
+                        });
+                    } catch(e) {}
+                }
+
+                const disassemblies = await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                for (const d of disassemblies) {
+                    try {
+                        const labels = JSON.parse(d.scanned_labels);
+                        labels.forEach(l => {
+                            disassembledIds.add(Number(typeof l === 'object' ? l.id : l));
+                        });
+                    } catch(e) {}
+                }
+
+                for (const assembledId of allAssembledIds) {
+                    if (!disassembledIds.has(assembledId)) {
+                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                        await db.run(
+                            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                            [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno', event_name })]
+                        );
+                    }
+                }
+            }
+        } catch (statusError) {
+            console.error('Erro ao atualizar status das etiquetas (não fatal):', statusError);
+        }
+        // ---------------------------------------------------
+
+        res.status(201).json({ success: true, disassemblyId });
+    } catch (error) {
+        console.error('Erro ao salvar desmontagem:', error);
+        res.status(500).json({ error: 'Erro ao salvar desmontagem', details: error.message });
+    }
+});
+
+// Listar desmontagens (histórico)
+router.get('/', async (req, res) => {
+    try {
+        let sql = `
+            SELECT d.*, u.username as created_by_username
+            FROM disassemblies d
+            LEFT JOIN users u ON d.created_by = u.id
+        `;
+        const params = [];
+        const conditions = [];
+
+        if (req.query.event_name) {
+            conditions.push(`LOWER(d.event_name) = ?`);
+            params.push(String(req.query.event_name).toLowerCase());
+        }
+
+        if (req.query.date_type === 'montagem' && req.query.start_date && req.query.end_date) {
+            const assemblies = await db.all(`SELECT event_name FROM assemblies WHERE date(created_at) >= ? AND date(created_at) <= ?`, [req.query.start_date, req.query.end_date]);
+            const eventNames = assemblies.map(a => a.event_name).filter(Boolean);
+            if (eventNames.length > 0) {
+                const placeholders = eventNames.map(() => '?').join(',');
+                conditions.push(`d.event_name IN (${placeholders})`);
+                params.push(...eventNames);
+            } else {
+                conditions.push(`1 = 0`);
+            }
+        } else {
+            if (req.query.start_date) {
+                conditions.push(`date(d.created_at) >= ?`);
+                params.push(req.query.start_date);
+            }
+            if (req.query.end_date) {
+                conditions.push(`date(d.created_at) <= ?`);
+                params.push(req.query.end_date);
+            }
+        }
+
+        if (conditions.length > 0) {
+            sql += ` WHERE ` + conditions.join(' AND ');
+        }
+
+        sql += ` ORDER BY d.created_at DESC`;
+        
+        const disassemblies = await db.all(sql, params);
+
+        // Buscar informações básicas APENAS das etiquetas usadas para enriquecer o histórico
+        const labelIds = new Set();
+        disassemblies.forEach(d => {
+            if (d.scanned_labels) {
+                try {
+                    const parsed = JSON.parse(d.scanned_labels);
+                    parsed.forEach(lbl => {
+                        labelIds.add(typeof lbl === 'object' ? lbl.id : lbl);
+                    });
+                } catch(e) {}
+            }
+        });
+
+        const labelMap = {};
+        const idArray = Array.from(labelIds);
+        
+        // Buscar as etiquetas em lotes (chunks) para não sobrecarregar
+        const chunkSize = 50;
+        for (let i = 0; i < idArray.length; i += chunkSize) {
+            const chunk = idArray.slice(i, i + chunkSize);
+            const promises = chunk.map(id => db.get("SELECT id, code, note_type, status FROM labels WHERE id = ?", [id]));
+            const fetchedLabels = await Promise.all(promises);
+            fetchedLabels.forEach(l => {
+                if (l) labelMap[l.id] = l;
+            });
+        }
+
+        disassemblies.forEach(d => {
+            if (d.scanned_labels) {
+                try {
+                    const parsed = JSON.parse(d.scanned_labels);
+                    d.scanned_labels_data = parsed.map(lbl => {
+                        const id = typeof lbl === 'object' ? lbl.id : lbl;
+                        const box = typeof lbl === 'object' ? (lbl.box || 1) : 1;
+                        const labelInfo = labelMap[id] || {};
+                        return {
+                            id: id,
+                            box: box,
+                            code: labelInfo.code || '-',
+                            note_type: labelInfo.note_type || 'Desconhecido',
+                            status: labelInfo.status || 'desconhecido'
+                        };
+                    });
+                } catch(e) {}
+            }
+        });
+
+        res.json(disassemblies);
+    } catch (error) {
+        console.error('Erro ao listar desmontagens:', error);
+        res.status(500).json({ error: 'Erro ao listar desmontagens' });
+    }
+});
+
+// Deletar uma desmontagem
+router.delete('/:id', async (req, res) => {
+    try {
+        const id = req.params.id;
+
+        // --- Autorização ---
+        if (req.user.role !== 'master') {
+            const disassembly = await db.get('SELECT created_by FROM disassemblies WHERE id = ?', [id]);
+            if (!disassembly || disassembly.created_by !== req.user.id) {
+                return res.status(403).json({ error: 'Você não tem permissão para excluir esta desmontagem.' });
+            }
+        }
+
+        // Registrar log de auditoria ANTES de deletar
+        await db.run(
+            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+            [req.user.id, 'delete', 'disassembly', id, JSON.stringify({ action: 'deleted' })]
+        );
+
+        await db.run('DELETE FROM disassemblies WHERE id = ?', [id]);
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Erro ao deletar desmontagem:', error);
+        res.status(500).json({ error: 'Erro ao deletar desmontagem' });
+    }
+});
+
+
+// Editar uma desmontagem
+router.put('/:id', async (req, res) => {
+    try {
+        const id = req.params.id;
+        const { event_name, total_value, loose_change, scanned_labels, justification, is_total } = req.body;
+
+        if (!event_name || total_value === undefined || !scanned_labels) {
+            return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
+        }
+
+        // --- Autorização ---
+        // Removido: Qualquer usuário pode editar/concluir uma desmontagem
+
+        const scannedLabelsJson = JSON.stringify(scanned_labels);
+        const looseChangeVal = parseFloat(loose_change) || 0;
+
+        await db.run(
+            `UPDATE disassemblies 
+             SET event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, created_by = ? 
+             WHERE id = ?`,
+            [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, req.user.id, id]
+        );
+
+        // Registrar log de auditoria
+        await db.run(
+            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+            [req.user.id, 'update', 'disassembly', id, JSON.stringify({ action: 'updated', event_name, total_value })]
+        );
+
+        // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
+        try {
+            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' ? l.id : l)));
+            for (const labelId of disassembledIds) {
+                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', labelId]);
+            }
+
+            if (is_total) {
+                const assemblies = await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                const allAssembledIds = new Set();
+                for (const a of assemblies) {
+                    try {
+                        const labels = JSON.parse(a.scanned_labels);
+                        labels.forEach(l => {
+                            allAssembledIds.add(Number(typeof l === 'object' ? l.id : l));
+                        });
+                    } catch(e) {}
+                }
+
+                const disassemblies = await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                for (const d of disassemblies) {
+                    try {
+                        const labels = JSON.parse(d.scanned_labels);
+                        labels.forEach(l => {
+                            disassembledIds.add(Number(typeof l === 'object' ? l.id : l));
+                        });
+                    } catch(e) {}
+                }
+
+                for (const assembledId of allAssembledIds) {
+                    if (!disassembledIds.has(assembledId)) {
+                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                        await db.run(
+                            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                            [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno (Edição)', event_name })]
+                        );
+                    }
+                }
+            }
+        } catch (statusError) {
+            console.error('Erro ao atualizar status das etiquetas (não fatal):', statusError);
+        }
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Erro ao atualizar desmontagem:', error);
+        res.status(500).json({ error: 'Erro ao atualizar desmontagem', details: error.message });
+    }
+});
+
+module.exports = router;

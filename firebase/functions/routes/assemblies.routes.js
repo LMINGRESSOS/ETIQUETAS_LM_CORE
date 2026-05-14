@@ -1,0 +1,308 @@
+const express = require('express');
+const router = express.Router();
+const authService = require('../auth');
+const db = require('../database');
+
+// Todas as rotas requerem autenticaÃ§Ã£o
+router.use(authService.authMiddleware.bind(authService));
+
+// Salvar uma montagem
+router.post('/', async (req, res) => {
+    try {
+        const { event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters } = req.body;
+
+        if (!event_name || total_value === undefined || !scanned_labels) {
+            return res.status(400).json({ error: 'event_name, total_value e scanned_labels sÃ£o obrigatÃ³rios' });
+        }
+
+        const scannedLabelsJson = JSON.stringify(scanned_labels);
+        const boxes = box_count || 0;
+        const boxDataJson = box_data ? JSON.stringify(box_data) : '[]';
+        const looseChangeVal = parseFloat(loose_change) || 0;
+        const clientId = client_id ? String(client_id) : null;
+        const clientName = client_name || null;
+        const eventParamsJson = event_parameters ? JSON.stringify(event_parameters) : null;
+
+        const result = await db.run(
+            `INSERT INTO assemblies (event_name, total_value, scanned_labels, box_count, box_data, loose_change, created_by, client_id, client_name, event_parameters)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, req.user.id, clientId, clientName, eventParamsJson]
+        );
+
+        const assemblyId = result.id || result.lastID;
+
+        // Registrar log de auditoria
+        await db.run(
+            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+            [req.user.id, 'create', 'assembly', assemblyId, JSON.stringify({ event_name, total_value, label_count: scanned_labels.length, box_count: boxes })]
+        );
+
+        // --- LÃ³gica de Ciclo de Vida (Status da Etiqueta) ---
+        try {
+            const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' ? l.id : l)));
+            for (const labelId of assembledIds) {
+                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', labelId]);
+            }
+        } catch (statusError) {
+            console.error('Erro ao atualizar status das etiquetas (nÃ£o fatal):', statusError);
+        }
+        // ---------------------------------------------------
+
+        res.status(201).json({ success: true, assemblyId });
+    } catch (error) {
+        console.error('Erro ao salvar montagem:', error);
+        res.status(500).json({ error: 'Erro ao salvar montagem', details: error.message });
+    }
+});
+
+// Editar uma montagem
+router.put('/:id', async (req, res) => {
+    try {
+        const id = req.params.id;
+        const { event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters } = req.body;
+
+        if (!event_name || total_value === undefined || !scanned_labels) {
+            return res.status(400).json({ error: 'event_name, total_value e scanned_labels sÃ£o obrigatÃ³rios' });
+        }
+
+        // --- AutorizaÃ§Ã£o ---
+        // Removido: Qualquer usuÃ¡rio pode editar/concluir uma montagem (ex: previsÃ£o feita por outro)
+
+        const scannedLabelsJson = JSON.stringify(scanned_labels);
+        const boxes = box_count || 0;
+        const boxDataJson = box_data ? JSON.stringify(box_data) : '[]';
+        const looseChangeVal = parseFloat(loose_change) || 0;
+        const clientId = client_id ? String(client_id) : null;
+        const clientName = client_name || null;
+        const eventParamsJson = event_parameters ? JSON.stringify(event_parameters) : null;
+
+        await db.run(
+            `UPDATE assemblies 
+             SET event_name = ?, total_value = ?, scanned_labels = ?, box_count = ?, box_data = ?, loose_change = ?, client_id = ?, client_name = ?, event_parameters = ?, created_by = ?
+             WHERE id = ?`,
+            [event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, clientId, clientName, eventParamsJson, req.user.id, id]
+        );
+
+        // Registrar log de auditoria
+        await db.run(
+            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+            [req.user.id, 'update', 'assembly', id, JSON.stringify({ event_name, total_value, label_count: scanned_labels.length, box_count: boxes })]
+        );
+
+        // --- LÃ³gica de Ciclo de Vida (Status da Etiqueta) ---
+        try {
+            const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' ? l.id : l)));
+            for (const labelId of assembledIds) {
+                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', labelId]);
+            }
+        } catch (statusError) {
+            console.error('Erro ao atualizar status das etiquetas (nÃ£o fatal):', statusError);
+        }
+        // ---------------------------------------------------
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Erro ao atualizar montagem:', error);
+        res.status(500).json({ error: 'Erro ao atualizar montagem' });
+    }
+});
+
+// Deletar uma montagem
+router.delete('/:id', async (req, res) => {
+    try {
+        const id = req.params.id;
+
+        // --- AutorizaÃ§Ã£o ---
+        if (req.user.role !== 'master') {
+            const assembly = await db.get('SELECT created_by FROM assemblies WHERE id = ?', [id]);
+            if (!assembly || assembly.created_by !== req.user.id) {
+                return res.status(403).json({ error: 'VocÃª nÃ£o tem permissÃ£o para excluir esta montagem.' });
+            }
+        }
+
+        // Registrar log de auditoria ANTES de deletar
+        await db.run(
+            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+            [req.user.id, 'delete', 'assembly', id, JSON.stringify({ action: 'deleted' })]
+        );
+
+        await db.run('DELETE FROM assemblies WHERE id = ?', [id]);
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Erro ao deletar montagem:', error);
+        res.status(500).json({ error: 'Erro ao deletar montagem' });
+    }
+});
+
+// Listar montagens (histÃ³rico)
+router.get('/', async (req, res) => {
+    try {
+        let sql = `
+            SELECT a.*, u.username as created_by_username
+            FROM assemblies a
+            LEFT JOIN users u ON a.created_by = u.id
+        `;
+        const params = [];
+        const conditions = [];
+
+        if (req.query.date_type === 'desmontagem' && req.query.start_date && req.query.end_date) {
+            const disassemblies = await db.all(`SELECT event_name FROM disassemblies WHERE date(created_at) >= ? AND date(created_at) <= ?`, [req.query.start_date, req.query.end_date]);
+            const eventNames = disassemblies.map(d => d.event_name).filter(Boolean);
+            if (eventNames.length > 0) {
+                const placeholders = eventNames.map(() => '?').join(',');
+                conditions.push(`a.event_name IN (${placeholders})`);
+                params.push(...eventNames);
+            } else {
+                conditions.push(`1 = 0`);
+            }
+        } else {
+            if (req.query.start_date) {
+                conditions.push(`date(a.created_at) >= ?`);
+                params.push(req.query.start_date);
+            }
+            if (req.query.end_date) {
+                conditions.push(`date(a.created_at) <= ?`);
+                params.push(req.query.end_date);
+            }
+        }
+
+        if (req.query.client_id) {
+            conditions.push(`a.client_id = ?`);
+            params.push(String(req.query.client_id));
+        }
+
+        if (conditions.length > 0) {
+            sql += ` WHERE ` + conditions.join(' AND ');
+        }
+
+        sql += ` ORDER BY a.created_at DESC`;
+        
+        const assemblies = await db.all(sql, params);
+        
+        // Count photos per assembly
+        const allPhotos = await db.all('SELECT assembly_id FROM assembly_photos');
+        const photoCounts = {};
+        allPhotos.forEach(p => {
+            photoCounts[p.assembly_id] = (photoCounts[p.assembly_id] || 0) + 1;
+        });
+        assemblies.forEach(a => {
+            a.photo_count = photoCounts[a.id] || 0;
+        });
+
+        // Buscar informaÃ§Ãµes bÃ¡sicas APENAS das etiquetas usadas para enriquecer o histÃ³rico
+        const labelIds = new Set();
+        assemblies.forEach(a => {
+            if (a.scanned_labels) {
+                try {
+                    const parsed = JSON.parse(a.scanned_labels);
+                    parsed.forEach(lbl => {
+                        labelIds.add(typeof lbl === 'object' ? lbl.id : lbl);
+                    });
+                } catch(e) {}
+            }
+        });
+
+        const labelMap = {};
+        const idArray = Array.from(labelIds);
+        
+        // Buscar as etiquetas em lotes (chunks) para nÃ£o sobrecarregar
+        const chunkSize = 50;
+        for (let i = 0; i < idArray.length; i += chunkSize) {
+            const chunk = idArray.slice(i, i + chunkSize);
+            const promises = chunk.map(id => db.get("SELECT id, code, note_type, status FROM labels WHERE id = ?", [id]));
+            const fetchedLabels = await Promise.all(promises);
+            fetchedLabels.forEach(l => {
+                if (l) labelMap[l.id] = l;
+            });
+        }
+
+        assemblies.forEach(a => {
+            if (a.scanned_labels) {
+                try {
+                    const parsed = JSON.parse(a.scanned_labels);
+                    a.scanned_labels_data = parsed.map(lbl => {
+                        const id = typeof lbl === 'object' ? lbl.id : lbl;
+                        const box = typeof lbl === 'object' ? (lbl.box || 1) : 1;
+                        const labelInfo = labelMap[id] || {};
+                        return {
+                            id: id,
+                            box: box,
+                            code: labelInfo.code || '-',
+                            note_type: labelInfo.note_type || 'Desconhecido',
+                            status: labelInfo.status || 'desconhecido'
+                        };
+                    });
+                } catch(e) {}
+            }
+        });
+
+        res.json(assemblies);
+    } catch (error) {
+        console.error('Erro ao listar montagens:', error);
+        res.status(500).json({ error: 'Erro ao listar montagens' });
+    }
+});
+
+// ========== FOTOS DA MONTAGEM ==========
+
+// Upload de foto (base64)
+router.post('/:id/photos', async (req, res) => {
+    try {
+        const assemblyId = req.params.id;
+        const { image, filename } = req.body;
+
+        if (!image) {
+            return res.status(400).json({ error: 'Imagem (base64) Ã© obrigatÃ³ria' });
+        }
+
+        const result = await db.run(
+            `INSERT INTO assembly_photos (assembly_id, image, filename, created_by, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+            [parseInt(assemblyId), image, filename || 'foto.jpg', req.user.id]
+        );
+
+        res.status(201).json({ success: true, photoId: result.id || result.lastID });
+    } catch (error) {
+        console.error('Erro ao salvar foto:', error);
+        res.status(500).json({ error: 'Erro ao salvar foto' });
+    }
+});
+
+// Listar fotos de uma montagem
+router.get('/:id/photos', async (req, res) => {
+    try {
+        const assemblyId = req.params.id;
+        const photos = await db.all(
+            `SELECT id, assembly_id, filename, image, created_at FROM assembly_photos WHERE assembly_id = ? ORDER BY created_at DESC`,
+            [parseInt(assemblyId)]
+        );
+        res.json(photos);
+    } catch (error) {
+        console.error('Erro ao listar fotos:', error);
+        res.status(500).json({ error: 'Erro ao listar fotos' });
+    }
+});
+
+// Deletar uma foto
+router.delete('/:id/photos/:photoId', async (req, res) => {
+    try {
+        const photoId = parseInt(req.params.photoId);
+
+        // AutorizaÃ§Ã£o: sÃ³ master ou quem criou pode deletar
+        if (req.user.role !== 'master') {
+            const photo = await db.get('SELECT created_by FROM assembly_photos WHERE id = ?', [photoId]);
+            if (!photo || photo.created_by !== req.user.id) {
+                return res.status(403).json({ error: 'VocÃª nÃ£o tem permissÃ£o para excluir esta foto.' });
+            }
+        }
+
+        await db.run('DELETE FROM assembly_photos WHERE id = ?', [photoId]);
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Erro ao deletar foto:', error);
+        res.status(500).json({ error: 'Erro ao deletar foto' });
+    }
+});
+
+module.exports = router;
+
