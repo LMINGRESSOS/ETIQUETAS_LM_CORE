@@ -212,7 +212,10 @@ router.get('/', async (req, res) => {
                 try {
                     const parsed = JSON.parse(d.scanned_labels);
                     parsed.forEach(lbl => {
-                        labelIds.add(typeof lbl === 'object' ? lbl.id : lbl);
+                        const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
+                        if (id && String(id).trim() !== '') {
+                            labelIds.add(id);
+                        }
                     });
                 } catch(e) {}
             }
