@@ -172,25 +172,30 @@ const etiquetaModule = {
         <td style="display: none;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.time_matches ? '✓ Sim' : '✗ Não'}</td>
         <td style="display: none;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.room_time ? utils.formatDateTime(base.room_time) : '-'}</td>
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.created_by_username}</td>
-        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background: ${(base.source || 'desmontagem') === 'etiqueta' ? '#e67e22' : '#3498db'}; font-size: 0.7rem;">${(base.source || 'desmontagem') === 'etiqueta' ? 'Etiqueta' : 'Desmontagem'}</span></td>
+        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background: ${(base.source || 'desmontagem') === 'etiqueta' ? '#e67e22' : '#3498db'}; font-size: 0.7rem;">${(base.source || 'desmontagem') === 'etiqueta' ? 'Etiq.' : 'Desm.'}</span></td>
         ${isMaster ? `<td style="text-align: center; font-weight: 600;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${totalPrints}</td>` : ''}
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${statusHtml}</td>
-        <td style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <td style="display: flex; gap: 0.3rem; flex-wrap: nowrap; justify-content: center; padding: 0.4rem;">
           ${!allDeleted ? `
-          <button class="btn btn-info" style="padding: 0.5rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.printGroup(${group.id})" title="Visualizar Lote">
+          <button class="btn btn-info" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.printGroup(${group.id})" title="Visualizar Lote">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
               <circle cx="12" cy="12" r="3"></circle>
             </svg>
           </button>
           ${(isMaster || base.created_by === app.user.id) ? `
-          <button class="btn btn-danger" style="padding: 0.5rem 1rem; font-size: 0.875rem;" onclick="etiquetaModule.deleteGroup(${group.id})" title="Deletar Lote">
-            Deletar
+          <button class="btn btn-danger" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.deleteGroup(${group.id})" title="Deletar Lote">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
           </button>
           ` : ''}
           ` : ''}
-          <button class="btn btn-secondary" style="padding: 0.5rem 1rem; display:flex; justify-content:space-between; align-items:center;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">
-             ${isExpanded ? 'Retrair ⮝' : 'Expandir ⮟'}
+          <button class="btn btn-secondary" style="padding: 0.4rem; display:flex; justify-content:center; align-items:center;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})" title="${isExpanded ? 'Retrair' : 'Expandir'}">
+             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                ${isExpanded ? '<polyline points="18 15 12 9 6 15"></polyline>' : '<polyline points="6 9 12 15 18 9"></polyline>'}
+             </svg>
           </button>
         </td>
       </tr>
@@ -234,19 +239,19 @@ const etiquetaModule = {
         <td style="display: none;">${label.time_matches ? '✓ Sim' : '✗ Não'}</td>
         <td style="display: none;">${label.room_time ? utils.formatDateTime(label.room_time) : '-'}</td>
         <td>${label.created_by_username}</td>
-        <td><span class="badge" style="background: ${(label.source || 'desmontagem') === 'etiqueta' ? '#e67e22' : '#3498db'}; font-size: 0.7rem;">${(label.source || 'desmontagem') === 'etiqueta' ? 'Etiqueta' : 'Desmontagem'}</span></td>
+        <td><span class="badge" style="background: ${(label.source || 'desmontagem') === 'etiqueta' ? '#e67e22' : '#3498db'}; font-size: 0.7rem;">${(label.source || 'desmontagem') === 'etiqueta' ? 'Etiq.' : 'Desm.'}</span></td>
         ${isMaster ? `<td style="text-align: center; font-weight: 600;">${label.print_count || 0}</td>` : ''}
         <td>${statusHtml}</td>
-        <td>
+        <td style="display: flex; gap: 0.3rem; flex-wrap: nowrap; justify-content: center; padding: 0.4rem;">
           ${!isDeleted ? `
-          <button class="btn btn-info" style="padding: 0.5rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.printLabel(${label.id})" title="Visualizar">
+          <button class="btn btn-info" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.printLabel(${label.id})" title="Visualizar">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
               <circle cx="12" cy="12" r="3"></circle>
             </svg>
           </button>
           ${label.code ? `
-          <button class="btn btn-secondary" style="padding: 0.5rem; display: inline-flex; align-items: center; justify-content: center; margin-left: 4px;" onclick="app.copyToClipboard('${label.code}'); event.stopPropagation();" title="Copiar código">
+          <button class="btn btn-secondary" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="app.copyToClipboard('${label.code}'); event.stopPropagation();" title="Copiar código">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -255,16 +260,22 @@ const etiquetaModule = {
           ` : ''}
           ` : ''}
           ${(!isDeleted && (isMaster || label.created_by === app.user.id)) ? `
-            <button class="btn btn-secondary" style="padding: 0.5rem 1rem; font-size: 0.875rem;" onclick="labelEditor.openModal(${label.id})">
-              Editar
+            <button class="btn btn-secondary" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="labelEditor.openModal(${label.id})" title="Editar">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
-            <button class="btn btn-danger" style="padding: 0.5rem 1rem; font-size: 0.875rem;" onclick="etiquetaModule.deleteLabel(${label.id})">
-              Deletar
+            <button class="btn btn-danger" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.deleteLabel(${label.id})" title="Deletar">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
             </button>
           ` : ''}
           ${isMaster && isDeleted ? `
-            <button class="btn btn-success" style="padding: 0.5rem 1rem; font-size: 0.875rem;" onclick="etiquetaModule.restoreLabel(${label.id})">
-              Restaurar
+            <button class="btn btn-success" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.restoreLabel(${label.id})" title="Restaurar">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1 4 1 10 7 10"></polyline>
+                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+              </svg>
             </button>
           ` : ''}
         </td>
