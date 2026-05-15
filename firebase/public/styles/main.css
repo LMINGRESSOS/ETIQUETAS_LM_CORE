@@ -1114,3 +1114,7 @@ header.header {
 }
 input[type="text"]:not(#username), input[type="search"], textarea { text-transform: uppercase; }
 
+
+.badge-warning { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+.badge-info { background: rgba(59, 130, 246, 0.15); color: var(--info); }
+
