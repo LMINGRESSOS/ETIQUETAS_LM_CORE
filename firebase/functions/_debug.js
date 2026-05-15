@@ -44,53 +44,27 @@ function apiPost(path, body) {
 (async () => {
     try {
         const loginRes = await apiPost('/api/auth/login', { username: 'emanuel', password: '250913' });
-        if (!loginRes.token) { console.log('Login falhou:', loginRes); return; }
         const token = loginRes.token;
 
-        const disassemblies = await apiGet('/api/disassemblies?start_date=2025-01-01&end_date=2027-12-31', token);
-        const tardezinha = disassemblies.filter(d => d.event_name && d.event_name.toLowerCase().includes('tardezinha da copa'));
-        
-        console.log(`=== TARDEZINHA DA COPA: ${tardezinha.length} desmontagens ===\n`);
-        
-        tardezinha.forEach(d => {
-            console.log(`ID: ${d.id} | Total: R$ ${d.total_value} | Loose: R$ ${d.loose_change} | Data: ${d.created_at}`);
-            console.log(`is_total: ${d.is_total} | justification: ${d.justification || 'null'}`);
-            
-            // scanned_labels raw
-            if (d.scanned_labels) {
-                try {
-                    const labels = JSON.parse(d.scanned_labels);
-                    console.log(`\n  scanned_labels (salvos no banco): ${labels.length} etiquetas`);
-                    labels.forEach((l, i) => {
-                        if (typeof l === 'object') {
-                            console.log(`    [${i}] ID: ${l.id} | note_type: ${l.note_type !== undefined ? l.note_type : 'UNDEFINED'} | code: ${l.code || 'null'}`);
-                        } else {
-                            console.log(`    [${i}] ID simples: ${l} (sem dados extras)`);
-                        }
-                    });
-                } catch(e) { console.log('  Erro:', e.message); }
-            } else {
-                console.log('  scanned_labels: VAZIO/NULL');
-            }
-
-            // scanned_labels_data (enriquecido pela API)
-            if (d.scanned_labels_data && d.scanned_labels_data.length > 0) {
-                console.log(`\n  scanned_labels_data (enriquecido pela API): ${d.scanned_labels_data.length} etiquetas`);
-                d.scanned_labels_data.forEach((l, i) => {
-                    console.log(`    [${i}] ID: ${l.id} | note_type: ${l.note_type !== undefined ? l.note_type : 'UNDEFINED'} | code: ${l.code || 'null'}`);
-                });
-            } else {
-                console.log('\n  scanned_labels_data: VAZIO (API nao enriqueceu)');
-            }
-            console.log('\n---');
+        // Buscar etiqueta 976
+        const labels = await apiGet('/api/labels?search=976', token);
+        console.log(`=== ETIQUETA #976 ===`);
+        labels.forEach(l => {
+            console.log(`  ID: ${l.id} | note_type: ${l.note_type} | status: ${l.status} | code: ${l.code} | event: ${l.event_name} | gen_date: ${l.generation_datetime} | source: ${l.source}`);
         });
 
-        // Buscar tambem na montagem pra comparar
-        const assemblies = await apiGet('/api/assemblies?start_date=2025-01-01&end_date=2027-12-31', token);
-        const montTardezinha = assemblies.filter(a => a.event_name && a.event_name.toLowerCase().includes('tardezinha da copa'));
-        console.log(`\n=== MONTAGEM "TARDEZINHA DA COPA": ${montTardezinha.length} ===`);
-        montTardezinha.forEach(a => {
-            console.log(`ID: ${a.id} | Total: R$ ${a.total_value} | Data: ${a.created_at}`);
+        // Buscar todas as consumidas do tipo bloco
+        const consumed = await apiGet('/api/labels?status=consumida', token);
+        console.log(`\n=== ETIQUETAS CONSUMIDAS: ${consumed.length} ===`);
+        consumed.forEach(l => {
+            console.log(`  ID: ${l.id} | note_type: ${l.note_type} | status: ${l.status} | code: ${l.code} | event: ${l.event_name}`);
+        });
+
+        // Buscar etiquetas recentes (últimas geradas)
+        const recent = await apiGet('/api/labels?start_date=2026-05-15&end_date=2026-05-15', token);
+        console.log(`\n=== ETIQUETAS GERADAS HOJE (${recent.length}) ===`);
+        recent.slice(0, 20).forEach(l => {
+            console.log(`  ID: ${l.id} | note_type: ${l.note_type} | status: ${l.status} | code: ${l.code} | event: ${l.event_name} | gen: ${l.generation_datetime}`);
         });
 
     } catch(e) {
