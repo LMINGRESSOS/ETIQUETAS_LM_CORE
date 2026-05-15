@@ -623,14 +623,25 @@ const desmontagem = {
 
                     this.totalPreviousLooseChange += parseFloat(d.loose_change || 0);
                     
-                    if (d.scanned_labels) {
+                    // Preferir scanned_labels_data (enriquecido pela API com note_type e code)
+                    const enrichedData = d.scanned_labels_data || [];
+                    
+                    if (enrichedData.length > 0) {
+                        enrichedData.forEach(lbl => {
+                            this.scannedLabels.push({
+                                id: lbl.id,
+                                code: lbl.code || '-',
+                                note_type: lbl.note_type || 'Desconhecido',
+                                isLoaded: true
+                            });
+                        });
+                    } else if (d.scanned_labels) {
+                        // Fallback: parsear labels crus
                         try {
                             const arr = JSON.parse(d.scanned_labels);
                             arr.forEach(lbl => {
-                                // Adiciona flag isLoaded para não enviar de novo ao salvar e impedir exclusão visual
                                 let loadedLabel = typeof lbl === 'object' ? { ...lbl, isLoaded: true } : { id: lbl, isLoaded: true };
                                 
-                                // Enriquecer com note_type se não existir (BUG 2: IDs simples sem note_type)
                                 if (!loadedLabel.note_type) {
                                     const found = allLabels.find(x => String(x.id) === String(loadedLabel.id));
                                     if (found) {
