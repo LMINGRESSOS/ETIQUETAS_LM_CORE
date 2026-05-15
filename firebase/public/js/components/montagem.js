@@ -682,7 +682,11 @@ const montagem = {
         document.getElementById('montagemActiveHeader').classList.add('hidden');
         document.getElementById('montagemContent').classList.add('hidden');
         
-        this.loadAssemblies(); // Recarregar
+        const filterEvent = document.getElementById('montagemFilterEvent');
+        if (filterEvent) {
+            filterEvent.value = '';
+        }
+        this.applyPresetFilter(); // Recarregar com filtros garantidos
     },
 
     initScanner() {

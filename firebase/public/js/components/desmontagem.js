@@ -53,7 +53,7 @@ const desmontagem = {
             
             startDateEl.value = `${firstDayOfWeek.getFullYear()}-${String(firstDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(firstDayOfWeek.getDate()).padStart(2, '0')}`;
             endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;
-        } else if (preset === 'semana') {
+        } else if (preset === 'semana_atual' || preset === 'semana') {
             // Semana atual (Segunda a Domingo)
             const dayOfWeek = today.getDay();
             const jsDay = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
@@ -673,11 +673,22 @@ const desmontagem = {
         this.totalPreviousLooseChange = 0;
         this.looseChangeEntries = [];
         this._lcNextId = 1;
+        this.eventName = '';
+        this.totalValue = 0;
+        this.scannedLabels = [];
+        this.expandedDisassemblies = new Set();
+        if (this.assemblyTypeFilter) this.assemblyTypeFilter = {};
         
         const input = document.getElementById('desmontagemScannerInput');
         if (input) {
             input.value = '';
             input.onkeyup = null;
+            input.oninput = null;
+        }
+
+        const filterEvent = document.getElementById('desmontagemFilterEvent');
+        if (filterEvent) {
+            filterEvent.value = '';
         }
 
         document.getElementById('btnStartDesmontagem').classList.remove('hidden');
@@ -692,7 +703,7 @@ const desmontagem = {
             if (b.dataset.originalHtml) b.innerHTML = b.dataset.originalHtml; 
         });
 
-        // Recarregar o histórico
+        // Recarregar o histórico garantindo os filtros de data
         this.loadHistory();
     },
 
