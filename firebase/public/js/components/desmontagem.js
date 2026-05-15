@@ -1316,24 +1316,37 @@ const desmontagem = {
                 this.editingOriginalValue = parseFloat(d.total_value) || 0;
                 
                 try {
+                    // Usar scanned_labels_data (enriquecido pela API com note_type e code)
+                    // em vez de parsear scanned_labels cru (que pode conter apenas IDs simples)
+                    const enrichedData = d.scanned_labels_data || [];
                     const parsed = d.scanned_labels ? JSON.parse(d.scanned_labels) : [];
                     const allLabels = dashboard.data || [];
                     this.totalValue = 0;
-                    this.totalPreviousLooseChange = 0; // Reset as we are only editing this specific disassembly
+                    this.totalPreviousLooseChange = 0;
 
-                    this.scannedLabels = parsed.map(lbl => {
-                        let loadedLabel = typeof lbl === 'object' ? { ...lbl } : { id: lbl };
-                        
-                        if (!loadedLabel.note_type) {
-                            const found = allLabels.find(x => String(x.id) === String(loadedLabel.id));
-                            if (found) {
-                                loadedLabel.note_type = found.note_type;
-                                loadedLabel.code = loadedLabel.code || found.code;
+                    if (enrichedData.length > 0) {
+                        // Usar dados enriquecidos da API (preferido)
+                        this.scannedLabels = enrichedData.map(lbl => ({
+                            id: lbl.id,
+                            code: lbl.code || '-',
+                            note_type: lbl.note_type || 'Desconhecido'
+                        }));
+                    } else {
+                        // Fallback: parsear labels crus e tentar enriquecer via dashboard.data
+                        this.scannedLabels = parsed.map(lbl => {
+                            let loadedLabel = typeof lbl === 'object' ? { ...lbl } : { id: lbl };
+                            if (!loadedLabel.note_type) {
+                                const found = allLabels.find(x => String(x.id) === String(loadedLabel.id));
+                                if (found) {
+                                    loadedLabel.note_type = found.note_type;
+                                    loadedLabel.code = loadedLabel.code || found.code;
+                                }
                             }
-                        }
-                        this.totalValue += dashboard.getLabelValue(loadedLabel.note_type);
-                        return loadedLabel;
-                    });
+                            return loadedLabel;
+                        });
+                    }
+
+                    this.totalValue = this.scannedLabels.reduce((sum, l) => sum + dashboard.getLabelValue(l.note_type), 0);
                 } catch(e) {
                     console.error("Erro ao parsear etiquetas para edição", e);
                     this.scannedLabels = [];
