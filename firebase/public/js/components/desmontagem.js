@@ -714,8 +714,10 @@ const desmontagem = {
             if (b.dataset.originalHtml) b.innerHTML = b.dataset.originalHtml; 
         });
 
-        // Recarregar o histórico garantindo os filtros de data
-        this.loadHistory();
+        // Dar tempo ao browser para pintar o DOM (container visível) antes de carregar dados
+        setTimeout(() => {
+            this.applyPresetFilter();
+        }, 100);
     },
 
     initScanner() {
