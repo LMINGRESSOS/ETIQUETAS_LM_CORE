@@ -252,6 +252,16 @@ const montagem = {
             return;
         }
 
+        // Ordenar: não-concluídos primeiro (criados primeiro no topo), concluídos por último
+        filteredData.sort((a, b) => {
+            const aLabels = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
+            const bLabels = b.scanned_labels ? JSON.parse(b.scanned_labels) : [];
+            const aIsConcluded = a.status !== 'parcial' && aLabels.length > 0;
+            const bIsConcluded = b.status !== 'parcial' && bLabels.length > 0;
+            if (aIsConcluded !== bIsConcluded) return aIsConcluded ? 1 : -1;
+            return new Date(a.created_at) - new Date(b.created_at);
+        });
+
         let html = '';
         const allLabels = dashboard.data || [];
 

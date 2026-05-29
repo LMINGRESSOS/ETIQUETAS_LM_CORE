@@ -296,6 +296,14 @@ const labelEditor = {
             if (response.ok) {
                 const label = await response.json();
 
+                // Salvar dados originais para detectar se só o status mudou
+                this._originalLabel = {
+                    note_type: label.note_type,
+                    generation_datetime: label.generation_datetime,
+                    time_matches: label.time_matches,
+                    room_time: label.room_time
+                };
+
                 // Preencher form
                 document.querySelector(`input[name="note_type"][value="${label.note_type}"]`).checked = true;
                 document.getElementById('generationDatetime').value = label.generation_datetime.length >= 19 ? label.generation_datetime.slice(0, 19) : label.generation_datetime;
@@ -393,6 +401,18 @@ const labelEditor = {
             data.status = formData.get('status');
         }
 
+        // Detectar se dados físicos da etiqueta mudaram (não apenas status)
+        this._labelDataChanged = false;
+        if (this.currentLabelId && this._originalLabel) {
+            const orig = this._originalLabel;
+            if (data.note_type !== orig.note_type ||
+                data.generation_datetime !== (orig.generation_datetime || '').slice(0, 19) ||
+                data.time_matches !== orig.time_matches ||
+                data.room_time !== orig.room_time) {
+                this._labelDataChanged = true;
+            }
+        }
+
         try {
             let response;
 
@@ -428,11 +448,14 @@ const labelEditor = {
                 const responseData = await response.json();
 
                 if (wasEditing) {
-                    // Edição (PUT) â€” imprimir se o servidor retornou o label completo
-                    if (responseData.label) {
-                        printLabel({ ...responseData.label, username: app.user.username });
-                    } else {
-                        printLabel({ ...data, username: app.user.username });
+                    // Edição (PUT) — só imprimir se dados físicos da etiqueta mudaram (não apenas status)
+                    const onlyStatusChanged = data.status && !this._labelDataChanged;
+                    if (!onlyStatusChanged) {
+                        if (responseData.label) {
+                            printLabel({ ...responseData.label, username: app.user.username });
+                        } else {
+                            printLabel({ ...data, username: app.user.username });
+                        }
                     }
                 } else {
                     // Criação (POST) â€” responseData.labels contém lita gerada
