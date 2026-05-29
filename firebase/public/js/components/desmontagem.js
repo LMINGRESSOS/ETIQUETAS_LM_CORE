@@ -746,12 +746,23 @@ const desmontagem = {
 
             if (this._scanTimeout) clearTimeout(this._scanTimeout);
 
+            input.onkeydown = (e) => {
+                const now = Date.now();
+                if (input.value === '') {
+                    this._firstKeyTime = now;
+                    this._keyCount = 0;
+                }
+                this._keyCount++;
+            };
+
             input.onkeyup = (e) => {
                 if (e.key === 'Enter') {
                     if (this._scanTimeout) clearTimeout(this._scanTimeout);
                     const text = input.value.trim();
                     if (text) {
-                        this.onScanSuccess(text);
+                        const timeElapsed = Date.now() - (this._firstKeyTime || 0);
+                        const isQR = (this._keyCount >= 5 && timeElapsed < 250);
+                        this.onScanSuccess(text, isQR);
                     }
                     input.value = '';
                 }
@@ -760,10 +771,9 @@ const desmontagem = {
             input.oninput = (e) => {
                 if (this._scanTimeout) clearTimeout(this._scanTimeout);
                 const text = input.value.trim();
-                // Apenas envia automaticamente se parecer um UUID lido pelo scanner
                 if (text.length >= 32 && text.includes('-')) {
                     this._scanTimeout = setTimeout(() => {
-                        this.onScanSuccess(text);
+                        this.onScanSuccess(text, true);
                         input.value = '';
                     }, 300);
                 }
@@ -771,7 +781,7 @@ const desmontagem = {
         }
     },
 
-    async onScanSuccess(decodedText) {
+    async onScanSuccess(decodedText, isQR = false) {
         if (!this.isScanning) return;
 
         let actuallyScanned = false;
@@ -840,7 +850,9 @@ const desmontagem = {
                         
                         this.playBeep();
                         matchedLabel.scanned_at = new Date();
+                        matchedLabel.scannedByQR = isQR;
                         this.scannedLabels.unshift(matchedLabel);
+                        this.showBlockPopup(matchedLabel.note_type);
                         this.totalValue += dashboard.getLabelValue(matchedLabel.note_type);
                         this.updateTable();
                     } else {
@@ -853,6 +865,51 @@ const desmontagem = {
                 console.error('Erro ao processar leitura do código:', code, error);
             }
         }
+    },
+
+    showBlockPopup(noteType) {
+        let bgColor = '#3498db'; // Default blue
+        const t = (noteType || '').toLowerCase();
+        if (t.includes('200')) bgColor = '#7f8c8d';
+        else if (t.includes('100')) bgColor = '#3498db';
+        else if (t.includes('50')) bgColor = '#d35400';
+        else if (t.includes('20')) bgColor = '#f39c12';
+        else if (t.includes('10')) bgColor = '#c0392b';
+        else if (t.includes('5')) bgColor = '#8e44ad';
+        else if (t.includes('2')) bgColor = '#2c3e50';
+        else if (t.includes('moeda') || t.includes('miuda')) bgColor = '#f1c40f';
+
+        const popup = document.createElement('div');
+        popup.innerHTML = `Você adicionou <strong>${noteType}</strong>`;
+        popup.style.position = 'fixed';
+        popup.style.bottom = '-50px';
+        popup.style.right = '20px';
+        popup.style.backgroundColor = bgColor;
+        popup.style.color = '#fff';
+        popup.style.padding = '12px 20px';
+        popup.style.borderRadius = '8px';
+        popup.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
+        popup.style.fontWeight = 'bold';
+        popup.style.zIndex = '9999';
+        popup.style.transition = 'all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+        popup.style.opacity = '0';
+        
+        document.body.appendChild(popup);
+        
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                popup.style.bottom = '20px';
+                popup.style.opacity = '1';
+            }, 50);
+        });
+        
+        setTimeout(() => {
+            popup.style.bottom = '100px';
+            popup.style.opacity = '0';
+            setTimeout(() => {
+                if (popup.parentNode) popup.parentNode.removeChild(popup);
+            }, 400);
+        }, 10000); // 10s as recently updated in montagem
     },
 
     playBeep() {
@@ -1042,7 +1099,7 @@ const desmontagem = {
         const tbody = document.getElementById('desmontagemTableBody');
         
         if (this.scannedLabels.length === 0 && looseTotal === 0 && this.totalPreviousLooseChange === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">Nenhuma etiqueta lida ainda. Aguardando leitura...</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Nenhuma etiqueta lida ainda. Aguardando leitura...</td></tr>`;
             return;
         }
 
@@ -1050,7 +1107,15 @@ const desmontagem = {
         this.scannedLabels.forEach(label => {
             const valor = dashboard.getLabelValue(label.note_type);
             const lockIcon = label.isLoaded ? ' <span title="Já salvo anteriormente" style="opacity: 0.7; vertical-align: middle;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span>' : '';
-            const scanTime = label.scanned_at ? utils.formatDateTime(label.scanned_at) : (label.isLoaded ? '<span class="text-muted">Salvo ant.</span>' : utils.formatDateTime(new Date()));
+            
+            const scanTimeStr = label.scanned_at 
+                ? `<div style="font-size: 0.7rem; color: #888; text-align: right; margin-top: 2px;">⏰ ${utils.formatDateTime(label.scanned_at)}</div>` 
+                : (label.isLoaded ? '<div style="font-size: 0.7rem; color: #888; text-align: right; margin-top: 2px;">Salvo ant.</div>' : `<div style="font-size: 0.7rem; color: #888; text-align: right; margin-top: 2px;">⏰ ${utils.formatDateTime(new Date())}</div>`);
+            
+            const scanIcon = label.scannedByQR === undefined ? '' : 
+                (label.scannedByQR 
+                    ? '<span style="font-size: 1.1rem; cursor: help;" title="Lido via Leitor/QR">📱</span>' 
+                    : '<span style="font-size: 1.1rem; cursor: help;" title="Digitado manualmente">🔢</span>');
             
             let btnHtml = '';
             if (label.isLoaded) {
@@ -1069,10 +1134,21 @@ const desmontagem = {
                 
             html += `
                 <tr style="animation: highlight 1s ease-out; ${label.isLoaded ? 'opacity: 0.8; background: var(--bg-surface);' : ''}">
-                    <td><div style="display: flex; justify-content: center; gap: 0.5rem; align-items: center;"><span><strong>#${label.id}</strong>${lockIcon}</span><small class="text-muted" style="display: flex; align-items: center; text-align: right;">${label.code || '-'} ${label.code ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${label.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>` : ''}</small></div></td>
+                    <td>
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div style="display: flex; gap: 0.5rem; align-items: center;">
+                                ${scanIcon}<span><strong>#${label.id}</strong>${lockIcon}</span>
+                            </div>
+                            <div style="display: flex; flex-direction: column; align-items: flex-end;">
+                                <small class="text-muted" style="display: flex; align-items: center; text-align: right;">
+                                    ${label.code || '-'} ${label.code ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${label.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>` : ''}
+                                </small>
+                                ${scanTimeStr}
+                            </div>
+                        </div>
+                    </td>
                     <td><strong>${label.note_type}</strong></td>
                     <td>${dashboard.formatCurrency(valor)}</td>
-                    <td>${scanTime}</td>
                     <td style="text-align: center; min-width: 100px;">
                         ${btnHtml}
                     </td>
@@ -1087,7 +1163,6 @@ const desmontagem = {
                     <td><strong style="display: inline-flex; align-items: center; gap: 0.2rem;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #f1c40f;"><circle cx="12" cy="12" r="10"></circle><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><line x1="12" y1="18" x2="12" y2="22"></line><line x1="12" y1="2" x2="12" y2="6"></line></svg> Avulso</strong><br><small class="text-muted">Troco avulso manual</small></td>
                     <td><strong>Avulso</strong></td>
                     <td style="color: var(--warning-color); font-weight: bold;">${dashboard.formatCurrency(entry.value)}</td>
-                    <td>-</td>
                     <td style="text-align: center;">
                         <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.removeLooseChange('${entry.id}')" title="Remover"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                     </td>
@@ -1102,7 +1177,6 @@ const desmontagem = {
                     <td><strong>Troco Avulso</strong> <span title="Já salvo anteriormente" style="vertical-align: middle; color: var(--text-muted);"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span><br><small class="text-muted">Valor de desmontagens anteriores</small></td>
                     <td><strong>Avulso</strong></td>
                     <td>${dashboard.formatCurrency(this.totalPreviousLooseChange)}</td>
-                    <td><span class="text-muted">Salvo ant.</span></td>
                     <td style="text-align: center;">
                         <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; opacity: 0.5; cursor: not-allowed;" title="Não pode remover valor já salvo" disabled><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                     </td>

@@ -914,6 +914,7 @@ const montagem = {
                             const valor = dashboard.getLabelValue(matchedLabel.note_type);
                             this.totalValue += valor;
                             this.updateTable();
+                            this.checkMetaAfterScan(matchedLabel.note_type);
                         }
                     } else {
                         if (rawCodes.length === 1) alert(`Etiqueta não encontrada na base de dados: ${code}`);
@@ -970,6 +971,80 @@ const montagem = {
                 if (popup.parentNode) popup.parentNode.removeChild(popup);
             }, 400);
         }, 10000);
+    },
+
+    checkMetaAfterScan(noteType) {
+        if (!this.previsaoMeta) return;
+        
+        let metaForType = null;
+        for (const m of this.previsaoMeta) {
+            let t = m.tipo.replace('Nota ', '').toLowerCase();
+            if (t === 'bloquinho') t = 'bloco';
+            const isMoedaLabel = (noteType.toLowerCase() === 'moedas');
+            if (isMoedaLabel && t.startsWith('moeda') && !t.includes('miudas')) {
+                metaForType = m; break;
+            } else if (noteType.toLowerCase() === t || noteType.toLowerCase() === m.tipo.toLowerCase()) {
+                metaForType = m; break;
+            }
+        }
+
+        if (!metaForType) return;
+
+        const qtdAtual = this.scannedLabels.filter(l => {
+            const tipoLabel = String(l.note_type).toLowerCase();
+            let tipoMeta = metaForType.tipo.replace('Nota ', '').toLowerCase();
+            if (tipoMeta === 'bloquinho') tipoMeta = 'bloco';
+            if (tipoLabel === 'moedas' && tipoMeta.startsWith('moeda') && !tipoMeta.includes('miudas')) return true;
+            return tipoLabel === tipoMeta || tipoLabel === metaForType.tipo.toLowerCase();
+        }).length;
+
+        const metaAlvo = parseFloat(metaForType.blocos) || 0;
+        
+        if (metaAlvo > 0) {
+            if (qtdAtual === metaAlvo) {
+                this.showMetaPopup(metaForType.tipo, `Meta Atingida! (${qtdAtual}/${metaAlvo})`, '#2ecc71', '✅');
+            } else if (qtdAtual > metaAlvo) {
+                this.showMetaPopup(metaForType.tipo, `Ultrapassou a Meta! (${qtdAtual}/${metaAlvo})`, '#e67e22', '⚠️');
+            }
+        }
+    },
+
+    showMetaPopup(tipo, message, color, icone) {
+        // Remover popups anteriores se existirem
+        const existingPopups = document.querySelectorAll('.meta-popup-alert');
+        existingPopups.forEach(p => p.remove());
+
+        const popup = document.createElement('div');
+        popup.className = 'meta-popup-alert';
+        popup.innerHTML = `<div style="font-size: 2rem; margin-bottom: 0.2rem;">${icone}</div><strong>${tipo}</strong><br><span style="font-size: 1.2rem;">${message}</span>`;
+        popup.style.position = 'fixed';
+        popup.style.top = '-120px';
+        popup.style.left = '50%';
+        popup.style.transform = 'translateX(-50%)';
+        popup.style.backgroundColor = color;
+        popup.style.color = '#fff';
+        popup.style.padding = '15px 30px';
+        popup.style.borderRadius = '12px';
+        popup.style.boxShadow = '0 8px 25px rgba(0,0,0,0.4)';
+        popup.style.fontWeight = 'bold';
+        popup.style.zIndex = '10000';
+        popup.style.transition = 'all 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+        popup.style.textAlign = 'center';
+        
+        document.body.appendChild(popup);
+        
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                popup.style.top = '40px';
+            }, 50);
+        });
+        
+        setTimeout(() => {
+            popup.style.top = '-120px';
+            setTimeout(() => {
+                if (popup.parentNode) popup.parentNode.removeChild(popup);
+            }, 600);
+        }, 5000);
     },
 
     playBeep() {
