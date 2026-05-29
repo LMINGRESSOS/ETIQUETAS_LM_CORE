@@ -861,7 +861,7 @@ const desmontagem = {
                             matchedLabel.scanned_at = new Date();
                             matchedLabel.scannedByQR = isQR;
                             this.scannedLabels.unshift(matchedLabel);
-                            this.showBlockPopup(matchedLabel.note_type);
+                            this.showBlockPopup(matchedLabel);
                             this.totalValue += dashboard.getLabelValue(matchedLabel.note_type);
                             this.updateTable();
                         }
@@ -880,9 +880,12 @@ const desmontagem = {
         }
     },
 
-    showBlockPopup(noteType) {
+    showBlockPopup(matchedLabel) {
+        const noteType = matchedLabel.note_type || 'Desconhecido';
+        const code = matchedLabel.code || matchedLabel.id || '';
+        
         let bgColor = '#3498db'; // Default blue
-        const t = (noteType || '').toLowerCase();
+        const t = noteType.toLowerCase();
         if (t.includes('200')) bgColor = '#7f8c8d';
         else if (t.includes('100')) bgColor = '#3498db';
         else if (t.includes('50')) bgColor = '#d35400';
@@ -895,37 +898,58 @@ const desmontagem = {
         const countAtual = this.scannedLabels.filter(l => (l.note_type || '').toLowerCase() === t).length;
         const countFormatted = countAtual.toString().padStart(2, '0');
 
+        let container = document.getElementById('scan-toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'scan-toast-container';
+            container.style.position = 'fixed';
+            container.style.bottom = '20px';
+            container.style.right = '20px';
+            container.style.display = 'flex';
+            container.style.flexDirection = 'column'; // Recentes por ultimo (embaixo)
+            container.style.gap = '10px';
+            container.style.zIndex = '9999';
+            container.style.alignItems = 'flex-end';
+            container.style.maxHeight = '90vh';
+            container.style.overflow = 'hidden';
+            container.style.padding = '10px 0';
+            document.body.appendChild(container);
+        }
+
         const popup = document.createElement('div');
-        popup.innerHTML = `Você adicionou <strong>${noteType}</strong><div style="font-size: 2rem; text-align: center; margin-top: 5px; line-height: 1;">${countFormatted}</div>`;
-        popup.style.position = 'fixed';
-        popup.style.bottom = '-80px';
-        popup.style.right = '20px';
+        popup.innerHTML = `
+            <div style="font-size: 0.8rem; opacity: 0.9; margin-bottom: 2px;">#${code}</div>
+            Você adicionou <strong>${noteType}</strong>
+            <div style="font-size: 2rem; text-align: center; margin-top: 5px; line-height: 1;">${countFormatted}</div>
+        `;
+        
         popup.style.backgroundColor = bgColor;
         popup.style.color = '#fff';
         popup.style.padding = '12px 20px';
         popup.style.borderRadius = '8px';
         popup.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
         popup.style.fontWeight = 'bold';
-        popup.style.zIndex = '9999';
         popup.style.transition = 'all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
         popup.style.opacity = '0';
+        popup.style.transform = 'translateY(50px) scale(0.9)'; // Slide de baixo
+        popup.style.transformOrigin = 'bottom right';
         
-        document.body.appendChild(popup);
+        container.appendChild(popup);
         
-        requestAnimationFrame(() => {
-            setTimeout(() => {
-                popup.style.bottom = '20px';
-                popup.style.opacity = '1';
-            }, 50);
-        });
+        // Forçar reflow para ativar a transição
+        void popup.offsetWidth;
+        
+        popup.style.opacity = '1';
+        popup.style.transform = 'translateY(0) scale(1)';
         
         setTimeout(() => {
-            popup.style.bottom = '100px';
             popup.style.opacity = '0';
+            popup.style.transform = 'translateY(-20px) scale(0.9)';
+            popup.style.marginBottom = `-${popup.offsetHeight}px`; // Encolhe o espaco para o toast de cima descer suave
             setTimeout(() => {
                 if (popup.parentNode) popup.parentNode.removeChild(popup);
             }, 400);
-        }, 10000); // 10s as recently updated in montagem
+        }, 10000); // 10s as recently updated
     },
 
     playBeep() {
