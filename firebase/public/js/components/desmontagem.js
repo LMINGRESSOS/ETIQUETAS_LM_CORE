@@ -798,6 +798,10 @@ const desmontagem = {
             const isQR = actuallyScanned;
             // Evitar duplicados
             if (this.scannedLabels.some(l => String(l.code).toLowerCase() === code.toLowerCase() || String(l.id) === code)) {
+                if (rawCodes.length === 1) {
+                    this.playErrorBeep();
+                    this.showErrorPopup(`A etiqueta já foi lida nesta desmontagem!`);
+                }
                 continue;
             }
 
@@ -815,7 +819,10 @@ const desmontagem = {
 
                     if (matchedLabel) {
                         if (this.scannedLabels.some(l => String(l.id) === String(matchedLabel.id))) {
-                            if (rawCodes.length === 1) alert(`A etiqueta #${matchedLabel.id} já foi adicionada nesta desmontagem!`);
+                            if (rawCodes.length === 1) {
+                                this.playErrorBeep();
+                                this.showErrorPopup(`A etiqueta #${matchedLabel.id} já foi adicionada nesta desmontagem!`);
+                            }
                             continue;
                         } 
                         
@@ -845,18 +852,24 @@ const desmontagem = {
                         }
 
                         if (!foiMontada) {
-                            if (rawCodes.length === 1) alert(`A etiqueta #${matchedLabel.id} NÃO consta como montada para o evento "${this.eventName}". Verifique se é a etiqueta correta.`);
+                            if (rawCodes.length === 1) {
+                                this.playErrorBeep();
+                                this.showErrorPopup(`A etiqueta #${matchedLabel.id} NÃO consta como montada para o evento "${this.eventName}". Verifique se é a etiqueta correta.`);
+                            }
+                        } else {
+                            this.playBeep();
+                            matchedLabel.scanned_at = new Date();
+                            matchedLabel.scannedByQR = isQR;
+                            this.scannedLabels.unshift(matchedLabel);
+                            this.showBlockPopup(matchedLabel.note_type);
+                            this.totalValue += dashboard.getLabelValue(matchedLabel.note_type);
+                            this.updateTable();
                         }
-                        
-                        this.playBeep();
-                        matchedLabel.scanned_at = new Date();
-                        matchedLabel.scannedByQR = isQR;
-                        this.scannedLabels.unshift(matchedLabel);
-                        this.showBlockPopup(matchedLabel.note_type);
-                        this.totalValue += dashboard.getLabelValue(matchedLabel.note_type);
-                        this.updateTable();
                     } else {
-                        if (rawCodes.length === 1) alert(`Etiqueta não encontrada na base de dados: ${code}`);
+                        if (rawCodes.length === 1) {
+                            this.playErrorBeep();
+                            this.showErrorPopup(`Etiqueta não encontrada na base de dados: ${code}`);
+                        }
                     }
                 } else {
                     console.error('Erro na requisição da etiqueta:', code);
@@ -937,6 +950,73 @@ const desmontagem = {
         } catch (e) {
             // fallback silencioso
         }
+    },
+
+    playErrorBeep() {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            const ctx = new AudioContext();
+            
+            const playTone = (time, freq, duration) => {
+                const osc = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(freq, time);
+                
+                gainNode.gain.setValueAtTime(0.15, time);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, time + duration);
+                
+                osc.connect(gainNode);
+                gainNode.connect(ctx.destination);
+                
+                osc.start(time);
+                osc.stop(time + duration);
+            };
+
+            const now = ctx.currentTime;
+            playTone(now, 150, 0.15);
+            playTone(now + 0.2, 120, 0.25);
+        } catch (e) {
+            // fallback
+        }
+    },
+
+    showErrorPopup(message) {
+        const existingPopups = document.querySelectorAll('.error-popup-alert');
+        existingPopups.forEach(p => p.remove());
+
+        const popup = document.createElement('div');
+        popup.className = 'error-popup-alert';
+        popup.innerHTML = `<div style="font-size: 1.5rem; margin-bottom: 0.2rem;">❌ Erro</div><span style="font-size: 1.1rem;">${message}</span>`;
+        popup.style.position = 'fixed';
+        popup.style.top = '-100px';
+        popup.style.left = '50%';
+        popup.style.transform = 'translateX(-50%)';
+        popup.style.backgroundColor = '#e74c3c';
+        popup.style.color = '#fff';
+        popup.style.padding = '15px 30px';
+        popup.style.borderRadius = '12px';
+        popup.style.boxShadow = '0 8px 25px rgba(0,0,0,0.4)';
+        popup.style.fontWeight = 'bold';
+        popup.style.zIndex = '10000';
+        popup.style.transition = 'all 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+        popup.style.textAlign = 'center';
+        
+        document.body.appendChild(popup);
+        
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                popup.style.top = '40px';
+            }, 50);
+        });
+        
+        setTimeout(() => {
+            popup.style.top = '-100px';
+            setTimeout(() => {
+                if (popup.parentNode) popup.parentNode.removeChild(popup);
+            }, 600);
+        }, 5000);
     },
 
     removeLabel(id, force = false) {
