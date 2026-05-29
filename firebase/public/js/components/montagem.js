@@ -1093,8 +1093,10 @@ const montagem = {
         
         if (metaAlvo > 0) {
             if (qtdAtual === metaAlvo) {
+                this.playSuccessBeep();
                 this.showMetaPopup(metaForType.tipo, `Meta Atingida! (${qtdAtual}/${metaAlvo})`, '#2ecc71', '✅');
             } else if (qtdAtual > metaAlvo) {
+                this.playErrorBeep();
                 this.showMetaPopup(metaForType.tipo, `Ultrapassou a Meta! (${qtdAtual}/${metaAlvo})`, '#e67e22', '⚠️');
             }
         }
@@ -1189,6 +1191,38 @@ const montagem = {
             playTone(now + 0.2, 120, 0.25);
         } catch (e) {
             // fallback
+        }
+    },
+
+    playSuccessBeep() {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            const ctx = new AudioContext();
+            
+            const playTone = (time, freq, duration, type = 'sine') => {
+                const osc = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, time);
+                
+                gainNode.gain.setValueAtTime(0.1, time);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, time + duration);
+                
+                osc.connect(gainNode);
+                gainNode.connect(ctx.destination);
+                
+                osc.start(time);
+                osc.stop(time + duration);
+            };
+
+            const now = ctx.currentTime;
+            // Arpejo de sucesso
+            playTone(now, 523.25, 0.15); // C5
+            playTone(now + 0.15, 659.25, 0.15); // E5
+            playTone(now + 0.3, 783.99, 0.3); // G5
+        } catch (e) {
+            // fallback silencioso
         }
     },
 
