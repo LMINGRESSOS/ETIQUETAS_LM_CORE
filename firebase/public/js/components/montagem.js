@@ -1303,19 +1303,7 @@ const montagem = {
 
         // Nome do Evento (Topo, centralizado)
         ctx.textAlign = 'center';
-        let fontSize = 22;
-        ctx.font = `bold ${fontSize}px Arial`;
-        let evtName = (eventName || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
-        
-        // Encurtar nome do evento se for muito longo
-        if (ctx.measureText(evtName).width > widthPx - 10) {
-            fontSize = 16;
-            ctx.font = `bold ${fontSize}px Arial`;
-            if (ctx.measureText(evtName).width > widthPx - 10) {
-                evtName = evtName.substring(0, 18) + "...";
-            }
-        }
-        ctx.fillText(evtName, widthPx / 2, heightPx * 0.15);
+        this._drawMultilineEventName(ctx, eventName, widthPx, heightPx, heightPx * 0.15);
 
         // Valor em destaque (centro, grande)
         ctx.textAlign = 'center';
@@ -1485,17 +1473,9 @@ const montagem = {
             ctx.textBaseline = 'middle';
             ctx.textAlign = 'center';
 
-            let fontSize = 22;
-            ctx.font = `bold ${fontSize}px Arial`;
-            let evtName = (a.event_name || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
-            if (ctx.measureText(evtName).width > widthPx - 10) {
-                fontSize = 16;
-                ctx.font = `bold ${fontSize}px Arial`;
-                if (ctx.measureText(evtName).width > widthPx - 10) {
-                    evtName = evtName.substring(0, 18) + "...";
-                }
-            }
-            ctx.fillText(evtName, widthPx / 2, heightPx * 0.18);
+            // Nome do Evento (Topo, centralizado)
+            ctx.textAlign = 'center';
+            this._drawMultilineEventName(ctx, a.event_name, widthPx, heightPx, heightPx * 0.18);
 
             const boxStr = String(i).padStart(2, '0');
             const totalStr = String(totalBoxes).padStart(2, '0');
@@ -1542,18 +1522,9 @@ const montagem = {
             ctx.fillStyle = '#000000';
             ctx.textBaseline = 'middle';
 
+            // Nome do Evento (Topo, centralizado)
             ctx.textAlign = 'center';
-            let fontSize = 22;
-            ctx.font = `bold ${fontSize}px Arial`;
-            let evtName = (a.event_name || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
-            if (ctx.measureText(evtName).width > widthPx - 10) {
-                fontSize = 16;
-                ctx.font = `bold ${fontSize}px Arial`;
-                if (ctx.measureText(evtName).width > widthPx - 10) {
-                    evtName = evtName.substring(0, 18) + "...";
-                }
-            }
-            ctx.fillText(evtName, widthPx / 2, heightPx * 0.15);
+            this._drawMultilineEventName(ctx, a.event_name, widthPx, heightPx, heightPx * 0.15);
 
             ctx.textAlign = 'center';
             const valueText = dashboard.formatCurrency(b.subtotal);
@@ -1620,7 +1591,58 @@ const montagem = {
         printWindow.document.close();
     },
 
-    
+    _drawMultilineEventName(ctx, eventName, widthPx, heightPx, defaultY) {
+        let fontSize = 20; // 20px base para nomes normais
+        ctx.font = `bold ${fontSize}px Arial`;
+        let evtName = (eventName || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
+        const maxWidth = widthPx - 10;
+        
+        if (ctx.measureText(evtName).width <= maxWidth) {
+            ctx.fillText(evtName, widthPx / 2, defaultY);
+        } else {
+            fontSize = 16;
+            ctx.font = `bold ${fontSize}px Arial`;
+            if (ctx.measureText(evtName).width <= maxWidth) {
+                ctx.fillText(evtName, widthPx / 2, defaultY);
+            } else {
+                const words = evtName.split(' ');
+                let line1 = '';
+                let line2 = '';
+                let i = 0;
+                
+                while (i < words.length && ctx.measureText(line1 + words[i] + ' ').width <= maxWidth) {
+                    line1 += words[i] + ' ';
+                    i++;
+                }
+                
+                if (i === 0 && words.length > 0) {
+                    line1 = words[0] + ' ';
+                    i++;
+                }
+                
+                while (i < words.length) {
+                    line2 += words[i] + ' ';
+                    i++;
+                }
+                
+                line1 = line1.trim();
+                line2 = line2.trim();
+                
+                if (ctx.measureText(line2).width > maxWidth) {
+                    while (line2.length > 0 && ctx.measureText(line2 + '...').width > maxWidth) {
+                        line2 = line2.slice(0, -1);
+                    }
+                    line2 += '...';
+                }
+                
+                const yOffset = heightPx * 0.05; 
+                ctx.fillText(line1, widthPx / 2, defaultY - yOffset);
+                ctx.fillText(line2, widthPx / 2, defaultY + yOffset);
+            }
+        }
+    },
+
+
     getLooseChangeTotal() {
         return this.looseChangeEntries
             .filter(e => !e.isLoaded)
