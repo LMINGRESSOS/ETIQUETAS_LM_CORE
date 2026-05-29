@@ -300,7 +300,17 @@ const montagem = {
 
         // Filtrar por status se o toggle estiver ativo
         if (this.statusFilter) {
-            filteredData = filteredData.filter(a => a.status === this.statusFilter);
+            filteredData = filteredData.filter(a => {
+                const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
+                const labelCount = labelIds.length;
+                const isParcial = a.status === 'parcial';
+                const isConcluded = !isParcial && labelCount > 0;
+                
+                if (this.statusFilter === 'concluido') return isConcluded;
+                if (this.statusFilter === 'aguardando') return !isConcluded;
+                if (this.statusFilter === 'parcial') return isParcial;
+                return true;
+            });
         }
 
         if (filteredData.length === 0) {
