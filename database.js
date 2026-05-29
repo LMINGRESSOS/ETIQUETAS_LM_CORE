@@ -86,6 +86,44 @@ class Database {
         )
       `);
 
+      // Tabela de desmontagens (disassemblies)
+      this.db.run(`
+        CREATE TABLE IF NOT EXISTS disassemblies (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          event_name TEXT NOT NULL,
+          total_value REAL NOT NULL,
+          scanned_labels TEXT NOT NULL,
+          justification TEXT DEFAULT NULL,
+          is_total INTEGER DEFAULT 0,
+          loose_change REAL DEFAULT 0,
+          created_by INTEGER NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          FOREIGN KEY (created_by) REFERENCES users(id)
+        )
+      `);
+
+      // Migrações para disassemblies (bancos existentes)
+      this.db.run(`ALTER TABLE disassemblies ADD COLUMN justification TEXT DEFAULT NULL`, (err) => {
+        if (err && !err.message.includes('duplicate column')) { }
+      });
+      this.db.run(`ALTER TABLE disassemblies ADD COLUMN is_total INTEGER DEFAULT 0`, (err) => {
+        if (err && !err.message.includes('duplicate column')) { }
+      });
+      this.db.run(`ALTER TABLE disassemblies ADD COLUMN loose_change REAL DEFAULT 0`, (err) => {
+        if (err && !err.message.includes('duplicate column')) { }
+      });
+
+      // Tabela de observações do fluxo financeiro
+      this.db.run(`
+        CREATE TABLE IF NOT EXISTS fluxo_observations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          event_name TEXT NOT NULL,
+          observation TEXT,
+          created_by INTEGER,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+
       // Tabela de logs de auditoria
       this.db.run(`
         CREATE TABLE IF NOT EXISTS audit_logs (

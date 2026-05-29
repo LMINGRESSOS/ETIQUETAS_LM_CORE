@@ -266,7 +266,7 @@ const dashboard = {
           </button>
           ` : ''}
           ` : ''}
-          ${(!isDeleted && (isMaster || label.created_by === app.user.id)) ? `
+          ${(!isDeleted && (isMaster || label.created_by === app.user.id || label.status === 'consumida')) ? `
           <button class="btn btn-secondary" style="padding: 0.5rem 1rem; font-size: 0.875rem;" onclick="labelEditor.openModal(${label.id})">
             Editar
           </button>

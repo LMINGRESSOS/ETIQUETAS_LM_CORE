@@ -131,7 +131,7 @@ const montagem = {
         }
 
         // Se o troco ainda não recebeu nenhuma etiqueta, clicar abre direto para montagem
-        const a = this.historyData.find(x => x.id === id);
+        const a = this.historyData.find(x => String(x.id) === String(id));
         if (a) {
             const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
             if (labelIds.length === 0) {
@@ -257,26 +257,55 @@ const montagem = {
 
         let aguardandoCount = 0;
         let montadosCount = 0;
+        
+        const summaryPrevisao = {};
 
         filteredData.forEach(a => {
             const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
             const labelCount = labelIds.length;
-            const isConcluded = labelCount > 0;
+            
+            const isParcial = a.status === 'parcial';
+            // Se tiver labels e não for parcial, é concluído. Mantém retrocompatibilidade pra quem não tem status.
+            const isConcluded = !isParcial && labelCount > 0;
             
             if (isConcluded) montadosCount++;
-            else aguardandoCount++;
+            else {
+                aguardandoCount++;
+                if (a.box_data) {
+                    try {
+                        const parsed = JSON.parse(a.box_data);
+                        parsed.forEach(item => {
+                            if (item.tipo && item.blocos !== undefined) {
+                                if (!summaryPrevisao[item.tipo]) summaryPrevisao[item.tipo] = 0;
+                                summaryPrevisao[item.tipo] += parseFloat(item.blocos) || 0;
+                            }
+                        });
+                    } catch(e) {}
+                }
+            }
 
             const boxes = a.box_count || 0;
             const isExpanded = this.expandedAssemblies.has(a.id);
             const activeBoxFilter = this.assemblyBoxFilter[a.id] || null;
             
-            const rowStyle = isConcluded 
-                ? 'cursor: pointer; background: linear-gradient(90deg, rgba(46, 204, 113, 0.08) 0%, transparent 100%); border-left: 4px solid var(--success-color);'
-                : 'cursor: pointer; border-left: 4px solid var(--warning-color);';
+            let rowStyle = 'cursor: pointer; border-left: 4px solid var(--warning-color);';
+            if (isConcluded) {
+                rowStyle = 'cursor: pointer; background: linear-gradient(90deg, rgba(46, 204, 113, 0.08) 0%, transparent 100%); border-left: 4px solid var(--success-color);';
+            } else if (isParcial) {
+                rowStyle = 'cursor: pointer; background: linear-gradient(90deg, rgba(52, 152, 219, 0.08) 0%, transparent 100%); border-left: 4px solid var(--primary);';
+            }
             
-            const statusHtml = isConcluded 
-                ? '<span style="color: var(--success-color); font-weight: 600;">✔️ Concluído</span>' 
-                : '<span style="color: var(--warning-color); font-weight: 600;">⏳ Aguardando</span>';
+            let statusHtml = '<span style="color: var(--warning-color); font-weight: 600;">⏳ Aguardando</span>';
+            if (isConcluded) {
+                statusHtml = '<span style="color: var(--success-color); font-weight: 600;">✔️ Concluído</span>';
+            } else if (isParcial) {
+                statusHtml = '<span style="color: var(--primary); font-weight: 600;">🔄 Parcial</span>';
+            }
+
+            const editBtnTitle = isParcial ? 'Continuar Montagem' : 'Editar Montagem';
+            const editBtnIcon = isParcial 
+                ? '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="vertical-align: middle;"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>'
+                : '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
 
             html += `
                 <tr style="${rowStyle}" onclick="montagem.toggleAssemblyExpand(event, ${a.id})">
@@ -290,7 +319,7 @@ const montagem = {
                     <td style="text-align: center;">${statusHtml}</td>
                     <td style="text-align: center; white-space: nowrap;">
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.openPhotoUpload('${a.id}')" title="Enviar Foto"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg></button>
-                        <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.editAssembly('${a.id}')" title="Editar Montagem"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
+                        <button class="btn ${isParcial ? 'btn-primary' : 'btn-secondary'}" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.editAssembly('${a.id}')" title="${editBtnTitle}">${editBtnIcon}</button>
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.reprintTotalLabels('${a.id}')" title="Reimprimir Etiquetas de Total"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg></button>
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.reprintSubtotalLabels('${a.id}')" title="Reimprimir Etiquetas de Subtotal"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg></button>
                         <button class="btn btn-error" style="padding: 0.3rem;" onclick="event.stopPropagation(); montagem.deleteAssembly('${a.id}')" title="Excluir Montagem"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button>
@@ -383,7 +412,7 @@ const montagem = {
                     filteredItems.forEach(item => {
                         html += `
                             <tr class="row-sub-item" style="background-color: var(--bg-secondary);">
-                                <td colspan="2"><span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">ââ€ ³</span><strong>#${item.actualId}</strong> <small class="text-muted">(${item.code}) <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${item.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></td>
+                                <td colspan="2"><span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">&#8627;</span><strong>#${item.actualId}</strong> <small class="text-muted">(${item.code}) <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${item.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></td>
                                 <td><strong>${item.noteType}</strong></td>
                                 <td><span style="font-size: 0.75rem; background: var(--bg-card); padding: 0.1rem 0.3rem; border-radius: 4px; border: 1px solid var(--border-color);">Caixa ${item.boxId}</span></td>
                                 <td colspan="3" style="color: var(--text-muted);">${dashboard.formatCurrency(item.valor)}</td>
@@ -399,6 +428,35 @@ const montagem = {
         if (aguardandoEl) aguardandoEl.textContent = aguardandoCount;
         const montadosEl = document.getElementById('montagemMontadosCount');
         if (montadosEl) montadosEl.textContent = montadosCount;
+
+        const summaryContainer = document.getElementById('montagemPrevisaoSummaryContainer');
+        const summaryItems = document.getElementById('montagemPrevisaoSummaryItems');
+        if (summaryContainer && summaryItems) {
+            const types = Object.keys(summaryPrevisao);
+            if (types.length > 0) {
+                let sHtml = '';
+                const typeColors = {
+                    'Nota 2': '#3498db',
+                    'Nota 5': '#9b59b6',
+                    'Nota 10': '#722f37',
+                    'Nota 20': '#2ecc71',
+                    'Bloquinho': '#e67e22',
+                    'Moedas Miudas': '#f1c40f',
+                    'Moeda - R$ 0,50': '#f1c40f',
+                    'Moeda - R$ 1,00': '#f1c40f'
+                };
+                
+                types.sort().forEach(type => {
+                    const color = typeColors[type] || 'var(--primary)';
+                    sHtml += `<span style="background: var(--bg-card); padding: 0.2rem 0.6rem; border-radius: 4px; border: 1px solid var(--border-color); border-left: 4px solid ${color}; font-weight: bold;"><span style="color: ${color};">${type}:</span> ${summaryPrevisao[type]}</span>`;
+                });
+                summaryItems.innerHTML = sHtml;
+                summaryContainer.style.display = 'flex';
+            } else {
+                summaryContainer.style.display = 'none';
+                summaryItems.innerHTML = '';
+            }
+        }
     },
 
     // --- Fotos ---
@@ -427,11 +485,15 @@ const montagem = {
             });
 
             if (response.ok) {
-                // Recarregar fotos no cache e re-renderizar se expandido
                 await this._loadPhotos(assemblyId);
-                if (this.expandedAssemblies.has(assemblyId)) {
-                    this.renderAssemblies();
+                
+                const a = this.historyData.find(x => String(x.id) === String(assemblyId));
+                if (a) {
+                    a.photo_count = this.photosCache[assemblyId] ? this.photosCache[assemblyId].length : 0;
                 }
+                
+                this.renderAssemblies();
+                
                 if (typeof app.showToast === 'function') app.showToast('Foto enviada com sucesso!');
             } else {
                 const data = await response.json();
@@ -487,6 +549,10 @@ const montagem = {
             const response = await app.apiRequest(`/api/assemblies/${assemblyId}/photos/${photoId}`, { method: 'DELETE' });
             if (response.ok) {
                 await this._loadPhotos(assemblyId);
+                const a = this.historyData.find(x => String(x.id) === String(assemblyId));
+                if (a) {
+                    a.photo_count = this.photosCache[assemblyId] ? this.photosCache[assemblyId].length : 0;
+                }
                 this.renderAssemblies();
             } else {
                 alert('Erro ao excluir foto.');
@@ -534,7 +600,7 @@ const montagem = {
             const response = await app.apiRequest('/api/assemblies');
             if (response.ok) {
                 const assemblies = await response.json();
-                const a = assemblies.find(x => x.id === id);
+                const a = assemblies.find(x => String(x.id) === String(id));
                 if (!a) return alert('Montagem não encontrada');
 
                 this.editingId = id;
@@ -736,12 +802,24 @@ const montagem = {
 
             if (this._scanTimeout) clearTimeout(this._scanTimeout);
 
+            input.onkeydown = (e) => {
+                const now = Date.now();
+                if (input.value === '') {
+                    this._firstKeyTime = now;
+                    this._keyCount = 0;
+                }
+                this._keyCount++;
+            };
+
             input.onkeyup = (e) => {
                 if (e.key === 'Enter') {
                     if (this._scanTimeout) clearTimeout(this._scanTimeout);
                     const text = input.value.trim();
                     if (text) {
-                        this.onScanSuccess(text);
+                        const timeElapsed = Date.now() - (this._firstKeyTime || 0);
+                        // Se o texto tiver pelo menos 5 chars e foi digitado muito rápido (ex: < 100ms), é scanner
+                        const isQR = (this._keyCount >= 5 && timeElapsed < 250);
+                        this.onScanSuccess(text, isQR);
                     }
                     input.value = '';
                 }
@@ -753,7 +831,7 @@ const montagem = {
                 // Apenas envia automaticamente se parecer um UUID lido pelo scanner (para evitar enter em digitação manual)
                 if (text.length >= 32 && text.includes('-')) {
                     this._scanTimeout = setTimeout(() => {
-                        this.onScanSuccess(text);
+                        this.onScanSuccess(text, true);
                         input.value = '';
                     }, 300);
                 }
@@ -761,13 +839,23 @@ const montagem = {
         }
     },
 
-    async onScanSuccess(decodedText) {
+    async onScanSuccess(decodedText, isQR = false) {
         if (!this.isScanning) return;
 
-        const rawCodes = decodedText.split(',').map(c => c.trim()).filter(c => c.length > 0);
-        if (rawCodes.length === 0) return;
+        let actuallyScanned = isQR;
+        let finalCode = decodedText.trim();
+        if (decodedText.includes(',')) {
+            actuallyScanned = true;
+            finalCode = decodedText.split(',')[0].trim();
+        } else {
+            actuallyScanned = false;
+        }
+
+        if (!finalCode) return;
+        const rawCodes = [finalCode];
 
         for (const code of rawCodes) {
+            isQR = actuallyScanned;
             // Evitar multiplas requisiçÃƒµes para o mesmo código rápido demais
             if (this.scannedLabels.some(l => String(l.code).toLowerCase() === code.toLowerCase() || String(l.id) === code)) {
                 // Já leu essa etiqueta, ignorar para não fazer barulho nem requisição
@@ -797,6 +885,7 @@ const montagem = {
                             
                             // Assinalar a etiqueta Ãƒ  caixa atualmente aberta
                             matchedLabel.box = this.boxCount + 1;
+                            matchedLabel.scannedByQR = isQR;
                             
                             this.scannedLabels.unshift(matchedLabel);
                             const valor = dashboard.getLabelValue(matchedLabel.note_type);
@@ -878,7 +967,7 @@ const montagem = {
         return { boxData, openBoxTotal };
     },
 
-    fecharCaixa() {
+    async fecharCaixa() {
         const { openBoxTotal } = this.calculateBoxTotals();
         
         if (openBoxTotal === 0) {
@@ -886,13 +975,31 @@ const montagem = {
             return;
         }
 
+        if (!this.eventName) {
+            const name = prompt("Digite o nome do evento (obrigatório para salvar progresso):");
+            if (!name) return;
+            this.eventName = name;
+            const inputName = document.getElementById('montagemEventName');
+            if (inputName) inputName.value = name;
+        }
+
+        // Temporarily increment boxCount to save the state correctly
         this.boxCount++;
+        
+        try {
+            await this.salvarMontagem('parcial', false);
+        } catch (e) {
+            this.boxCount--; // Revert if failed
+            alert('Erro ao salvar progresso parcial: ' + e.message);
+            return;
+        }
+
         this.updateTable();
         
         // Disparar impressão da etiqueta de caixa automaticamente
         this.printBoxLabel(this.eventName, this.boxCount, openBoxTotal);
 
-        alert(`📦 Caixa ${this.boxCount} fechada localmente com sucesso (Subtotal: ${dashboard.formatCurrency(openBoxTotal)})!\nContinue bipando para iniciar a próxima caixa ou conclua a montagem.`);
+        alert(`📦 Caixa ${this.boxCount} fechada com sucesso e salva como rascunho!\nContinue bipando para a próxima caixa ou conclua a montagem.`);
         
         // Retornar o foco ao scanner
         const input = document.getElementById('montagemScannerInput');
@@ -938,7 +1045,7 @@ const montagem = {
         this.boxCount--;
         this.updateTable();
 
-        alert(`📦 Caixa ${boxToReopen} reaberta com sucesso! As etiquetas dessa caixa agora estão na caixa aberta.`);
+        alert(`&#128230; Caixa ${boxToReopen} reaberta com sucesso! As etiquetas dessa caixa agora estão na caixa aberta.`);
 
         const input = document.getElementById('montagemScannerInput');
         if (input) input.focus();
@@ -996,16 +1103,6 @@ const montagem = {
             ctx.font = `bold ${valueFontSize}px Arial`;
         }
         ctx.fillText(valueText, widthPx / 2, heightPx * 0.50);
-
-        // Data e Hora (Canto inferior esquerdo)
-        const now = new Date();
-        const dateStr = now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-        const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        
-        ctx.textAlign = 'left';
-        ctx.font = '20px Arial';
-        ctx.fillStyle = '#555555';
-        ctx.fillText(`${dateStr} ${timeStr}`, 6, heightPx * 0.90);
 
         // Número da caixa (Canto inferior direito, menor)
         ctx.textAlign = 'right';
@@ -1100,15 +1197,6 @@ const montagem = {
         }
         ctx.fillText(boxText, widthPx / 2, heightPx * 0.55);
 
-        // Data e Hora (Rodapé)
-        const now = new Date();
-        const dateStr = now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-        const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        
-        ctx.font = '10px Arial';
-        ctx.fillStyle = '#555555';
-        ctx.fillText(`${dateStr} ${timeStr}`, widthPx / 2, heightPx * 0.90);
-
         const dataUrl = canvas.toDataURL('image/png');
 
         printWindow.document.open();
@@ -1146,7 +1234,7 @@ const montagem = {
 
     // Reimprimir etiquetas de total (XX/YY) de uma montagem do histórico
     reprintTotalLabels(assemblyId) {
-        const a = this.historyData.find(x => x.id === assemblyId);
+        const a = this.historyData.find(x => String(x.id) === String(assemblyId));
         if (!a) return alert('Montagem não encontrada.');
 
         const totalBoxes = a.box_count || 0;
@@ -1193,12 +1281,7 @@ const montagem = {
             }
             ctx.fillText(boxText, widthPx / 2, heightPx * 0.55);
 
-            const now = new Date();
-            const dateStr = now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-            const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-            ctx.font = '10px Arial';
-            ctx.fillStyle = '#555555';
-            ctx.fillText(`${dateStr} ${timeStr}`, widthPx / 2, heightPx * 0.90);
+            // Date and time removed as requested
 
             images.push(canvas.toDataURL('image/png'));
         }
@@ -1208,7 +1291,7 @@ const montagem = {
 
     // Reimprimir etiquetas de subtotal (valor) de uma montagem do histórico
     reprintSubtotalLabels(assemblyId) {
-        const a = this.historyData.find(x => x.id === assemblyId);
+        const a = this.historyData.find(x => String(x.id) === String(assemblyId));
         if (!a) return alert('Montagem não encontrada.');
 
         let boxDataArray = [];
@@ -1257,13 +1340,7 @@ const montagem = {
             }
             ctx.fillText(valueText, widthPx / 2, heightPx * 0.50);
 
-            const now = new Date();
-            const dateStr = now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-            const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-            ctx.textAlign = 'left';
-            ctx.font = '20px Arial';
-            ctx.fillStyle = '#555555';
-            ctx.fillText(`${dateStr} ${timeStr}`, 6, heightPx * 0.90);
+            // Date and time removed as requested
 
             ctx.textAlign = 'right';
             ctx.font = 'bold 30px Arial';
@@ -1297,6 +1374,7 @@ const montagem = {
                         img { border: 1px solid #ccc; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 57mm; height: 57mm; }
                         .page-break { width: 100%; border-bottom: 1px dashed #999; margin: 5px 0; }
                         @media print {
+                            @page { margin: 0; }
                             body { display: block; background: none; margin: 0; padding: 0; gap: 0; }
                             img { border: none; box-shadow: none; margin: 0; padding: 0; max-width: none; display: block; width: 57mm; height: 57mm; }
                             .page-break { border: none; margin: 0; page-break-after: always; }
@@ -1369,8 +1447,8 @@ const montagem = {
         newEntries.forEach(e => {
             const boxLabel = e.box ? ` <span style="color: var(--text-muted); font-size: 0.75rem;">(Caixa ${e.box > this.boxCount ? 'Aberta' : e.box})</span>` : '';
             html += `<div style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.25rem 0.4rem; background: var(--bg-card); border-radius: 6px; border-left: 3px solid var(--warning-color); font-size: 0.85rem; margin-bottom: 0.2rem;">`;
-            html += `<span>ðŸâ€™° <strong>${dashboard.formatCurrency(e.value)}</strong>${boxLabel}</span>`;
-            html += `<button class="btn btn-error" style="padding: 0.15rem 0.4rem; font-size: 0.75rem; line-height: 1;" onclick="montagem.removeLooseChange(${e.id})" title="Remover">�Å’</button>`;
+            html += `<span>&#128176; <strong>${dashboard.formatCurrency(e.value)}</strong>${boxLabel}</span>`;
+            html += `<button class="btn btn-error" style="padding: 0.15rem 0.4rem; font-size: 0.75rem; line-height: 1;" onclick="montagem.removeLooseChange(${e.id})" title="Remover">&#10060;</button>`;
             html += `</div>`;
         });
         container.innerHTML = html;
@@ -1393,10 +1471,10 @@ const montagem = {
             } else {
                 let html = '';
                 boxData.forEach(b => {
-                    html += `<div style="background: var(--bg-surface); padding: 0.4rem 0.8rem; border-radius: 4px; border-left: 3px solid var(--primary);">📦 <strong>Caixa ${b.box}</strong>: <span style="color: var(--success-color); font-weight: bold;">${dashboard.formatCurrency(b.subtotal)}</span></div>`;
+                    html += `<div style="background: var(--bg-surface); padding: 0.4rem 0.8rem; border-radius: 4px; border-left: 3px solid var(--primary);">&#128230; <strong>Caixa ${b.box}</strong>: <span style="color: var(--success-color); font-weight: bold;">${dashboard.formatCurrency(b.subtotal)}</span></div>`;
                 });
                 if (openBoxTotal > 0 || this.scannedLabels.length > 0) {
-                    html += `<div style="background: var(--bg-surface); padding: 0.4rem 0.8rem; border-radius: 4px; border-left: 3px solid var(--warning-color);">ðŸâ€â€ž <strong>Caixa ${this.boxCount + 1} (Aberta)</strong>: <span style="color: var(--success-color); font-weight: bold;">${dashboard.formatCurrency(openBoxTotal)}</span></div>`;
+                    html += `<div style="background: var(--bg-surface); padding: 0.4rem 0.8rem; border-radius: 4px; border-left: 3px solid var(--warning-color);">&#128230; &#128275; <strong>Caixa ${this.boxCount + 1} (Aberta)</strong>: <span style="color: var(--success-color); font-weight: bold;">${dashboard.formatCurrency(openBoxTotal)}</span></div>`;
                 }
                 boxContainer.innerHTML = html;
             }
@@ -1405,26 +1483,41 @@ const montagem = {
         this.updateMetaUI();
 
         const tbody = document.getElementById('montagemTableBody');
-        
-        if (this.scannedLabels.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Nenhuma etiqueta lida ainda. Aguardando leitura...</td></tr>`;
+
+        let filteredLabels = this.scannedLabels;
+        const searchInput = document.getElementById('montagemSearchLidas');
+        if (searchInput && searchInput.value) {
+            const searchTerm = searchInput.value.toLowerCase().trim();
+            filteredLabels = this.scannedLabels.filter(l => 
+                String(l.id).includes(searchTerm) || 
+                String(l.code).toLowerCase().includes(searchTerm) ||
+                String(l.note_type).toLowerCase().includes(searchTerm)
+            );
+        }
+
+        if (filteredLabels.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Nenhuma etiqueta encontrada.</td></tr>`;
             return;
         }
 
         let html = '';
-        this.scannedLabels.forEach(label => {
+        filteredLabels.forEach(label => {
             const valor = dashboard.getLabelValue(label.note_type);
             const caixaBadge = label.box && label.box <= this.boxCount 
                 ? `<span style="font-size: 0.7rem; background: #3498db; color: #fff; padding: 0.1rem 0.3rem; border-radius: 4px; margin-left: 0.4rem; vertical-align: middle;">Cx ${label.box}</span>`
                 : `<span style="font-size: 0.7rem; background: var(--warning-color); color: #000; padding: 0.1rem 0.3rem; border-radius: 4px; margin-left: 0.4rem; vertical-align: middle;">Aberta</span>`;
 
+            const scanIcon = label.scannedByQR 
+                ? '<span style="font-size: 1.1rem;">📱</span>' 
+                : '<span style="font-size: 1.1rem;">🔢</span>';
+
             html += `
                             <tr style="animation: highlight 1s ease-out;">
-                    <td><div style="display: flex; justify-content: center; gap: 0.5rem; align-items: center;"><span><strong>#${label.id}</strong>${caixaBadge}</span><small class="text-muted" style="display: flex; align-items: center; text-align: right;">${label.code} <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary);" onclick="app.copyToClipboard('${label.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></div></td>
+                    <td><div style="display: flex; justify-content: center; gap: 0.5rem; align-items: center;"><span style="cursor: help; font-size: 0.9rem;" title="${label.scannedByQR ? 'Lido via Leitor/QR' : 'Digitado manualmente'}">${scanIcon}</span><span><strong>#${label.id}</strong>${caixaBadge}</span><small class="text-muted" style="display: flex; align-items: center; text-align: right;">${label.code} <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary);" onclick="app.copyToClipboard('${label.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></div></td>
                     <td><strong>${label.note_type}</strong></td>
                     <td>${dashboard.formatCurrency(valor)}</td>
                     <td style="text-align: center;">
-                        <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="montagem.removeLabel(${label.id})" title="Remover da lista">�Å’</button>
+                        <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="montagem.removeLabel(${label.id})" title="Remover da lista">✖</button>
                     </td>
                 </tr>`;
         });
@@ -1434,7 +1527,13 @@ const montagem = {
 
     updateMetaUI() {
         const metaBody = document.getElementById('montagemMetaBody');
-        if (!metaBody || !this.previsaoMeta) return;
+        const headerPrevistoContainer = document.getElementById('montagemHeaderPrevistoContainer');
+        const headerPrevistoValue = document.getElementById('montagemHeaderPrevistoValue');
+
+        if (!metaBody || !this.previsaoMeta) {
+            if (headerPrevistoContainer) headerPrevistoContainer.classList.add('hidden');
+            return;
+        }
 
         const trocoAvulsoValor = this.getLooseChangeTotal();
 
@@ -1526,6 +1625,11 @@ const montagem = {
             totalSpan.textContent = `Previsto: ${dashboard.formatCurrency(totalPrevisto)}`;
         }
 
+        if (headerPrevistoContainer && headerPrevistoValue) {
+            headerPrevistoValue.textContent = dashboard.formatCurrency(totalPrevisto);
+            headerPrevistoContainer.classList.remove('hidden');
+        }
+
         const totalObtido = this.scannedLabels.reduce((sum, l) => sum + dashboard.getLabelValue(l.note_type), 0) + trocoAvulsoValor;
         const totalAtingido = (totalObtido >= totalPrevisto && totalPrevisto > 0);
         
@@ -1534,18 +1638,78 @@ const montagem = {
         if (this._isMetaFullyMet && !this._metaConclusionOffered && (this.scannedLabels.length > 0 || trocoAvulsoValor > 0)) {
             this._metaConclusionOffered = true;
             setTimeout(() => {
-                if (confirm('Meta atingida perfeitamente! Deseja concluir a montagem agora?')) {
-                    this.save();
-                }
+                  if (confirm('Meta atingida perfeitamente! Deseja concluir a montagem agora?')) {
+                      this.concluirMontagem();
+                  }
             }, 300);
         }
     },
 
-    async save() {
+    async salvarMontagem(status, finalize = false) {
+        const { openBoxTotal, boxData } = this.calculateBoxTotals();
+        let loose_change = this.getLooseChangeTotal();
+
+        let finalBoxCount = this.boxCount;
+        let finalBoxData = [...boxData];
+
+        if (finalize && openBoxTotal > 0) {
+            finalBoxCount++;
+            finalBoxData.push({
+                box: finalBoxCount,
+                subtotal: openBoxTotal
+            });
+        }
+
+        const payload = {
+            event_name: this.eventName,
+            total_value: this.totalValue + loose_change,
+            loose_change: loose_change,
+            box_count: finalBoxCount,
+            box_data: finalBoxData,
+            scanned_labels: this.scannedLabels.map(l => ({ id: l.id, box: l.box })),
+            status: status
+        };
+
+        if (this.editingClientId) payload.client_id = this.editingClientId;
+        if (this.editingClientName) payload.client_name = this.editingClientName;
+        if (this.editingEventParameters) {
+            try {
+                payload.event_parameters = typeof this.editingEventParameters === 'string' ? JSON.parse(this.editingEventParameters) : this.editingEventParameters;
+            } catch(e) {}
+        }
+
+        const url = this.editingId ? `/api/assemblies/${this.editingId}` : '/api/assemblies';
+        const method = this.editingId ? 'PUT' : 'POST';
+
+        const response = await app.apiRequest(url, {
+            method: method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        if (response.ok) {
+            if (!this.editingId && method === 'POST') {
+                const data = await response.json();
+                this.editingId = data.assemblyId;
+            }
+            return { finalBoxCount, openBoxTotal };
+        } else {
+            const data = await response.json();
+            throw new Error(data.error || 'Erro ao salvar montagem');
+        }
+    },
+
+    async concluirMontagem() {
         const loose_change = this.getLooseChangeTotal();
 
         if (this.scannedLabels.length === 0 && loose_change === 0) {
-            alert('Não há etiquetas ou Troco Avulso para salvar nesta montagem.');
+            alert('Leia ao menos uma etiqueta ou adicione troco avulso.');
+            return;
+        }
+
+        if (!this.eventName) {
+            alert('Nome do evento é obrigatório.');
+            document.getElementById('montagemEventName').focus();
             return;
         }
         
@@ -1555,24 +1719,9 @@ const montagem = {
             }
         }
 
-        // Se houver valor na caixa aberta, avisar/forçar o fechamento ou apenas agrupar como a última caixa
-        const { boxData, openBoxTotal } = this.calculateBoxTotals();
+        const { openBoxTotal } = this.calculateBoxTotals();
         let finalBoxCount = this.boxCount;
-        let finalBoxData = [];
-        for (let i = 1; i <= finalBoxCount; i++) {
-            const b = boxData.find(x => x.box === i);
-            finalBoxData.push({
-                box: i,
-                subtotal: b ? b.subtotal : 0
-            });
-        }
-        if (openBoxTotal > 0) {
-            finalBoxCount++;
-            finalBoxData.push({
-                box: finalBoxCount,
-                subtotal: openBoxTotal
-            });
-        }
+        if (openBoxTotal > 0) finalBoxCount++;
 
         let msg = this.editingId 
             ? `Deseja concluir a edição da montagem "${this.eventName}"?`
@@ -1589,150 +1738,106 @@ const montagem = {
         if (!confirm(msg)) return;
 
         try {
-            const payload = {
-                event_name: this.eventName,
-                total_value: this.totalValue + loose_change,
-                loose_change: loose_change,
-                box_count: finalBoxCount,
-                box_data: finalBoxData,
-                scanned_labels: this.scannedLabels.map(l => ({ id: l.id, box: l.box }))
-            };
+            const { finalBoxCount: savedBoxCount, openBoxTotal: lastBoxTotal } = await this.salvarMontagem('concluido', true);
 
-            if (this.editingClientId) payload.client_id = this.editingClientId;
-            if (this.editingClientName) payload.client_name = this.editingClientName;
-            if (this.editingEventParameters) {
-                try {
-                    payload.event_parameters = JSON.parse(this.editingEventParameters);
-                } catch(e) {}
-            }
+            // Imprimir etiquetas finais (XX/YY) ...
+            if (savedBoxCount > 0) {
+                const mmToPx = mm => Math.round(mm * 96 / 25.4);
+                const widthPx = mmToPx(57);
+                const heightPx = mmToPx(57);
+                const images = [];
 
-            const url = this.editingId ? `/api/assemblies/${this.editingId}` : '/api/assemblies';
-            const method = this.editingId ? 'PUT' : 'POST';
-
-            const response = await app.apiRequest(url, {
-                method: method,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (response.ok) {
-                // Imprimir etiquetas de total (XX/YY) para cada caixa em uma única janela
-                if (finalBoxCount > 0) {
-                    const mmToPx = mm => Math.round(mm * 96 / 25.4);
-                    const widthPx = mmToPx(57);
-                    const heightPx = mmToPx(57);
-                    const images = [];
-
-                    // Se a última caixa foi fechada automaticamente agora, gera a etiqueta de subtotal dela primeiro
-                    if (openBoxTotal > 0) {
-                        const canvasSub = document.createElement('canvas');
-                        canvasSub.width = widthPx;
-                        canvasSub.height = heightPx;
-                        const ctxSub = canvasSub.getContext('2d');
-                        ctxSub.fillStyle = '#ffffff';
-                        ctxSub.fillRect(0, 0, widthPx, heightPx);
-                        ctxSub.fillStyle = '#000000';
-                        ctxSub.textBaseline = 'middle';
-                        ctxSub.textAlign = 'center';
-                        let fontSizeSub = 22;
+                if (lastBoxTotal > 0) {
+                    const canvasSub = document.createElement('canvas');
+                    canvasSub.width = widthPx;
+                    canvasSub.height = heightPx;
+                    const ctxSub = canvasSub.getContext('2d');
+                    ctxSub.fillStyle = '#ffffff';
+                    ctxSub.fillRect(0, 0, widthPx, heightPx);
+                    ctxSub.fillStyle = '#000000';
+                    ctxSub.textBaseline = 'middle';
+                    ctxSub.textAlign = 'center';
+                    let fontSizeSub = 22;
+                    ctxSub.font = `bold ${fontSizeSub}px Arial`;
+                    let evtNameSub = this.eventName || "Evento Não Definido";
+                    if (ctxSub.measureText(evtNameSub).width > widthPx - 10) {
+                        fontSizeSub = 16;
                         ctxSub.font = `bold ${fontSizeSub}px Arial`;
-                        let evtNameSub = this.eventName || "Evento Não Definido";
                         if (ctxSub.measureText(evtNameSub).width > widthPx - 10) {
-                            fontSizeSub = 16;
-                            ctxSub.font = `bold ${fontSizeSub}px Arial`;
-                            if (ctxSub.measureText(evtNameSub).width > widthPx - 10) {
-                                evtNameSub = evtNameSub.substring(0, 18) + "...";
-                            }
+                            evtNameSub = evtNameSub.substring(0, 18) + "...";
                         }
-                        ctxSub.fillText(evtNameSub, widthPx / 2, heightPx * 0.15);
+                    }
+                    ctxSub.fillText(evtNameSub, widthPx / 2, heightPx * 0.15);
 
-                        const valueText = dashboard.formatCurrency(openBoxTotal);
-                        let valueFontSize = 42;
+                    const valueText = dashboard.formatCurrency(lastBoxTotal);
+                    let valueFontSize = 42;
+                    ctxSub.font = `bold ${valueFontSize}px Arial`;
+                    if (ctxSub.measureText(valueText).width > widthPx - 16) {
+                        valueFontSize = 34;
                         ctxSub.font = `bold ${valueFontSize}px Arial`;
-                        if (ctxSub.measureText(valueText).width > widthPx - 16) {
-                            valueFontSize = 34;
-                            ctxSub.font = `bold ${valueFontSize}px Arial`;
-                        }
-                        ctxSub.fillText(valueText, widthPx / 2, heightPx * 0.50);
-
-                        const nowSub = new Date();
-                        const dateStrSub = nowSub.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-                        const timeStrSub = nowSub.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-                        ctxSub.textAlign = 'left';
-                        ctxSub.font = '10px Arial';
-                        ctxSub.fillStyle = '#555555';
-                        ctxSub.fillText(`${dateStrSub} ${timeStrSub}`, 6, heightPx * 0.90);
-
-                        ctxSub.textAlign = 'right';
-                        ctxSub.font = 'bold 16px Arial';
-                        ctxSub.fillStyle = '#000000';
-                        const numStrSub = String(finalBoxCount).padStart(2, '0');
-                        ctxSub.fillText(numStrSub, widthPx - 8, heightPx * 0.90);
-
-                        images.push(canvasSub.toDataURL('image/png'));
                     }
+                    ctxSub.fillText(valueText, widthPx / 2, heightPx * 0.50);
 
-                    for (let i = 1; i <= finalBoxCount; i++) {
-                        const canvas = document.createElement('canvas');
-                        canvas.width = widthPx;
-                        canvas.height = heightPx;
-                        const ctx = canvas.getContext('2d');
+                    ctxSub.textAlign = 'right';
+                    ctxSub.font = 'bold 16px Arial';
+                    ctxSub.fillStyle = '#000000';
+                    const numStrSub = String(savedBoxCount).padStart(2, '0');
+                    ctxSub.fillText(numStrSub, widthPx - 8, heightPx * 0.90);
 
-                        ctx.fillStyle = '#ffffff';
-                        ctx.fillRect(0, 0, widthPx, heightPx);
-                        ctx.fillStyle = '#000000';
-                        ctx.textBaseline = 'middle';
-                        ctx.textAlign = 'center';
-
-                        let fontSize = 22;
-                        ctx.font = `bold ${fontSize}px Arial`;
-                        let evtName = this.eventName || "Evento Não Definido";
-                        if (ctx.measureText(evtName).width > widthPx - 10) {
-                            fontSize = 16;
-                            ctx.font = `bold ${fontSize}px Arial`;
-                            if (ctx.measureText(evtName).width > widthPx - 10) {
-                                evtName = evtName.substring(0, 18) + "...";
-                            }
-                        }
-                        ctx.fillText(evtName, widthPx / 2, heightPx * 0.18);
-
-                        const boxStr = String(i).padStart(2, '0');
-                        const totalStr = String(finalBoxCount).padStart(2, '0');
-                        const boxText = `${boxStr} / ${totalStr}`;
-                        ctx.font = 'bold 52px Arial';
-                        if (ctx.measureText(boxText).width > widthPx - 16) {
-                            ctx.font = 'bold 42px Arial';
-                        }
-                        ctx.fillText(boxText, widthPx / 2, heightPx * 0.55);
-
-                        const now = new Date();
-                        const dateStr = now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-                        const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-                        ctx.font = '10px Arial';
-                        ctx.fillStyle = '#555555';
-                        ctx.fillText(`${dateStr} ${timeStr}`, widthPx / 2, heightPx * 0.90);
-
-                        images.push(canvas.toDataURL('image/png'));
-                    }
-
-                    this._openPrintWindow(images, `Etiquetas Total - ${this.eventName}`);
+                    images.push(canvasSub.toDataURL('image/png'));
                 }
 
-                alert('Montagem salva com sucesso!');
-                
-                this.isScanning = false;
-                document.getElementById('btnStartMontagem').classList.remove('hidden');
-                document.getElementById('montagemHistoryContainer').classList.remove('hidden');
-                document.getElementById('montagemContent').classList.add('hidden');
-                
-                this.loadAssemblies();
-            } else {
-                const data = await response.json();
-                alert('Erro ao salvar montagem: ' + data.error);
+                for (let i = 1; i <= savedBoxCount; i++) {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = widthPx;
+                    canvas.height = heightPx;
+                    const ctx = canvas.getContext('2d');
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, widthPx, heightPx);
+                    ctx.fillStyle = '#000000';
+                    ctx.textBaseline = 'middle';
+                    ctx.textAlign = 'center';
+
+                    let fontSize = 22;
+                    ctx.font = `bold ${fontSize}px Arial`;
+                    let evtName = this.eventName || "Evento Não Definido";
+                    if (ctx.measureText(evtName).width > widthPx - 10) {
+                        fontSize = 16;
+                        ctx.font = `bold ${fontSize}px Arial`;
+                        if (ctx.measureText(evtName).width > widthPx - 10) {
+                            evtName = evtName.substring(0, 18) + "...";
+                        }
+                    }
+                    ctx.fillText(evtName, widthPx / 2, heightPx * 0.18);
+
+                    const boxStr = String(i).padStart(2, '0');
+                    const totalStr = String(savedBoxCount).padStart(2, '0');
+                    const boxText = `${boxStr} / ${totalStr}`;
+                    ctx.font = 'bold 52px Arial';
+                    if (ctx.measureText(boxText).width > widthPx - 16) {
+                        ctx.font = 'bold 42px Arial';
+                    }
+                    ctx.fillText(boxText, widthPx / 2, heightPx * 0.55);
+                    
+                    images.push(canvas.toDataURL('image/png'));
+                }
+
+                this._openPrintWindow(images, `Etiquetas Total - ${this.eventName}`);
             }
+
+            alert('Montagem concluída com sucesso!');
+            
+            this.isScanning = false;
+            document.getElementById('btnStartMontagem').classList.remove('hidden');
+            document.getElementById('montagemHistoryContainer').classList.remove('hidden');
+            document.getElementById('montagemContent').classList.add('hidden');
+            
+            this.loadAssemblies();
+            
         } catch (error) {
             console.error('Erro ao salvar montagem:', error);
-            alert('Falha ao tentar salvar a montagem.');
+            alert('Falha ao tentar concluir a montagem: ' + error.message);
         }
     },
 

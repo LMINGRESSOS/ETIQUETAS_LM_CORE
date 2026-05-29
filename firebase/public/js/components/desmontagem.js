@@ -236,7 +236,7 @@ const desmontagem = {
             if (d.is_pending) {
                 aguardandoCount++;
                 html += `
-                    <tr style="background-color: rgba(241, 196, 15, 0.15); border-left: 4px solid var(--warning-color); opacity: 0.9;">
+                    <tr style="cursor: pointer; background-color: rgba(241, 196, 15, 0.15); border-left: 4px solid var(--warning-color); opacity: 0.9;" onclick="desmontagem.startSpecific('${d.event_name.replace(/'/g, "\\'")}')">
                         <td style="text-align: center;">${utils.formatDateTime(d.created_at).replace(' ', '<br>')}</td>
                         <td style="text-align: center;"><strong>${d.event_name}</strong><br><small class="text-muted">${d.client_name || 'Não vinculado'}</small></td>
                         <td style="text-align: center; color: var(--text-muted);">${labelCount}</td>
@@ -319,7 +319,7 @@ const desmontagem = {
                     allItems.forEach(item => {
                         html += `
                             <tr class="row-sub-item" style="background-color: var(--bg-secondary);">
-                                <td colspan="2"><span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">↳</span><strong>#${item.actualId}</strong> <small class="text-muted">(${item.code === '-' ? '-' : item.code}) <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${item.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></td>
+                                <td colspan="2"><span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">&#8627;</span><strong>#${item.actualId}</strong> <small class="text-muted">(${item.code === '-' ? '-' : item.code}) <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${item.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></td>
                                 <td><strong>${item.noteType}</strong></td>
                                 <td></td> <!-- Coluna Troco Avulso fica vazia -->
                                 <td style="color: var(--text-muted);">${dashboard.formatCurrency(item.valor)}</td>
@@ -551,6 +551,8 @@ const desmontagem = {
         this.looseChangeEntries = [];
         this._lcNextId = 1;
         this.editingId = null; // Garantir nova desmontagem
+        this.promptedConclusionTotal = 0;
+        this.renderLooseChangeEntries();
         this.closeModal();
 
         document.getElementById('btnStartDesmontagem').classList.add('hidden');
@@ -580,6 +582,8 @@ const desmontagem = {
         this.scannedLabels = [];
         this.looseChangeEntries = [];
         this._lcNextId = 1;
+        this.promptedConclusionTotal = 0;
+        this.renderLooseChangeEntries();
         this.closeModal();
 
         document.getElementById('btnStartDesmontagem').classList.add('hidden');
@@ -632,6 +636,7 @@ const desmontagem = {
                                 id: lbl.id,
                                 code: lbl.code || '-',
                                 note_type: lbl.note_type || 'Desconhecido',
+                                scanned_at: d.created_at,
                                 isLoaded: true
                             });
                         });
@@ -640,7 +645,7 @@ const desmontagem = {
                         try {
                             const arr = JSON.parse(d.scanned_labels);
                             arr.forEach(lbl => {
-                                let loadedLabel = typeof lbl === 'object' ? { ...lbl, isLoaded: true } : { id: lbl, isLoaded: true };
+                                let loadedLabel = typeof lbl === 'object' ? { ...lbl, isLoaded: true, scanned_at: d.created_at } : { id: lbl, isLoaded: true, scanned_at: d.created_at };
                                 
                                 if (!loadedLabel.note_type) {
                                     const found = allLabels.find(x => String(x.id) === String(loadedLabel.id));
@@ -673,7 +678,6 @@ const desmontagem = {
     },
 
     stop() {
-        if (!confirm('Deseja realmente parar a desmontagem?')) return;
         this._cleanup();
     },
 
@@ -684,7 +688,9 @@ const desmontagem = {
         this.totalPreviousLooseChange = 0;
         this.looseChangeEntries = [];
         this._lcNextId = 1;
+        this.promptedConclusionTotal = 0;
         this.eventName = '';
+        this.renderLooseChangeEntries();
         this.totalValue = 0;
         this.scannedLabels = [];
         this.expandedDisassemblies = new Set();
@@ -768,10 +774,18 @@ const desmontagem = {
     async onScanSuccess(decodedText) {
         if (!this.isScanning) return;
 
-        const rawCodes = decodedText.split(',').map(c => c.trim()).filter(c => c.length > 0);
-        if (rawCodes.length === 0) return;
+        let actuallyScanned = false;
+        let finalCode = decodedText.trim();
+        if (decodedText.includes(',')) {
+            actuallyScanned = true;
+            finalCode = decodedText.split(',')[0].trim();
+        }
+
+        if (!finalCode) return;
+        const rawCodes = [finalCode];
 
         for (const code of rawCodes) {
+            const isQR = actuallyScanned;
             // Evitar duplicados
             if (this.scannedLabels.some(l => String(l.code).toLowerCase() === code.toLowerCase() || String(l.id) === code)) {
                 continue;
@@ -825,6 +839,7 @@ const desmontagem = {
                         }
                         
                         this.playBeep();
+                        matchedLabel.scanned_at = new Date();
                         this.scannedLabels.unshift(matchedLabel);
                         this.totalValue += dashboard.getLabelValue(matchedLabel.note_type);
                         this.updateTable();
@@ -993,6 +1008,16 @@ const desmontagem = {
                 } else {
                     desmontagemTotalEl.style.color = 'var(--warning-color)'; // Amarelo (ultrapassou)
                 }
+                
+                // Dispara o prompt se atingir o montado e ainda não tiver perguntado para este valor exato
+                if (finalTotal >= montadoTotalValue && finalTotal !== this.promptedConclusionTotal) {
+                    this.promptedConclusionTotal = finalTotal;
+                    // Auto-concluir ou apenas mostrar uma mensagem sem travar?
+                    // O usuário pediu para não pedir aceite, então vamos apenas notificar via toast.
+                    setTimeout(() => {
+                        utils.showToast("O valor desmontado atingiu o total financeiro montado.", "success");
+                    }, 300);
+                }
             } else {
                 desmontagemTotalEl.style.color = 'var(--text-color)'; // Padrão se não houver montagem
             }
@@ -1017,18 +1042,19 @@ const desmontagem = {
         const tbody = document.getElementById('desmontagemTableBody');
         
         if (this.scannedLabels.length === 0 && looseTotal === 0 && this.totalPreviousLooseChange === 0) {
-            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Nenhuma etiqueta lida ainda. Aguardando leitura...</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">Nenhuma etiqueta lida ainda. Aguardando leitura...</td></tr>`;
             return;
         }
 
         let html = '';
         this.scannedLabels.forEach(label => {
             const valor = dashboard.getLabelValue(label.note_type);
-            const lockIcon = label.isLoaded ? ' <span title="J\u00E1 salvo anteriormente" style="opacity: 0.7; vertical-align: middle;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span>' : '';
+            const lockIcon = label.isLoaded ? ' <span title="Já salvo anteriormente" style="opacity: 0.7; vertical-align: middle;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span>' : '';
+            const scanTime = label.scanned_at ? utils.formatDateTime(label.scanned_at) : (label.isLoaded ? '<span class="text-muted">Salvo ant.</span>' : utils.formatDateTime(new Date()));
             
             let btnHtml = '';
             if (label.isLoaded) {
-                btnHtml = '<button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; opacity: 0.5; cursor: not-allowed;" title="N\u00E3o pode remover etiqueta j\u00E1 salva" disabled><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>';
+                btnHtml = '<button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; opacity: 0.5; cursor: not-allowed;" title="Não pode remover etiqueta já salva" disabled><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>';
             } else if (label._isNewManual) {
                 btnHtml = `
                     <div style="display: flex; gap: 0.2rem; justify-content: center;">
@@ -1046,6 +1072,7 @@ const desmontagem = {
                     <td><div style="display: flex; justify-content: center; gap: 0.5rem; align-items: center;"><span><strong>#${label.id}</strong>${lockIcon}</span><small class="text-muted" style="display: flex; align-items: center; text-align: right;">${label.code || '-'} ${label.code ? `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${label.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>` : ''}</small></div></td>
                     <td><strong>${label.note_type}</strong></td>
                     <td>${dashboard.formatCurrency(valor)}</td>
+                    <td>${scanTime}</td>
                     <td style="text-align: center; min-width: 100px;">
                         ${btnHtml}
                     </td>
@@ -1060,6 +1087,7 @@ const desmontagem = {
                     <td><strong style="display: inline-flex; align-items: center; gap: 0.2rem;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #f1c40f;"><circle cx="12" cy="12" r="10"></circle><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><line x1="12" y1="18" x2="12" y2="22"></line><line x1="12" y1="2" x2="12" y2="6"></line></svg> Avulso</strong><br><small class="text-muted">Troco avulso manual</small></td>
                     <td><strong>Avulso</strong></td>
                     <td style="color: var(--warning-color); font-weight: bold;">${dashboard.formatCurrency(entry.value)}</td>
+                    <td>-</td>
                     <td style="text-align: center;">
                         <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.removeLooseChange('${entry.id}')" title="Remover"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                     </td>
@@ -1071,11 +1099,12 @@ const desmontagem = {
         if (this.totalPreviousLooseChange > 0) {
             html += `
                 <tr style="opacity: 0.8; background: var(--bg-surface);">
-                    <td><strong>Troco Avulso</strong> <span title="J\u00E1 salvo anteriormente" style="vertical-align: middle; color: var(--text-muted);"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span><br><small class="text-muted">Valor de desmontagens anteriores</small></td>
+                    <td><strong>Troco Avulso</strong> <span title="Já salvo anteriormente" style="vertical-align: middle; color: var(--text-muted);"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span><br><small class="text-muted">Valor de desmontagens anteriores</small></td>
                     <td><strong>Avulso</strong></td>
                     <td>${dashboard.formatCurrency(this.totalPreviousLooseChange)}</td>
+                    <td><span class="text-muted">Salvo ant.</span></td>
                     <td style="text-align: center;">
-                        <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; opacity: 0.5; cursor: not-allowed;" title="N\u00E3o pode remover valor j\u00E1 salvo" disabled><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                        <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; opacity: 0.5; cursor: not-allowed;" title="Não pode remover valor já salvo" disabled><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                     </td>
                 </tr>
             `;
@@ -1110,16 +1139,7 @@ const desmontagem = {
             return;
         }
 
-        let msg = `Salvar desmontagem "${this.eventName}"?`;
-        if (isTotal) {
-            msg = `CONCLUIR DEFINITIVAMENTE a desmontagem "${this.eventName}"?\n\nAtenção: Etiquetas que não foram lidas serão dadas como CONSUMIDAS e o evento será encerrado.`;
-        } else {
-            if (newLabels.length > 0 && loose_change > 0) msg = `Salvar PARCIALMENTE ${newLabels.length} novas etiquetas e ${dashboard.formatCurrency(loose_change)} de Troco Avulso?`;
-            else if (newLabels.length > 0) msg = `Salvar PARCIALMENTE ${newLabels.length} novas etiquetas para a desmontagem "${this.eventName}"?`;
-            else if (loose_change > 0) msg = `Salvar PARCIALMENTE apenas ${dashboard.formatCurrency(loose_change)} de Troco Avulso para a desmontagem "${this.eventName}"?`;
-        }
-
-        if (!confirm(msg)) return;
+        // O usuário pediu para não pedir aceite, então vamos salvar direto sem confirm().
 
         try {
             const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]');
@@ -1265,15 +1285,7 @@ const desmontagem = {
         }
         ctx.fillText(valueText, widthPx / 2, heightPx * 0.50);
 
-        // Data e Hora (Canto inferior esquerdo)
-        const now = new Date();
-        const dateStr = now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-        const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        
-        ctx.textAlign = 'left';
-        ctx.font = '20px Arial';
-        ctx.fillStyle = '#555555';
-        ctx.fillText(`${dateStr} ${timeStr}`, 6, heightPx * 0.90);
+        // Data e Hora (Canto inferior esquerdo) removed as requested
 
         // TROCO (Canto inferior direito, menor)
         ctx.textAlign = 'right';
@@ -1292,7 +1304,8 @@ const desmontagem = {
                         body { display: flex; flex-direction: column; justify-content: flex-start; align-items: center; margin: 0; background-color: #f0f0f0; }
                         img { border: 1px solid #ccc; max-width: 100%; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 57mm; height: 57mm; }
                         @media print { 
-                            body { display: block; background: none; margin: 0; padding: 0; } 
+                            @page { margin: 0; }
+                            body { display: block; background: none; margin: 0; padding: 0; gap: 0; }
                             img { border: none; box-shadow: none; margin: 0; padding: 0; max-width: none; display: block; width: 57mm; height: 57mm; }
                         }
                     </style>

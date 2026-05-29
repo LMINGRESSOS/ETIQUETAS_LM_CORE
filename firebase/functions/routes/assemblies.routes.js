@@ -9,7 +9,7 @@ router.use(authService.authMiddleware.bind(authService));
 // Salvar uma montagem
 router.post('/', async (req, res) => {
     try {
-        const { event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters } = req.body;
+        const { event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels sÃ£o obrigatÃ³rios' });
@@ -22,11 +22,12 @@ router.post('/', async (req, res) => {
         const clientId = client_id ? String(client_id) : null;
         const clientName = client_name || null;
         const eventParamsJson = event_parameters ? JSON.stringify(event_parameters) : null;
+        const assemblyStatus = status || 'concluido';
 
         const result = await db.run(
-            `INSERT INTO assemblies (event_name, total_value, scanned_labels, box_count, box_data, loose_change, created_by, client_id, client_name, event_parameters)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, req.user.id, clientId, clientName, eventParamsJson]
+            `INSERT INTO assemblies (event_name, total_value, scanned_labels, box_count, box_data, loose_change, created_by, client_id, client_name, event_parameters, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, req.user.id, clientId, clientName, eventParamsJson, assemblyStatus]
         );
 
         const assemblyId = result.id || result.lastID;
@@ -59,7 +60,7 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const id = req.params.id;
-        const { event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters } = req.body;
+        const { event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels sÃ£o obrigatÃ³rios' });
@@ -75,12 +76,13 @@ router.put('/:id', async (req, res) => {
         const clientId = client_id ? String(client_id) : null;
         const clientName = client_name || null;
         const eventParamsJson = event_parameters ? JSON.stringify(event_parameters) : null;
+        const assemblyStatus = status || 'concluido';
 
         await db.run(
             `UPDATE assemblies 
-             SET event_name = ?, total_value = ?, scanned_labels = ?, box_count = ?, box_data = ?, loose_change = ?, client_id = ?, client_name = ?, event_parameters = ?, created_by = ?
+             SET event_name = ?, total_value = ?, scanned_labels = ?, box_count = ?, box_data = ?, loose_change = ?, client_id = ?, client_name = ?, event_parameters = ?, created_by = ?, status = ?
              WHERE id = ?`,
-            [event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, clientId, clientName, eventParamsJson, req.user.id, id]
+            [event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, clientId, clientName, eventParamsJson, req.user.id, assemblyStatus, id]
         );
 
         // Registrar log de auditoria
@@ -180,11 +182,12 @@ router.get('/', async (req, res) => {
         
         const assemblies = await db.all(sql, params);
         
-        // Count photos per assembly efficiently
-        const photoCountsRaw = await db.all('SELECT assembly_id, COUNT(id) as count FROM assembly_photos GROUP BY assembly_id');
+        // Count photos per assembly efficiently (in-memory since database.js lacks GROUP BY)
+        const photoCountsRaw = await db.all('SELECT assembly_id FROM assembly_photos');
         const photoCounts = {};
         photoCountsRaw.forEach(p => {
-            photoCounts[p.assembly_id] = p.count;
+            if (!photoCounts[p.assembly_id]) photoCounts[p.assembly_id] = 0;
+            photoCounts[p.assembly_id]++;
         });
         assemblies.forEach(a => {
             a.photo_count = photoCounts[a.id] || 0;

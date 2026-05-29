@@ -252,7 +252,7 @@ const clientesModule = {
                     <p style="font-size: 1.5rem; font-weight: bold; margin: 0.5rem 0 0 0; color: #00b050;">${dashboard.formatCurrency(totalValue)}</p>
                 </div>
                 <div class="card" style="text-align: center; background: var(--bg-surface); border-top: 4px solid #f39c12;">
-                    <h4 style="margin:0; color: var(--text-muted); font-size: 0.9rem;">Troco Médio p/ Bloco</h4>
+                    <h4 style="margin:0; color: var(--text-muted); font-size: 0.9rem;">Média por caixa</h4>
                     <p style="font-size: 1.5rem; font-weight: bold; margin: 0.5rem 0 0 0; color: #f39c12;">${dashboard.formatCurrency(avgValue)}</p>
                 </div>
             </div>

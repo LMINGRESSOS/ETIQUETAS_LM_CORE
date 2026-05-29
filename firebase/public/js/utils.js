@@ -42,3 +42,43 @@ utils.showToast = function(message, type = 'info') {
         setTimeout(() => toast.remove(), 300);
     }, 3000);
 };
+
+utils.drawEventName = function(ctx, text, widthPx, heightPx, yPosition) {
+    let fontSize = 22;
+    let line1 = '', line2 = '';
+    
+    while (fontSize >= 12) {
+        ctx.font = `bold ${fontSize}px Arial`;
+        let words = (text || "Evento Não Definido").split(' ');
+        line1 = '';
+        line2 = '';
+        
+        for (let i = 0; i < words.length; i++) {
+            if (ctx.measureText(line1 + words[i] + ' ').width <= widthPx - 8 && line2 === '') {
+                line1 += words[i] + ' ';
+            } else {
+                line2 += words[i] + ' ';
+            }
+        }
+        
+        if (line2.trim().length === 0) {
+            if (ctx.measureText(line1.trim()).width <= widthPx - 8) {
+                break;
+            }
+        } else {
+            if (ctx.measureText(line2.trim()).width <= widthPx - 8) {
+                break;
+            }
+        }
+        
+        fontSize -= 2;
+    }
+    
+    ctx.font = `bold ${fontSize}px Arial`;
+    if (line2.trim().length > 0) {
+        ctx.fillText(line1.trim(), widthPx / 2, yPosition - (heightPx * 0.08));
+        ctx.fillText(line2.trim().substring(0, 30), widthPx / 2, yPosition + (heightPx * 0.06));
+    } else {
+        ctx.fillText(line1.trim(), widthPx / 2, yPosition);
+    }
+};

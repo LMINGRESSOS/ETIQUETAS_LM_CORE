@@ -108,19 +108,32 @@ const fluxo = {
                 const diffColor = item.diferenca < 0 ? 'color: var(--error-color)' : item.diferenca === 0 ? 'color: var(--success-color)' : 'color: #3498db';
                 const diffIcon = item.diferenca < 0 ? '🔴' : item.diferenca === 0 ? '✅' : '🔵';
 
-                // Observação (botão apenas se negativa, mas exibe texto se já existir)
-                let obsHtml = `<span style="font-size: 0.85rem; color: var(--text-muted);">${item.observacao || ''}</span>`;
-                if (item.diferenca < 0) {
-                    obsHtml += `<button class="btn btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.8rem; margin-left: 0.5rem;" onclick="fluxo.addObservation('${item.event_name}', '${item.observacao || ''}')" title="Adicionar/Editar Observação">📝</button>`;
+                // Observação (clicável para edição)
+                const obsText = item.observacao ? item.observacao : 'Adicionar...';
+                const obsHtml = `<span style="font-size: 0.85rem; color: var(--text-muted); cursor: pointer; text-decoration: underline dotted; padding: 0.2rem;" onclick="fluxo.addObservation('${item.event_name}', '${(item.observacao || '').replace(/'/g, "\\'")}')" title="Clique para editar">${obsText}</span>`;
+
+                // Justificativas da desmontagem (se houver)
+                let justHtml = '';
+                if (item.justificativas && item.justificativas.length > 0) {
+                    const justItems = item.justificativas.map(j => 
+                        `<div style="display: flex; align-items: flex-start; gap: 0.3rem; margin-top: 0.3rem;">
+                            <span style="flex-shrink: 0;">⚠️</span>
+                            <span style="font-size: 0.8rem; color: var(--error-color); font-weight: 500; word-break: break-word;">${j}</span>
+                        </div>`
+                    ).join('');
+                    justHtml = `<div style="margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px dashed var(--border-color);">
+                        <span style="font-size: 0.7rem; font-weight: 700; color: var(--error-color); text-transform: uppercase; letter-spacing: 0.5px;">Justificativa Desmontagem</span>
+                        ${justItems}
+                    </div>`;
                 }
 
                 html += `
                     <tr>
-                        <td><strong>${item.event_name}</strong></td>
-                        <td style="text-align: right; color: var(--primary-color);"><strong>${this.formatCurrency(item.total_montado)}</strong></td>
-                        <td style="text-align: right; color: var(--success-color);"><strong>${this.formatCurrency(item.total_desmontado)}</strong></td>
-                        <td style="text-align: right; font-weight: bold; ${diffColor}">${diffIcon} ${this.formatCurrency(item.diferenca)}</td>
-                        <td style="text-align: center;">${obsHtml}</td>
+                        <td style="word-break: break-word;"><strong>${item.event_name}</strong></td>
+                        <td style="text-align: right; color: var(--primary-color); white-space: nowrap;"><strong>${this.formatCurrency(item.total_montado)}</strong></td>
+                        <td style="text-align: right; color: var(--success-color); white-space: nowrap;"><strong>${this.formatCurrency(item.total_desmontado)}</strong></td>
+                        <td style="text-align: right; font-weight: bold; white-space: nowrap; ${diffColor}">${diffIcon} ${this.formatCurrency(item.diferenca)}</td>
+                        <td style="text-align: center; word-break: break-word;">${obsHtml}${justHtml}</td>
                     </tr>
                 `;
             });

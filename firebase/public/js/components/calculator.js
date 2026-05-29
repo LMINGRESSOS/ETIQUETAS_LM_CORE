@@ -70,15 +70,20 @@ const calculator = {
         // Pegar o último número na expressão
         const parts = this.rawExpression.split(/[\+\-\*\/]/);
         const lastNumber = parts[parts.length - 1];
-        if (lastNumber.includes('.')) return; // Já tem decimal
+        if (lastNumber && lastNumber.includes('.')) return; // Já tem decimal
 
         if (this.lastResult !== null) {
             this.expression = '0,';
             this.rawExpression = '0.';
             this.lastResult = null;
         } else {
-            this.expression += ',';
-            this.rawExpression += '.';
+            if (!lastNumber || lastNumber === '') {
+                this.expression += '0,';
+                this.rawExpression += '0.';
+            } else {
+                this.expression += ',';
+                this.rawExpression += '.';
+            }
         }
         this.updateDisplay();
     },

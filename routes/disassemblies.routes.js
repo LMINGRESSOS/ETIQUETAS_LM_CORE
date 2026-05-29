@@ -9,7 +9,7 @@ router.use(authService.authMiddleware.bind(authService));
 // Salvar uma desmontagem
 router.post('/', async (req, res) => {
     try {
-        const { event_name, total_value, scanned_labels } = req.body;
+        const { event_name, total_value, scanned_labels, justification, is_total, loose_change } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
@@ -18,9 +18,9 @@ router.post('/', async (req, res) => {
         const scannedLabelsJson = JSON.stringify(scanned_labels);
 
         const result = await db.run(
-            `INSERT INTO disassemblies (event_name, total_value, scanned_labels, created_at, created_by)
-             VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?)`,
-            [event_name, parseFloat(total_value), scannedLabelsJson, req.user.id]
+            `INSERT INTO disassemblies (event_name, total_value, scanned_labels, justification, is_total, loose_change, created_at, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+            [event_name, parseFloat(total_value), scannedLabelsJson, justification ? justification.trim() : null, is_total ? 1 : 0, parseFloat(loose_change) || 0, req.user.id]
         );
 
         const disassemblyId = result.id || result.lastID;

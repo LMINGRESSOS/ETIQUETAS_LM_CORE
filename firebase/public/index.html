@@ -349,10 +349,10 @@
                 <label>Período Rápido</label>
                 <select id="b2bFilterPreset" onchange="b2b.applyPresetFilter()" style="padding: 0.4rem;">
                   <option value="semana_atual">Semana Atual (Seg-Dom)</option>
-                  <option value="semana_passada" selected>Semana Passada (Seg-Dom)</option>
+                  <option value="semana_passada">Semana Passada (Seg-Dom)</option>
                   <option value="semana">Esta Semana (Qua-Ter)</option>
                   <option value="mes">Este Mês</option>
-                  <option value="ano">Este Ano</option>
+                  <option value="ano" selected>Este Ano</option>
                   <option value="todos">Todos</option>
                 </select>
               </div>
@@ -375,7 +375,7 @@
               <div id="b2bKpiVolume" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">R$ 0,00</div>
             </div>
             <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--success-color);">
-              <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Troco Médio (Por Bloco)</div>
+              <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Média por caixa</div>
               <div id="b2bKpiTicket" style="font-size: 1.8rem; font-weight: 700; color: var(--success-color);">R$ 0,00</div>
             </div>
             <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--info);">
@@ -562,12 +562,13 @@
                         <th style="padding: 0.5rem;">ID / Código</th>
                         <th style="padding: 0.5rem;">Tipo</th>
                         <th style="padding: 0.5rem;">Valor</th>
+                        <th style="padding: 0.5rem;">Hora Desmonte</th>
                         <th style="text-align: center; padding: 0.5rem;">Ação</th>
                       </tr>
                     </thead>
                     <tbody id="desmontagemTableBody">
                       <tr>
-                        <td colspan="4" class="text-center text-muted" style="padding: 1rem; white-space: normal;">Nenhuma etiqueta lida ainda.</td>
+                        <td colspan="5" class="text-center text-muted" style="padding: 1rem; white-space: normal;">Nenhuma etiqueta lida ainda.</td>
                       </tr>
                     </tbody>
                   </table>
@@ -606,7 +607,10 @@
                 </div>
                 <div style="font-size: 0.9rem;">
                   <strong>Caixas:</strong> <span id="montagemBoxCount" style="color: var(--warning-color); font-weight: bold; font-size: 1.1rem;">0</span>
-                  <strong style="margin-left: 1rem;">Total:</strong> <span id="montagemTotalValue" style="font-size: 1.1rem; font-weight: bold; color: var(--success-color);">R$ 0,00</span>
+                  <strong style="margin-left: 1rem;">Montado:</strong> <span id="montagemTotalValue" style="font-size: 1.1rem; font-weight: bold; color: var(--success-color);">R$ 0,00</span>
+                  <span id="montagemHeaderPrevistoContainer" class="hidden" style="margin-left: 1rem;">
+                    <strong>Previsto:</strong> <span id="montagemHeaderPrevistoValue" style="font-size: 1.1rem; font-weight: bold; color: var(--text-muted);">R$ 0,00</span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -614,7 +618,15 @@
           </div>
 
           <div id="montagemHistoryContainer">
-            <div class="filters" style="margin-top: 1rem; margin-bottom: 1rem;">
+            
+            <div id="montagemPrevisaoSummaryContainer" style="display: none; margin-bottom: 1rem; padding: 0.5rem 1rem; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                <strong style="color: var(--text-color); font-size: 0.9rem;">Resumo de Previsões (Aguardando):</strong>
+                <div id="montagemPrevisaoSummaryItems" style="display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.9rem;">
+                    <!-- Preenchido via JS -->
+                </div>
+            </div>
+
+            <div class="filters" style="margin-top: 0; margin-bottom: 1rem;">
               <div class="input-group" style="flex: unset; width: auto; min-width: 200px;">
                 <label>Filtrar Evento</label>
                 <input type="text" id="montagemFilterEvent" list="montagemFilterEventList" class="form-control" placeholder="Todos os Eventos" autocomplete="off" style="padding: 0.4rem; min-width: 200px;" oninput="montagem.renderAssemblies()">
@@ -686,7 +698,7 @@
                     <button class="btn btn-error" style="flex: 1; min-width: 80px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.stop()">🛑 Parar</button>
                     <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.fecharCaixa()">📦 Fechar Caixa</button>
                     <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem; border: 1px solid var(--warning-color); color: var(--warning-color);" onclick="montagem.abrirCaixa()">📦 Reabrir Caixa</button>
-                    <button class="btn btn-success" style="flex: 1.5; min-width: 120px; padding: 0.6rem; font-size: 0.85rem; font-weight: bold;" onclick="montagem.save()">✅ Concluir Troco</button>
+                    <button class="btn btn-success" style="flex: 1.5; min-width: 120px; padding: 0.6rem; font-size: 0.85rem; font-weight: bold;" onclick="montagem.concluirMontagem()">📦 Concluir Troco</button>
                   </div>
                 </div>
               </div>
@@ -695,7 +707,10 @@
               <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 1.5rem; flex: 1; min-height: 0;">
                 <!-- Coluna Esquerda: Lista de Etiquetas -->
                 <div class="scanned-list-container" style="display: flex; flex-direction: column; height: calc(100vh - 400px);">
-                  <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">Etiquetas Lidas (<span id="montagemCount">0</span>)</h3>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <h3 style="margin: 0; font-size: 1.1rem;">Etiquetas Lidas (<span id="montagemCount">0</span>)</h3>
+                    <input type="text" id="montagemSearchLidas" class="form-control" placeholder="Pesquisar..." style="padding: 0.3rem 0.5rem; font-size: 0.85rem; width: 150px;" oninput="montagem.updateTable()">
+                  </div>
                   <div style="flex: 1; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-surface);">
                     <table id="montagemTable" style="margin: 0; width: 100%; white-space: nowrap;">
                       <thead>
@@ -1008,6 +1023,16 @@
           <input type="text" id="eventName" placeholder="Ex: Evento XYZ" maxlength="18">
         </div>
 
+        <div class="input-group hidden" id="labelStatusGroup">
+          <label>Status da Etiqueta *</label>
+          <select id="labelStatus" name="status">
+            <option value="aguardando">Aguardando</option>
+            <option value="consumida">Consumida</option>
+            <option value="em reutilizacao">Em Reutiliza&ccedil;&atilde;o</option>
+            <option value="montada">Montada</option>
+          </select>
+        </div>
+
         <div id="labelFormError" class="alert alert-error hidden"></div>
 
         <div style="display: flex; gap: 1rem;">
@@ -1176,6 +1201,30 @@
     </div>
   </div>
 
+  <!-- Modal: Histórico da Etiqueta -->
+  <div id="labelHistoryModal" class="modal">
+    <div class="modal-content" style="max-width: 600px;">
+      <div class="modal-header">
+        <h2 id="labelHistoryModalTitle">Histórico da Etiqueta</h2>
+        <button class="close-btn" onclick="etiquetaModule.closeHistoryModal()">&times;</button>
+      </div>
+      <div style="overflow-x: auto; margin-top: 1rem;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+          <thead>
+            <tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-color);">
+              <th style="padding: 0.5rem; text-align: left;">Ação / Código</th>
+              <th style="padding: 0.5rem; text-align: left;">Data/Hora</th>
+              <th style="padding: 0.5rem; text-align: left;">Usuário</th>
+            </tr>
+          </thead>
+          <tbody id="labelHistoryTableBody">
+            <tr><td colspan="3" class="text-center">Carregando...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast"></div>
 
@@ -1193,13 +1242,13 @@
   <script src="/js/components/userManagement.js?v=113"></script>
   <script src="/js/components/auditLogs.js?v=113"></script>
   <script src="/js/components/calculator.js?v=124"></script>
-  <script src="/js/components/blocagem.js?v=124"></script>
+  <script src="/js/components/blocagem.js?v=125"></script>
   <script src="/js/components/desmontagem.js?v=126"></script>
   <script src="/js/components/montagem.js?v=124"></script>
   <script src="/js/components/etiqueta.js?v=124"></script>
-  <script src="/js/components/fluxo.js?v=113"></script>
+  <script src="/js/components/fluxo.js?v=114"></script>
   <script src="/js/components/fluxoData.js?v=113"></script>
-  <script src="/js/components/calculoTroco.js?v=113"></script>
+  <script src="/js/components/calculoTroco.js?v=114"></script>
   <script src="/js/components/clientes.js?v=113"></script>
   <script src="/js/components/b2b.js?v=113"></script>
 </body>

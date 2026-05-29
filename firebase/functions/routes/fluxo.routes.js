@@ -81,14 +81,19 @@ router.get('/', async (req, res) => {
         }
 
         const desmontagensGrouped = {};
+        const justificativasMap = {};
         for(const d of desmontagensRaw) {
              const name = d.event_name ? String(d.event_name).trim() : 'Sem Nome';
              if(!desmontagensGrouped[name]) {
                  desmontagensGrouped[name] = { event_name: name, total_desmontado: 0, is_finalized: false };
+                 justificativasMap[name] = [];
              }
              desmontagensGrouped[name].total_desmontado += parseFloat(d.total_value || 0);
              if (d.is_total == 1 || d.is_total == true || (d.justification && d.justification.trim() !== '')) {
                  desmontagensGrouped[name].is_finalized = true;
+             }
+             if (d.justification && d.justification.trim() !== '') {
+                 justificativasMap[name].push(d.justification.trim());
              }
         }
 
@@ -110,7 +115,8 @@ router.get('/', async (req, res) => {
                 total_desmontado: 0,
                 is_finalized: false,
                 last_updated: m.last_updated || new Date().toISOString(),
-                observacao: observacaoMap[m.event_name] || ''
+                observacao: observacaoMap[m.event_name] || '',
+                justificativas: justificativasMap[m.event_name] || []
             };
         }
 
@@ -123,11 +129,13 @@ router.get('/', async (req, res) => {
                     total_desmontado: d.total_desmontado,
                     is_finalized: d.is_finalized,
                     last_updated: new Date().toISOString(),
-                    observacao: observacaoMap[d.event_name] || ''
+                    observacao: observacaoMap[d.event_name] || '',
+                    justificativas: justificativasMap[d.event_name] || []
                 };
             } else {
                 fluxoMap[d.event_name].total_desmontado = d.total_desmontado;
                 fluxoMap[d.event_name].is_finalized = d.is_finalized;
+                fluxoMap[d.event_name].justificativas = justificativasMap[d.event_name] || [];
             }
         } 
 

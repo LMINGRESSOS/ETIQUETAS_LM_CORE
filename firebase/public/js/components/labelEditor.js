@@ -250,12 +250,18 @@ const labelEditor = {
             if (document.getElementById('labelQuantityGroup')) {
                 document.getElementById('labelQuantityGroup').classList.add('hidden');
             }
+            if (document.getElementById('labelStatusGroup')) {
+                document.getElementById('labelStatusGroup').classList.remove('hidden');
+            }
             this.loadLabel(labelId);
         } else {
             document.getElementById('labelModalTitle').textContent = 'Nova Etiqueta';
             if (document.getElementById('labelQuantityGroup')) {
                 document.getElementById('labelQuantityGroup').classList.remove('hidden');
                 document.getElementById('labelQuantity').value = '1';
+            }
+            if (document.getElementById('labelStatusGroup')) {
+                document.getElementById('labelStatusGroup').classList.add('hidden');
             }
             this.updateDateTime();
 
@@ -293,6 +299,9 @@ const labelEditor = {
                 // Preencher form
                 document.querySelector(`input[name="note_type"][value="${label.note_type}"]`).checked = true;
                 document.getElementById('generationDatetime').value = label.generation_datetime.length >= 19 ? label.generation_datetime.slice(0, 19) : label.generation_datetime;
+                if (document.getElementById('labelStatus')) {
+                    document.getElementById('labelStatus').value = label.status || 'aguardando';
+                }
 
                 if (label.time_matches) {
                     document.getElementById('timeYes').checked = true;
@@ -379,6 +388,10 @@ const labelEditor = {
             quantity: formData.get('quantity') || 1,
             source: this.sourceModule
         };
+
+        if (this.currentLabelId && formData.get('status')) {
+            data.status = formData.get('status');
+        }
 
         try {
             let response;

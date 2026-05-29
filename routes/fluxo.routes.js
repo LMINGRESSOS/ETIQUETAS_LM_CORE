@@ -38,15 +38,20 @@ router.get('/', async (req, res) => {
              }
         }
 
-        // Obter todas as desmontagens
-        const desmontagensRaw = await db.all(`SELECT event_name, total_value, created_at FROM disassemblies ${dateFilter}`, params);
+        // Obter todas as desmontagens (inclui justificativa)
+        const desmontagensRaw = await db.all(`SELECT event_name, total_value, justification, created_at FROM disassemblies ${dateFilter}`, params);
         const desmontagensGrouped = {};
+        const justificativasMap = {};
         for(const d of desmontagensRaw) {
              const name = d.event_name ? String(d.event_name).trim() : 'Sem Nome';
              if(!desmontagensGrouped[name]) {
                  desmontagensGrouped[name] = { event_name: name, total_desmontado: 0 };
+                 justificativasMap[name] = [];
              }
              desmontagensGrouped[name].total_desmontado += parseFloat(d.total_value || 0);
+             if (d.justification && d.justification.trim() !== '') {
+                 justificativasMap[name].push(d.justification.trim());
+             }
         }
 
         // Obter observações dos eventos
@@ -65,7 +70,8 @@ router.get('/', async (req, res) => {
                 total_montado: m.total_montado || 0,
                 total_desmontado: 0,
                 last_updated: m.last_updated || new Date().toISOString(),
-                observacao: observacaoMap[m.event_name] || ''
+                observacao: observacaoMap[m.event_name] || '',
+                justificativas: justificativasMap[m.event_name] || []
             };
         }
 
@@ -77,10 +83,12 @@ router.get('/', async (req, res) => {
                     total_montado: 0,
                     total_desmontado: 0,
                     last_updated: new Date().toISOString(),
-                    observacao: observacaoMap[d.event_name] || ''
+                    observacao: observacaoMap[d.event_name] || '',
+                    justificativas: justificativasMap[d.event_name] || []
                 };
             }
             fluxoMap[d.event_name].total_desmontado = d.total_desmontado || 0;
+            fluxoMap[d.event_name].justificativas = justificativasMap[d.event_name] || [];
         }
 
         // Calcular diferença (Desmontado - Montado)

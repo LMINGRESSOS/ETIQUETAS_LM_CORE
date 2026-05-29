@@ -4,7 +4,8 @@ const blocagem = {
         '2':     { label: 'Tipo 2',    key: 'tipo_2',     color: '#3498db' },
         '5':     { label: 'Tipo 5',    key: 'tipo_5',     color: '#9b59b6' },
         '10':    { label: 'Tipo 10',   key: 'tipo_10',    color: '#722f37' },
-        'bloco': { label: 'Bloco',     key: 'tipo_bloco', color: '#e67e22' }
+        'bloco': { label: 'Bloco',     key: 'tipo_bloco', color: '#e67e22' },
+        'moedas':{ label: 'Moedas',    key: 'tipo_moedas',color: '#f1c40f' }
     },
 
     currentMonth: '',
@@ -48,36 +49,50 @@ const blocagem = {
             }
 
             const labels = await response.json();
-            // Filtrar ativas do mês selecionado
-            const activeLabels = labels.filter(l => {
+            // Filtrar por mês selecionado (sem deletadas)
+            const monthLabels = labels.filter(l => {
                 if (l.deleted_at) return false;
-                if (l.status === 'desfeita') return false;
                 if (!l.created_at) return false;
-                // Só considerar etiquetas emitidas a partir de 27/04/2026
                 if (l.created_at < '2026-04-27') return false;
                 const labelMonth = l.created_at.slice(0, 7);
                 return labelMonth === selectedMonth;
             });
 
-            this.render(activeLabels, selectedMonth);
+            // Separar: disponíveis (sem status, 'em reutilizacao' ou 'aguardando') vs montadas
+            const disponiveisLabels = monthLabels.filter(l => {
+                const status = l.status ? l.status.toLowerCase() : '';
+                return status === '' || status === 'em reutilizacao' || status === 'aguardando';
+            });
+
+            const montadaLabels = monthLabels.filter(l => {
+                const status = l.status ? l.status.toLowerCase() : '';
+                return status === 'montada';
+            });
+
+            this.render(disponiveisLabels, selectedMonth, montadaLabels);
         } catch (error) {
             console.error('Erro ao carregar blocagem:', error);
         }
     },
 
-    render(labels, selectedMonth) {
+    render(labels, selectedMonth, montadaLabels = []) {
         const grouped = {};
         let grandTotalSistema = 0;
+        let grandTotalMontada = 0;
         let grandTotalPrevisto = 0;
 
         for (const [type, config] of Object.entries(this.typeConfig)) {
             const items = labels.filter(l => String(l.note_type).toLowerCase() === type);
+            const montadaItems = montadaLabels.filter(l => String(l.note_type).toLowerCase() === type);
+            
             const qtdSistema = items.length;
+            const qtdMontada = montadaItems.length;
             const qtdPrevisto = this.previsao ? (this.previsao[config.key] || 0) : 0;
-            const diferenca = qtdSistema - qtdPrevisto;
+            const diferenca = (qtdSistema + qtdMontada) - qtdPrevisto;
 
-            grouped[type] = { ...config, qtdSistema, qtdPrevisto, diferenca };
+            grouped[type] = { ...config, qtdSistema, qtdMontada, qtdPrevisto, diferenca };
             grandTotalSistema += qtdSistema;
+            grandTotalMontada += qtdMontada;
             grandTotalPrevisto += qtdPrevisto;
         }
 
@@ -88,6 +103,8 @@ const blocagem = {
         for (const [type, data] of Object.entries(grouped)) {
             const diffColor = data.diferenca < 0 ? 'var(--error-color, #e74c3c)' : 'var(--success-color, #2ecc71)';
             const diffIcon = data.diferenca < 0 ? '🔴' : '✅';
+            
+            const montadaInfo = data.qtdMontada > 0 ? `<div style="font-size: 0.8rem; color: #e67e22; margin-top: 0.25rem;">📦 Em Montagem: ${data.qtdMontada}</div>` : '';
 
             cardsHtml += `
                 <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid ${data.color}; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
@@ -95,6 +112,7 @@ const blocagem = {
                         <span style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">${data.label}</span>
                     </div>
                     <div style="font-size: 2rem; font-weight: 700; color: var(--text-primary); line-height: 1;">${data.qtdSistema}</div>
+                    ${montadaInfo}
                     <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Previsto: ${data.qtdPrevisto}</div>
                     <div style="font-size: 0.85rem; font-weight: 600; color: ${diffColor}; margin-top: 0.25rem;">${diffIcon} Dif: ${data.diferenca > 0 ? '+' : ''}${data.diferenca}</div>
                 </div>
@@ -102,11 +120,16 @@ const blocagem = {
         }
 
         // Card total
-        const grandDiferenca = grandTotalSistema - grandTotalPrevisto;
+        const grandTotalFabricado = grandTotalSistema + grandTotalMontada;
+        const grandDiferenca = grandTotalFabricado - grandTotalPrevisto;
+        
+        const grandMontadaInfo = grandTotalMontada > 0 ? `<div style="font-size: 0.8rem; opacity: 0.85; margin-top: 0.25rem;">📦 Em Montagem: ${grandTotalMontada}</div>` : '';
+
         cardsHtml += `
             <div style="background: linear-gradient(135deg, var(--primary-color), #7c3aed); border-radius: 12px; padding: 1.25rem; color: white; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
                 <div style="font-size: 0.85rem; opacity: 0.85; font-weight: 600; text-transform: uppercase; margin-bottom: 0.5rem;">Total Geral</div>
                 <div style="font-size: 2rem; font-weight: 700; line-height: 1;">${grandTotalSistema}</div>
+                ${grandMontadaInfo}
                 <div style="font-size: 0.8rem; opacity: 0.85; margin-top: 0.25rem;">Previsto: ${grandTotalPrevisto}</div>
                 <div style="font-size: 0.85rem; font-weight: 600; margin-top: 0.25rem;">${grandDiferenca > 0 ? '+' : ''}${grandDiferenca}</div>
             </div>
@@ -141,6 +164,7 @@ const blocagem = {
                         <strong>${data.label}</strong>
                     </td>
                     <td style="text-align: center; font-size: 1.1rem; font-weight: 700;">${data.qtdSistema}</td>
+                    <td style="text-align: center; font-size: 1.1rem; font-weight: 700; color: ${data.qtdMontada > 0 ? '#e67e22' : 'var(--text-muted)'}">${data.qtdMontada}</td>
                     <td style="text-align: center; font-size: 1.1rem; font-weight: 700;">${data.qtdPrevisto}</td>
                     <td style="text-align: center; font-weight: 700; ${diffColor}">${diffIcon} ${data.diferenca > 0 ? '+' : ''}${data.diferenca}</td>
                 </tr>
@@ -153,6 +177,7 @@ const blocagem = {
             <tr style="font-weight: 700; background: var(--bg-secondary); border-top: 2px solid var(--primary-color);">
                 <td>Total</td>
                 <td style="text-align: center; font-size: 1.1rem;">${grandTotalSistema}</td>
+                <td style="text-align: center; font-size: 1.1rem; color: ${grandTotalMontada > 0 ? '#e67e22' : 'var(--text-muted)'}">${grandTotalMontada}</td>
                 <td style="text-align: center; font-size: 1.1rem;">${grandTotalPrevisto}</td>
                 <td style="text-align: center; font-size: 1.1rem; ${grandDiffColor}">${grandDiferenca > 0 ? '+' : ''}${grandDiferenca}</td>
             </tr>
@@ -211,6 +236,7 @@ const blocagem = {
                         else if (colName === '5' || colName === 'tipo 5') headerMap.tipo_5 = i;
                         else if (colName === '10' || colName === 'tipo 10') headerMap.tipo_10 = i;
                         else if (colName === 'bloco' || colName.includes('bloco')) headerMap.tipo_bloco = i;
+                        else if (colName === 'moedas' || colName.includes('moeda')) headerMap.tipo_moedas = i;
                     }
 
                     if (headerMap.month === undefined) {
@@ -241,9 +267,10 @@ const blocagem = {
                         const tipo_5 = parseInt(row[headerMap.tipo_5]) || 0;
                         const tipo_10 = parseInt(row[headerMap.tipo_10]) || 0;
                         const tipo_bloco = parseInt(row[headerMap.tipo_bloco]) || 0;
+                        const tipo_moedas = parseInt(row[headerMap.tipo_moedas]) || 0;
 
-                        if (tipo_2 > 0 || tipo_5 > 0 || tipo_10 > 0 || tipo_bloco > 0) {
-                            previsoes.push({ month, tipo_2, tipo_5, tipo_10, tipo_bloco });
+                        if (tipo_2 > 0 || tipo_5 > 0 || tipo_10 > 0 || tipo_bloco > 0 || tipo_moedas > 0) {
+                            previsoes.push({ month, tipo_2, tipo_5, tipo_10, tipo_bloco, tipo_moedas });
                         }
                     }
 
@@ -274,13 +301,13 @@ const blocagem = {
         const year = selectedMonth.split('-')[0];
 
         const templateData = [
-            ['Mês', 'Tipo 2', 'Tipo 5', 'Tipo 10', 'Bloco']
+            ['Mês', 'Tipo 2', 'Tipo 5', 'Tipo 10', 'Bloco', 'Moedas']
         ];
 
         // 12 meses
         for (let m = 1; m <= 12; m++) {
             const monthStr = `${year}-${String(m).padStart(2, '0')}`;
-            templateData.push([monthStr, 0, 0, 0, 0]);
+            templateData.push([monthStr, 0, 0, 0, 0, 0]);
         }
 
         const wb = XLSX.utils.book_new();

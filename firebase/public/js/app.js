@@ -287,7 +287,14 @@ const app = {
 
     switchTab(viewName) {
         document.querySelectorAll('.nav-item').forEach(tab => tab.classList.remove('active'));
-        document.querySelector(`.nav-item[data-view="${viewName}"]`).classList.add('active');
+        const activeTab = document.querySelector(`.nav-item[data-view="${viewName}"]`);
+        if (activeTab) {
+            activeTab.classList.add('active');
+            const tabText = activeTab.querySelector('.nav-item-text');
+            if (tabText) {
+                document.title = `${tabText.textContent.trim()} - LM Core`;
+            }
+        }
         document.querySelectorAll('.view-content').forEach(view => view.classList.add('hidden'));
         document.getElementById(`${viewName}View`).classList.remove('hidden');
 

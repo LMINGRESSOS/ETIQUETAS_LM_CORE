@@ -156,8 +156,8 @@ const etiquetaModule = {
         }
 
         return `
-      <tr style="cursor: pointer; font-size: 0.85rem; background-color: var(--bg-surface); border-left: 4px solid var(--primary-color);" 
-          onclick="etiquetaModule.toggleGroupSelect(event, ${group.id})" >
+      <tr style=" font-size: 0.85rem; background-color: var(--bg-surface); border-left: 4px solid var(--primary-color);" 
+           >
         <td style="text-align: center;">
           <input type="checkbox" 
                  ${allSelected ? 'checked' : ''} 
@@ -185,7 +185,12 @@ const etiquetaModule = {
               <circle cx="12" cy="12" r="3"></circle>
             </svg>
           </button>
-          ${(isMaster || base.created_by === app.user.id) ? `
+          <button class="btn btn-warning" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.viewHistory(${base.id})" title="Ver Histórico do Lote">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+          </button>
+          ${(isMaster || base.created_by === app.user.id || (base.status === 'consumida' || (base.items && base.items.some(x => x.status === 'consumida')))) ? `
           <button class="btn btn-danger" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.deleteGroup(${group.id})" title="Deletar Lote">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="3 6 5 6 21 6"></polyline>
@@ -225,7 +230,7 @@ const etiquetaModule = {
         
         return `
       <tr class="${rowClass}" 
-          onclick="etiquetaModule.toggleRowSelect(event, ${label.id})" style="cursor: pointer; font-size: 0.85rem; ${isSubRow ? 'background-color: var(--bg-secondary);' : ''}">
+           style=" font-size: 0.85rem; ${isSubRow ? 'background-color: var(--bg-secondary);' : ''}">
         <td style="text-align: center;">
           <input type="checkbox" 
                  ${isSelected ? 'checked' : ''} 
@@ -262,10 +267,18 @@ const etiquetaModule = {
           </button>
           ` : ''}
           ` : ''}
-          ${(!isDeleted && (isMaster || label.created_by === app.user.id)) ? `
-            <button class="btn btn-secondary" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="labelEditor.openModal(${label.id})" title="Editar">
+          <button class="btn btn-warning" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.viewHistory(${label.id})" title="Ver Histórico">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+          </button>
+          <button class="btn btn-secondary" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="labelEditor.openModal(${label.id})" title="Editar">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
+          ${(!isDeleted && (isMaster || label.created_by === app.user.id || label.status === 'consumida')) ? `
+            
+            
+            
             <button class="btn btn-danger" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.deleteLabel(${label.id})" title="Deletar">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="3 6 5 6 21 6"></polyline>
@@ -555,6 +568,89 @@ const etiquetaModule = {
     },
 
     // === Criação de etiqueta (abre modal dedicado) ===
+    
+    async viewHistory(id) {
+        try {
+            const response = await app.apiRequest(`/api/labels/${id}/history`);
+            if (response.ok) {
+                const data = await response.json();
+                const logs = Array.isArray(data) ? data : data.logs;
+                const currentCode = data.currentCode;
+
+                const tbody = document.getElementById('labelHistoryTableBody');
+                document.getElementById('labelHistoryModalTitle').textContent = `Histórico de Transações #${id}`;
+                
+                // Exibir código atual válido
+                if (currentCode) {
+                    const thead = tbody.previousElementSibling; // O thead da tabela
+                    if (thead && !document.getElementById('currentActiveCodeRow')) {
+                        const tr = document.createElement('tr');
+                        tr.id = 'currentActiveCodeRow';
+                        tr.style.background = 'rgba(46,204,113,0.15)';
+                        tr.innerHTML = `<td colspan="3" style="text-align: center; padding: 0.8rem; border-bottom: 2px solid var(--border-color);">
+                            <span style="font-size: 0.85rem; color: var(--text-muted);">CÓDIGO ATUAL VÁLIDO</span><br>
+                            <span style="font-size: 1.1rem; font-family: monospace; font-weight: bold; color: var(--success-color); letter-spacing: 1px;">${currentCode}</span>
+                        </td>`;
+                        thead.parentNode.insertBefore(tr, thead.nextSibling);
+                    } else if (document.getElementById('currentActiveCodeRow')) {
+                        document.getElementById('currentActiveCodeRow').querySelector('span:nth-of-type(2)').textContent = currentCode;
+                    }
+                } else if (document.getElementById('currentActiveCodeRow')) {
+                    document.getElementById('currentActiveCodeRow').remove();
+                }
+
+                if (!logs || logs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="3" class="text-center">Nenhum histórico encontrado</td></tr>';
+                } else {
+                    tbody.innerHTML = logs.map((entry, idx) => {
+                        let desc = entry.action || entry.code || '';
+                        let acaoHtml = desc;
+                        const lowerDesc = desc.toLowerCase();
+                        
+                        if (lowerDesc.includes('montada em')) {
+                            acaoHtml = `<span style="color: var(--primary); font-weight: bold;">📦 ${desc}</span>`;
+                        } else if (lowerDesc.includes('desmontagem') || lowerDesc.includes('desmontada')) {
+                            acaoHtml = `<span style="color: #3498db; font-weight: bold;">🔨 ${desc}</span>`;
+                        } else if (lowerDesc === 'create') {
+                            acaoHtml = `<span style="color: var(--success-color); font-weight: bold;">✨ Etiqueta Gerada</span>`;
+                        } else if (lowerDesc === 'print' || lowerDesc === 'reprint') {
+                            acaoHtml = `<span style="color: var(--warning-color); font-weight: bold;">🖨️ Impressão/Reimpressão</span>`;
+                        } else if (lowerDesc === 'delete' || lowerDesc === 'deleted') {
+                            acaoHtml = `<span style="color: var(--error-color); font-weight: bold;">🗑️ Excluída</span>`;
+                        } else if (lowerDesc === 'restore' || lowerDesc === 'restored') {
+                            acaoHtml = `<span style="color: var(--success-color); font-weight: bold;">♻️ Restaurada</span>`;
+                        } else if (lowerDesc === 'update' || lowerDesc === 'updated') {
+                            acaoHtml = `<span style="color: #9b59b6; font-weight: bold;">✏️ Atualizada</span>`;
+                        }
+
+                        const isLatestBarcode = entry.barcode && entry.barcode === currentCode;
+
+                        return `
+                        <tr style="${idx === 0 ? 'background: rgba(255,255,255,0.02);' : ''}">
+                            <td style="word-break: break-word; padding: 0.8rem 0.5rem;">
+                                <div>${acaoHtml} ${idx === 0 ? '<span class="badge badge-success" style="margin-left: 0.5rem; font-size: 0.6rem;">Mais Recente</span>' : ''}</div>
+                                ${entry.barcode ? `<div style="font-family: monospace; font-size: 0.85rem; color: ${isLatestBarcode ? 'var(--success-color)' : 'var(--text-muted)'}; margin-top: 4px; ${isLatestBarcode ? 'font-weight: bold;' : 'text-decoration: line-through; opacity: 0.6;'}">${entry.barcode}</div>` : ''}
+                            </td>
+                            <td style="padding: 0.8rem 0.5rem;">${utils.formatDateTime(entry.date)}</td>
+                            <td style="padding: 0.8rem 0.5rem;">${entry.username || 'Sistema'}</td>
+                        </tr>`;
+                    }).join('');
+                }
+                
+                document.getElementById('labelHistoryModal').classList.add('active');
+            } else {
+                alert('Erro ao buscar histórico');
+            }
+        } catch (error) {
+            console.error('Erro ao buscar historico:', error);
+            alert('Erro de conexão ao buscar histórico');
+        }
+    },
+
+    closeHistoryModal() {
+        document.getElementById('labelHistoryModal').classList.remove('active');
+    },
+
     openCreateModal() {
         labelEditor.openModal(null, 'etiqueta');
     }

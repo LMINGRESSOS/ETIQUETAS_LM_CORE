@@ -154,6 +154,7 @@ const b2b = {
     renderDashboard() {
         let totalVolume = 0;
         let totalLabels = 0;
+        let totalBoxes = 0;
         let concludedCount = 0;
         let pendingCount = 0;
 
@@ -163,6 +164,16 @@ const b2b = {
             const labels = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
             const isConcluded = labels.length > 0 || parseFloat(a.loose_change || 0) > 0;
             
+            if (a.event_parameters) {
+                try {
+                    const params = JSON.parse(a.event_parameters);
+                    totalBoxes += (params.estacionamento || 0);
+                    totalBoxes += (params.caixas_duo || 0);
+                    totalBoxes += (params.caixas_kilo || 0);
+                    totalBoxes += (params.bilheteria || 0);
+                } catch(e) {}
+            }
+
             if (isConcluded) {
                 concludedCount++;
                 totalVolume += parseFloat(a.total_value || 0);
@@ -183,7 +194,7 @@ const b2b = {
         document.getElementById('b2bKpiEventos').textContent = concludedCount + pendingCount;
         document.getElementById('b2bKpiEtiquetas').textContent = totalLabels;
         
-        const ticketMedio = totalLabels > 0 ? totalVolume / totalLabels : 0;
+        const ticketMedio = totalBoxes > 0 ? totalVolume / totalBoxes : 0;
         document.getElementById('b2bKpiTicket').textContent = dashboard.formatCurrency(ticketMedio);
 
         // Renderizar Ranking

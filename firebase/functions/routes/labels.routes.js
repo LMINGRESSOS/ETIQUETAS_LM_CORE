@@ -24,7 +24,7 @@ router.get('/', async (req, res) => {
 
         // Blocagem, Montagem e Desmontagem: contagem/pesquisa universal (ignora filtro por usuÃ¡rio)
         if (view === 'blocagem') {
-            sql += " AND l.deleted_at IS NULL AND (l.status IS NULL OR l.status = '' OR l.status = 'em reutilizacao')";
+            sql += " AND l.deleted_at IS NULL AND (l.status IS NULL OR l.status = '' OR l.status = 'em reutilizacao' OR l.status = 'aguardando' OR l.status = 'montada')";
         } else if (view === 'montagem' || view === 'desmontagem') {
             sql += ' AND l.deleted_at IS NULL';
         } else if (req.user.role !== 'master') {
@@ -122,6 +122,67 @@ router.get('/', async (req, res) => {
     }
 });
 
+// Buscar historico de utilizacao da etiqueta
+router.get('/:id/history', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const numericId = parseInt(id, 10);
+        
+        const logs = await db.all(
+            `SELECT a.*, u.username 
+             FROM audit_logs a 
+             JOIN users u ON a.user_id = u.id 
+             WHERE a.entity_type = 'label' AND a.entity_id = ?
+             ORDER BY a.timestamp DESC`,
+            [numericId]
+        );
+        
+        const history = logs.map((l, index) => {
+            let desc = l.action;
+            let barcode = null;
+            try {
+                if (l.changes && l.changes.startsWith('{')) {
+                    const d = JSON.parse(l.changes);
+                    if (d.reason) desc = d.reason + (d.old_event ? ` (${d.old_event} -> ${d.new_event})` : '');
+                    else if (d.event_name) desc = `Montada em: ${d.event_name}`;
+                    
+                    if (d.code) barcode = d.code;
+                }
+            } catch(e) {}
+            
+            if (!barcode && (l.action === 'create' || l.action === 'recreate')) {
+                const tsDate = new Date(l.timestamp);
+                const pad = (n) => String(n).padStart(2, '0');
+                const day = pad(tsDate.getDate());
+                const month = pad(tsDate.getMonth() + 1);
+                const year = String(tsDate.getFullYear()).slice(-2);
+                const hours = pad(tsDate.getHours());
+                const minutes = pad(tsDate.getMinutes());
+                const seconds = pad(tsDate.getSeconds());
+                const tsStr = `${day}${month}${year}${hours}${minutes}${seconds}`;
+                barcode = `${numericId}U${l.user_id}${tsStr}`;
+            }
+            
+            return {
+                action: desc,
+                barcode: barcode,
+                date: l.timestamp,
+                username: l.username,
+                current: index === 0
+            };
+        });
+        
+        // Pegar o código atual direto da tabela labels
+        const currentLabel = await db.get('SELECT code FROM labels WHERE id = ?', [numericId]);
+        const currentCode = currentLabel ? currentLabel.code : null;
+
+        res.json({ currentCode, logs: history });
+    } catch (error) {
+        console.error('Erro ao buscar historico:', error);
+        res.status(500).json({ error: 'Erro ao buscar historico' });
+    }
+});
+
 // Buscar etiqueta por ID
 router.get('/:id', async (req, res) => {
     try {
@@ -193,7 +254,7 @@ router.post('/', async (req, res) => {
             const timestamp = `${day}${month}${year}${hours}${minutes}${seconds}`;
 
             // Re-verificar que a etiqueta ainda esta consumida (protecao contra race condition)
-            const check = await db.get('SELECT id, status FROM labels WHERE id = ? AND status = ?', [labelId, 'consumida']);
+            const check = await db.get('SELECT id, status, event_name FROM labels WHERE id = ? AND status = ?', [labelId, 'consumida']);
             if (!check) {
                 // Ja foi reciclada por outra requisicao simultanea — pular e criar nova no lugar
                 const sec2 = pad(new Date().getSeconds());
@@ -209,7 +270,7 @@ router.post('/', async (req, res) => {
                 await db.run('UPDATE labels SET code = ? WHERE id = ?', [newCode, newId]);
                 await db.run(
                     'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                    [req.user.id, 'create', 'label', newId, JSON.stringify({ note_type, generation_datetime, time_matches, event_name: event_name || null, fallback_from_race: true })]
+                    [req.user.id, 'create', 'label', newId, JSON.stringify({ note_type, generation_datetime, time_matches, event_name: event_name || null, fallback_from_race: true, code: newCode })]
                 );
                 let createdLabel = await db.get(
                     `SELECT l.*, u.username as created_by_username FROM labels l JOIN users u ON l.created_by = u.id WHERE l.id = ?`,
@@ -241,7 +302,7 @@ router.post('/', async (req, res) => {
             // Registrar log
             await db.run(
                 'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                [req.user.id, 'recreate', 'label', labelId, JSON.stringify({ reason: 'Reciclagem automatica de etiqueta consumida', note_type })]
+                [req.user.id, 'recreate', 'label', labelId, JSON.stringify({ reason: 'Reciclagem automática', note_type, old_event: check.event_name || 'Sem evento', new_event: event_name || 'Sem evento', code: finalCode })]
             );
 
             let createdLabel = await db.get(

@@ -1,4 +1,5 @@
 const calculoTrocoModule = {
+  _selectedPartnerAverage: null,
   // Constants from spreadsheet column K
   vars: {
     K6: 200,
@@ -15,6 +16,7 @@ const calculoTrocoModule = {
   init() {
     this.renderView();
     this.bindEvents();
+    this.loadPartners();
     this.calculate();
   },
 
@@ -28,6 +30,14 @@ const calculoTrocoModule = {
         <div style="background: var(--bg-card); padding: 1rem; border: 1px solid var(--border-color); border-radius: 8px;">
           <h3 style="margin: 0 0 0.8rem 0; font-size: 0.95rem; color: var(--text-color);">Parâmetros do Evento</h3>
           
+          <div style="margin-bottom: 0.8rem;">
+            <div class="input-group" style="margin-bottom: 0; position: relative;">
+              <label style="font-size: 0.75rem; margin-bottom: 2px;">Parceiro / Cliente</label>
+              <input type="text" id="ct-partnerInput" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;" placeholder="Digite para buscar parceiro..." autocomplete="off">
+              <div id="ct-partnerDropdown" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:100; background:var(--bg-card); border:1px solid var(--border-color); border-top:none; border-radius:0 0 8px 8px; max-height:200px; overflow-y:auto; box-shadow:0 8px 24px rgba(0,0,0,0.25);"></div>
+            </div>
+          </div>
+
           <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem;">
             <div class="input-group" style="margin-bottom: 0;">
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Fluxo Espécie</label>
@@ -54,11 +64,19 @@ const calculoTrocoModule = {
             </div>
             <div class="input-group" style="margin-bottom: 0;">
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Vlr Bilhet. (R$)</label>
-              <input type="number" id="ct-b8" value="0" min="0" step="0.01" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+              <div style="display: flex; gap: 0.5rem; align-items: center; height: 1.5rem; margin-top: 0.2rem;">
+                <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b8" value="5" onchange="calculoTrocoModule.handleCheckboxChange('b8', 5, this.checked)"> 5</label>
+                <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b8" value="10" onchange="calculoTrocoModule.handleCheckboxChange('b8', 10, this.checked)"> 10</label>
+                <input type="number" id="ct-b8" value="0" min="0" step="0.01" style="display:none;">
+              </div>
             </div>
             <div class="input-group" style="margin-bottom: 0;">
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Vlr Estac. (R$)</label>
-              <input type="number" id="ct-b9" value="0" min="0" step="0.01" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+              <div style="display: flex; gap: 0.5rem; align-items: center; height: 1.5rem; margin-top: 0.2rem;">
+                <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b9" value="5" onchange="calculoTrocoModule.handleCheckboxChange('b9', 5, this.checked)"> 5</label>
+                <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b9" value="10" onchange="calculoTrocoModule.handleCheckboxChange('b9', 10, this.checked)"> 10</label>
+                <input type="number" id="ct-b9" value="0" min="0" step="0.01" style="display:none;">
+              </div>
             </div>
           </div>
 
@@ -136,8 +154,16 @@ const calculoTrocoModule = {
                 <td style="padding: 0.5rem 0.6rem; background: #4472c4; color: white; text-align: center; font-size: 0.85rem;" colspan="3">Média Caixa</td>
                 <td style="text-align: right; padding: 0.5rem 0.6rem; background: #4472c4; color: white; font-size: 0.85rem;" id="ct-mediaCaixa">R$ 0,00</td>
               </tr>
+              <tr id="ct-mediaParceiroRow" style="display: none;">
+                <td style="padding: 0.5rem 0.6rem; background: #8e44ad; color: white; text-align: center; font-size: 0.85rem;" colspan="3">Média Parceiro</td>
+                <td style="text-align: right; padding: 0.5rem 0.6rem; background: #8e44ad; color: white; font-size: 0.85rem;" id="ct-mediaParceiro">R$ 0,00</td>
+              </tr>
             </tfoot>
           </table>
+
+          <div id="ct-partnerAlert" style="display: none; background-color: rgba(239, 68, 68, 0.1); border: 1px solid var(--error-color); color: var(--error-color); padding: 0.8rem; border-radius: 8px; margin-top: 1rem; font-size: 0.9rem; font-weight: 500; align-items: center; gap: 0.5rem;">
+            &#9888;&#65039; Atenção: A média simulada por caixa está MENOR que a média histórica deste parceiro!
+          </div>
 
         </div>
       </div>
@@ -216,6 +242,190 @@ const calculoTrocoModule = {
         }
       });
     }
+
+    // Custom autocomplete para Parceiro
+    this._bindPartnerAutocomplete();
+  },
+
+  _bindPartnerAutocomplete() {
+    const input = document.getElementById('ct-partnerInput');
+    const dropdown = document.getElementById('ct-partnerDropdown');
+    if (!input || !dropdown) return;
+
+    let highlightIndex = -1;
+
+    const showDropdown = (filter) => {
+      if (!this._clientsList || this._clientsList.length === 0) {
+        dropdown.style.display = 'none';
+        return;
+      }
+      const query = (filter || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const filtered = query
+        ? this._clientsList.filter(c => c.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(query))
+        : this._clientsList;
+
+      if (filtered.length === 0) {
+        dropdown.innerHTML = '<div style="padding:0.6rem 0.8rem; font-size:0.85rem; color:var(--text-muted); font-style:italic;">Nenhum parceiro encontrado</div>';
+        dropdown.style.display = 'block';
+        highlightIndex = -1;
+        return;
+      }
+
+      highlightIndex = -1;
+      dropdown.innerHTML = filtered.map((c, i) => {
+        let displayName = c.name;
+        if (query) {
+          const normName = c.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+          const idx = normName.indexOf(query);
+          if (idx >= 0) {
+            displayName = c.name.substring(0, idx)
+              + '<strong style="color:var(--primary);">' + c.name.substring(idx, idx + query.length) + '</strong>'
+              + c.name.substring(idx + query.length);
+          }
+        }
+        return `<div class="ct-partner-option" data-index="${i}" data-name="${c.name.replace(/"/g, '&quot;')}" 
+          style="padding:0.5rem 0.8rem; font-size:0.85rem; cursor:pointer; transition:background 0.1s; border-bottom:1px solid var(--border-color);"
+          onmouseenter="this.style.background='var(--bg-hover, rgba(59,130,246,0.1))'" 
+          onmouseleave="this.style.background='transparent'"
+          onmousedown="calculoTrocoModule._selectPartner('${c.name.replace(/'/g, "\\'")}')"
+        >${displayName}</div>`;
+      }).join('');
+      dropdown.style.display = 'block';
+    };
+
+    input.addEventListener('focus', () => showDropdown(input.value));
+    input.addEventListener('input', () => showDropdown(input.value));
+
+    input.addEventListener('keydown', (e) => {
+      const items = dropdown.querySelectorAll('.ct-partner-option');
+      if (!items.length || dropdown.style.display === 'none') return;
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        highlightIndex = Math.min(highlightIndex + 1, items.length - 1);
+        items.forEach((el, i) => el.style.background = i === highlightIndex ? 'var(--bg-hover, rgba(59,130,246,0.15))' : 'transparent');
+        items[highlightIndex].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        highlightIndex = Math.max(highlightIndex - 1, 0);
+        items.forEach((el, i) => el.style.background = i === highlightIndex ? 'var(--bg-hover, rgba(59,130,246,0.15))' : 'transparent');
+        items[highlightIndex].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && highlightIndex >= 0) {
+        e.preventDefault();
+        const name = items[highlightIndex].getAttribute('data-name');
+        this._selectPartner(name);
+      } else if (e.key === 'Escape') {
+        dropdown.style.display = 'none';
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      setTimeout(() => { dropdown.style.display = 'none'; }, 150);
+    });
+  },
+
+  _selectPartner(name) {
+    const input = document.getElementById('ct-partnerInput');
+    const dropdown = document.getElementById('ct-partnerDropdown');
+    if (input) input.value = name;
+    if (dropdown) dropdown.style.display = 'none';
+    this.onPartnerChange();
+  },
+
+  loadPartners() {
+    app.apiRequest('/api/clients').then(res => res.json()).then(clients => {
+      this._clientsList = clients;
+    }).catch(err => {
+      console.error('Erro ao carregar parceiros', err);
+    });
+  },
+
+    async onPartnerChange() {
+    const input = document.getElementById('ct-partnerInput');
+    
+    let partnerId = null;
+    if (input && input.value && this._clientsList) {
+        const client = this._clientsList.find(c => c.name.toLowerCase().trim() === input.value.toLowerCase().trim());
+        if (client) partnerId = client.id;
+    }
+
+    if (!partnerId) {
+      this._selectedPartnerAverage = null;
+      document.getElementById('ct-mediaParceiroRow').style.display = 'none';
+      document.getElementById('ct-partnerAlert').style.display = 'none';
+      this.calculate();
+      return;
+    }
+    
+    document.getElementById('ct-mediaParceiroRow').style.display = '';
+    document.getElementById('ct-mediaParceiro').textContent = 'Carregando...';
+    document.getElementById('ct-partnerAlert').style.display = 'none';
+
+    try {
+        const res = await app.apiRequest('/api/assemblies?client_id=' + partnerId);
+        const assemblies = await res.json();
+        
+        const totalValue = assemblies.reduce((sum, a) => sum + (parseFloat(a.total_value) || 0), 0);
+        let totalBlocos = 0;
+        assemblies.forEach(a => {
+            if (a.event_parameters) {
+                try {
+                    const params = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                    totalBlocos += (params.estacionamento || 0) + (params.caixas_duo || 0) + (params.caixas_kilo || 0) + (params.bilheteria || 0);
+                } catch(e) {}
+            }
+        });
+        
+        this._selectedPartnerAverage = totalBlocos > 0 ? (totalValue / totalBlocos) : 0;
+        this.calculate();
+    } catch (err) {
+        console.error('Erro ao buscar médias do parceiro', err);
+        this._selectedPartnerAverage = null;
+        document.getElementById('ct-mediaParceiroRow').style.display = 'none';
+        this.calculate();
+    }
+  },
+
+  reloadClientsDropdown(selectedId = null) {
+    app.apiRequest('/api/clients').then(res => res.json()).then(clients => {
+      const select = document.getElementById('ct-modalClientSelect');
+      if (select) {
+        // preserve current value if selectedId is not provided
+        const currentVal = selectedId !== null ? selectedId : select.value;
+        select.innerHTML = '<option value="">Nenhum (Avulso)</option>';
+        clients.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = c.name;
+          select.appendChild(opt);
+        });
+        if (currentVal) select.value = currentVal;
+      }
+    }).catch(err => {
+      console.error('Erro ao carregar clientes:', err);
+      const select = document.getElementById('ct-modalClientSelect');
+      if (select) select.innerHTML = '<option value="">Erro ao carregar</option>';
+    });
+  },
+
+  handleCheckboxChange(field, val, checked) {
+    const inputId = field === 'b8' ? 'ct-b8' : 'ct-b9';
+    const className = field === 'b8' ? 'ct-chk-b8' : 'ct-chk-b9';
+    
+    const input = document.getElementById(inputId);
+    if (input) {
+      input.value = checked ? val : 0;
+    }
+    
+    if (checked) {
+      document.querySelectorAll(`.${className}`).forEach(c => {
+        if (parseFloat(c.value) !== val) {
+          c.checked = false;
+        }
+      });
+    }
+    
+    this.calculate();
   },
 
   getNum(id) {
@@ -246,6 +456,8 @@ const calculoTrocoModule = {
       document.getElementById('ct-totalTroco').textContent = 'R$ 0,00';
       document.getElementById('ct-mediaRepo').textContent = 'R$ 0,00';
       document.getElementById('ct-mediaCaixa').textContent = 'R$ 0,00';
+      const pa = document.getElementById('ct-partnerAlert');
+      if (pa) pa.style.display = 'none';
       this._lastTotalTroco = 0;
       this._lastResults = null;
       return;
@@ -370,8 +582,8 @@ const calculoTrocoModule = {
     else if (b3 === K.K14) i7 = hasCard(5) ? this.vlookup(b4, 42) + countCards(5)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 42) : this.vlookup(b4, 42);
 
     if (b3 === K.K12 || b3 === K.K11 || b3 === K.K14) {
-       if (b6 > 0 && b8/2 !== Math.floor(b8/2)) i7 += K.K7 * b6;
-       if (b7 > 0 && b9/2 !== Math.floor(b9/2)) i7 += K.K7 * b7;
+       if (b6 > 0 && b8 > 0 && b8/2 !== Math.floor(b8/2)) i7 += K.K7 * b6;
+       if (b7 > 0 && b9 > 0 && b9/2 !== Math.floor(b9/2)) i7 += K.K7 * b7;
     }
     if (b15 === 'Sim') i7 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 30);
     if (b5 > 0) i7 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 30);
@@ -388,8 +600,8 @@ const calculoTrocoModule = {
     else if (b3 === K.K14) i8 = hasCard(10) ? this.vlookup(b4, 45) + countCards(10)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 45) : this.vlookup(b4, 45);
 
     if (b3 === K.K12 || b3 === K.K11 || b3 === K.K14) {
-       if (b6 > 0 && b8/2 === Math.floor(b8/2)) i8 += K.K8 * b6;
-       if (b7 > 0 && b9/2 === Math.floor(b9/2)) i8 += K.K8 * b7;
+       if (b6 > 0 && b8 > 0 && b8/2 === Math.floor(b8/2)) i8 += K.K8 * b6;
+       if (b7 > 0 && b9 > 0 && b9/2 === Math.floor(b9/2)) i8 += K.K8 * b7;
     }
     if (b15 === 'Sim') i8 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 33);
     if (b5 > 0) i8 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 33);
@@ -488,6 +700,21 @@ const calculoTrocoModule = {
     document.getElementById('ct-mediaRepo').textContent = formatR(mediaRepoSum);
     document.getElementById('ct-mediaCaixa').textContent = formatR(mediaCaixaSum);
 
+    const partnerAlert = document.getElementById('ct-partnerAlert');
+    if (this._selectedPartnerAverage !== null) {
+        document.getElementById('ct-mediaParceiroRow').style.display = '';
+        document.getElementById('ct-mediaParceiro').textContent = formatR(this._selectedPartnerAverage);
+        
+        if (mediaCaixaSum > 0 && mediaCaixaSum < this._selectedPartnerAverage) {
+            partnerAlert.style.display = 'flex';
+        } else {
+            partnerAlert.style.display = 'none';
+        }
+    } else {
+        document.getElementById('ct-mediaParceiroRow').style.display = 'none';
+        if (partnerAlert) partnerAlert.style.display = 'none';
+    }
+
     // Store last results and totTroco for creating montagem
     this._lastTotalTroco = totTroco;
     this._lastResults = results;
@@ -531,31 +758,13 @@ const calculoTrocoModule = {
     document.getElementById('ct-modalResumo').style.whiteSpace = 'pre-line';
     modal.style.display = 'flex';
     
-    this.reloadClientsDropdown();
-
-    setTimeout(() => document.getElementById('ct-modalEventName').focus(), 100);
-  },
-
-  reloadClientsDropdown(selectedId = null) {
-    app.apiRequest('/api/clients').then(res => res.json()).then(clients => {
-      const select = document.getElementById('ct-modalClientSelect');
-      if (select) {
-        // preserve current value if selectedId is not provided
-        const currentVal = selectedId !== null ? selectedId : select.value;
-        select.innerHTML = '<option value="">Nenhum (Avulso)</option>';
-        clients.forEach(c => {
-          const opt = document.createElement('option');
-          opt.value = c.id;
-          opt.textContent = c.name;
-          select.appendChild(opt);
-        });
-        if (currentVal) select.value = currentVal;
-      }
-    }).catch(err => {
-      console.error('Erro ao carregar clientes:', err);
-      const select = document.getElementById('ct-modalClientSelect');
-      if (select) select.innerHTML = '<option value="">Erro ao carregar</option>';
-    });
+    const partnerInput = document.getElementById('ct-partnerInput');
+    let selectedPartner = null;
+    if (partnerInput && partnerInput.value && this._clientsList) {
+        const client = this._clientsList.find(c => c.name.toLowerCase().trim() === partnerInput.value.toLowerCase().trim());
+        if (client) selectedPartner = client.id;
+    }
+    this.reloadClientsDropdown(selectedPartner);
 
     setTimeout(() => document.getElementById('ct-modalEventName').focus(), 100);
   },
@@ -778,6 +987,20 @@ const calculoTrocoModule = {
           const el = document.getElementById(id);
           if (el) el.value = val;
         }
+
+        // Limpar parceiro e desmarcar checkboxes
+        const partnerInput = document.getElementById('ct-partnerInput');
+        if (partnerInput) partnerInput.value = '';
+        this._selectedPartnerAverage = null;
+        const parceiroRow = document.getElementById('ct-mediaParceiroRow');
+        if (parceiroRow) parceiroRow.style.display = 'none';
+        const partnerAlert = document.getElementById('ct-partnerAlert');
+        if (partnerAlert) partnerAlert.style.display = 'none';
+
+        // Desmarcar checkboxes de bilheteria e estacionamento
+        document.querySelectorAll('.ct-chk-b8, .ct-chk-b9').forEach(chk => {
+          chk.checked = false;
+        });
         
         // Trigger recalculation to zero the results table
         this.calculate();

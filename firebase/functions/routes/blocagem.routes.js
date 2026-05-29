@@ -72,6 +72,7 @@ router.get('/status', async (req, res) => {
             WHERE deleted_at IS NULL 
             AND DATE(created_at) >= ?
             AND DATE(created_at) <= ?
+            AND DATE(created_at) >= '2026-04-27'
         `, [monthStart, monthEnd]);
 
         const sistemaCounts = {
@@ -83,11 +84,11 @@ router.get('/status', async (req, res) => {
         };
 
         allLabels.forEach(row => {
-            // Regra de Contagem Universal de Blocagem:
-            // Apenas contar se o status for nulo, vazio ou 'em reutilizacao'.
-            // 'montada', 'consumida', 'desfeita' são ignoradas.
+            // Regra de Contagem Universal de Blocagem (Igual ao frontend):
+            // Contar as etiquetas ativas geradas no mês (Disponíveis + Em Montagem).
+            // Excluir consumidas e desfeitas.
             const status = row.status ? row.status.toLowerCase() : '';
-            if (status !== '' && status !== 'em reutilizacao') return;
+            if (status === 'consumida' || status === 'desfeita') return;
 
             const t = String(row.note_type).toLowerCase();
             if (t === '2') sistemaCounts.tipo_2++;
