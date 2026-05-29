@@ -890,6 +890,19 @@ const calculoTrocoModule = {
       return;
     }
 
+    // Verificar duplicidade: não permitir 2 previsões com o mesmo nome de evento (não concluídas)
+    if (typeof montagem !== 'undefined' && montagem.historyData) {
+      const duplicado = montagem.historyData.find(a => 
+        (a.event_name || '').toLowerCase().trim() === eventName.toLowerCase() &&
+        a.status !== 'concluido'
+      );
+      if (duplicado) {
+        errorEl.textContent = `Já existe uma previsão de troco para "${eventName}" que ainda não foi concluída.`;
+        errorEl.style.display = 'block';
+        return;
+      }
+    }
+
     const qtdBilheteria = parseFloat(document.getElementById('ct-b6').value) || 0;
     const vlrBilheteria = parseFloat(document.getElementById('ct-b8').value) || 0;
     const qtdEstacionamento = parseFloat(document.getElementById('ct-b7').value) || 0;
