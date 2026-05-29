@@ -42,25 +42,29 @@ const blocagem = {
             const data = await statusResponse.json();
             this.previsao = data.previsao;
             const sistemaCounts = data.sistema;
+            const montadaCounts = data.montada || {};
 
-            this.render(sistemaCounts, selectedMonth);
+            this.render(sistemaCounts, montadaCounts, selectedMonth);
         } catch (error) {
             console.error('Erro ao carregar blocagem:', error);
         }
     },
 
-    render(sistemaCounts, selectedMonth) {
+    render(sistemaCounts, montadaCounts, selectedMonth) {
         const grouped = {};
         let grandTotalSistema = 0;
+        let grandTotalMontada = 0;
         let grandTotalPrevisto = 0;
 
         for (const [type, config] of Object.entries(this.typeConfig)) {
             const qtdSistema = sistemaCounts[config.key] || 0;
+            const qtdMontada = montadaCounts[config.key] || 0;
             const qtdPrevisto = this.previsao ? (this.previsao[config.key] || 0) : 0;
             const diferenca = qtdSistema - qtdPrevisto;
 
-            grouped[type] = { ...config, qtdSistema, qtdPrevisto, diferenca };
+            grouped[type] = { ...config, qtdSistema, qtdMontada, qtdPrevisto, diferenca };
             grandTotalSistema += qtdSistema;
+            grandTotalMontada += qtdMontada;
             grandTotalPrevisto += qtdPrevisto;
         }
 
@@ -71,6 +75,8 @@ const blocagem = {
         for (const [type, data] of Object.entries(grouped)) {
             const diffColor = data.diferenca < 0 ? 'var(--error-color, #e74c3c)' : 'var(--success-color, #2ecc71)';
             const diffIcon = data.diferenca < 0 ? '🔴' : '✅';
+            
+            const montadaInfo = data.qtdMontada > 0 ? `<div style="font-size: 0.8rem; color: #e67e22; margin-top: 0.25rem;">📦 Em Montagem: ${data.qtdMontada}</div>` : '';
 
             cardsHtml += `
                 <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid ${data.color}; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
@@ -78,6 +84,7 @@ const blocagem = {
                         <span style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">${data.label}</span>
                     </div>
                     <div style="font-size: 2rem; font-weight: 700; color: var(--text-primary); line-height: 1;">${data.qtdSistema}</div>
+                    ${montadaInfo}
                     <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem;">Previsto: ${data.qtdPrevisto}</div>
                     <div style="font-size: 0.85rem; font-weight: 600; color: ${diffColor}; margin-top: 0.25rem;">${diffIcon} Dif: ${data.diferenca > 0 ? '+' : ''}${data.diferenca}</div>
                 </div>
@@ -86,11 +93,14 @@ const blocagem = {
 
         // Card total
         const grandDiferenca = grandTotalSistema - grandTotalPrevisto;
+        
+        const grandMontadaInfo = grandTotalMontada > 0 ? `<div style="font-size: 0.8rem; opacity: 0.85; margin-top: 0.25rem;">📦 Em Montagem: ${grandTotalMontada}</div>` : '';
 
         cardsHtml += `
             <div style="background: linear-gradient(135deg, var(--primary-color), #7c3aed); border-radius: 12px; padding: 1.25rem; color: white; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
                 <div style="font-size: 0.85rem; opacity: 0.85; font-weight: 600; text-transform: uppercase; margin-bottom: 0.5rem;">Total Geral</div>
                 <div style="font-size: 2rem; font-weight: 700; line-height: 1;">${grandTotalSistema}</div>
+                ${grandMontadaInfo}
                 <div style="font-size: 0.8rem; opacity: 0.85; margin-top: 0.25rem;">Previsto: ${grandTotalPrevisto}</div>
                 <div style="font-size: 0.85rem; font-weight: 600; margin-top: 0.25rem;">${grandDiferenca > 0 ? '+' : ''}${grandDiferenca}</div>
             </div>
@@ -125,6 +135,7 @@ const blocagem = {
                         <strong>${data.label}</strong>
                     </td>
                     <td style="text-align: center; font-size: 1.1rem; font-weight: 700;">${data.qtdSistema}</td>
+                    <td style="text-align: center; font-size: 1.1rem; font-weight: 700; color: ${data.qtdMontada > 0 ? '#e67e22' : 'var(--text-muted)'}">${data.qtdMontada}</td>
                     <td style="text-align: center; font-size: 1.1rem; font-weight: 700;">${data.qtdPrevisto}</td>
                     <td style="text-align: center; font-weight: 700; ${diffColor}">${diffIcon} ${data.diferenca > 0 ? '+' : ''}${data.diferenca}</td>
                 </tr>
@@ -137,6 +148,7 @@ const blocagem = {
             <tr style="font-weight: 700; background: var(--bg-secondary); border-top: 2px solid var(--primary-color);">
                 <td>Total</td>
                 <td style="text-align: center; font-size: 1.1rem;">${grandTotalSistema}</td>
+                <td style="text-align: center; font-size: 1.1rem; color: ${grandTotalMontada > 0 ? '#e67e22' : 'var(--text-muted)'}">${grandTotalMontada}</td>
                 <td style="text-align: center; font-size: 1.1rem;">${grandTotalPrevisto}</td>
                 <td style="text-align: center; font-size: 1.1rem; ${grandDiffColor}">${grandDiferenca > 0 ? '+' : ''}${grandDiferenca}</td>
             </tr>

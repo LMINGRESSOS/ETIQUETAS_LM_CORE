@@ -393,16 +393,16 @@ router.post('/', async (req, res) => {
     }
 });
 
-// Editar etiqueta (apenas Master)
-router.put('/:id', authService.roleMiddleware(['master']), async (req, res) => {
+// Editar etiqueta (Master e Editor)
+router.put('/:id', authService.roleMiddleware(['master', 'editor']), async (req, res) => {
     try {
-        const { note_type, room_time, time_matches, barcode_data } = req.body;
+        const { note_type, room_time, time_matches, barcode_data, status } = req.body;
         const labelId = parseInt(req.params.id);
 
         const originalLabel = await db.get('SELECT * FROM labels WHERE id = ?', [labelId]);
 
         if (!originalLabel) {
-            return res.status(404).json({ error: 'Etiqueta nÃ£o encontrada' });
+            return res.status(404).json({ error: 'Etiqueta não encontrada' });
         }
 
         if (req.user.role !== 'master' && originalLabel.created_by !== req.user.id) { return res.status(403).json({ error: 'Você só pode editar etiquetas que você mesmo criou.' }); }
@@ -413,26 +413,34 @@ router.put('/:id', authService.roleMiddleware(['master']), async (req, res) => {
            room_time = ?,
            time_matches = COALESCE(?, time_matches),
            barcode_data = COALESCE(?, barcode_data),
+           status = COALESCE(?, status),
            updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
-            [note_type, room_time, time_matches, barcode_data, labelId]
+            [note_type, room_time, time_matches, barcode_data, status || null, labelId]
         );
 
         if (result.changes === 0) {
-            return res.status(404).json({ error: 'Etiqueta nÃ£o encontrada' });
+            return res.status(404).json({ error: 'Etiqueta não encontrada' });
         }
 
         const changes = {};
         if (note_type && note_type !== originalLabel.note_type) changes.note_type = { from: originalLabel.note_type, to: note_type };
         if (room_time !== originalLabel.room_time) changes.room_time = { from: originalLabel.room_time, to: room_time };
         if (time_matches !== undefined && time_matches !== originalLabel.time_matches) changes.time_matches = { from: originalLabel.time_matches, to: time_matches };
+        if (status && status !== originalLabel.status) changes.status = { from: originalLabel.status, to: status };
 
         await db.run(
             'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
             [req.user.id, 'update', 'label', labelId, JSON.stringify(changes)]
         );
 
-        res.json({ success: true });
+        // Retornar label atualizado
+        const updatedLabel = await db.get(
+            `SELECT l.*, u.username as created_by_username FROM labels l JOIN users u ON l.created_by = u.id WHERE l.id = ?`,
+            [labelId]
+        );
+
+        res.json({ success: true, label: updatedLabel });
     } catch (error) {
         console.error('Erro ao editar etiqueta:', error);
         res.status(500).json({ error: 'Erro ao editar etiqueta' });

@@ -83,6 +83,14 @@ router.get('/status', async (req, res) => {
             tipo_moedas: 0
         };
 
+        const montadaCounts = {
+            tipo_2: 0,
+            tipo_5: 0,
+            tipo_10: 0,
+            tipo_bloco: 0,
+            tipo_moedas: 0
+        };
+
         allLabels.forEach(row => {
             // Regra de Contagem Universal de Blocagem (Igual ao frontend):
             // Contar as etiquetas ativas geradas no mês (Disponíveis + Em Montagem).
@@ -91,18 +99,21 @@ router.get('/status', async (req, res) => {
             if (status === 'consumida' || status === 'desfeita') return;
 
             const t = String(row.note_type).toLowerCase();
-            if (t === '2') sistemaCounts.tipo_2++;
-            else if (t === '5') sistemaCounts.tipo_5++;
-            else if (t === '10') sistemaCounts.tipo_10++;
-            else if (t === 'bloco') sistemaCounts.tipo_bloco++;
-            else if (t === 'moedas') sistemaCounts.tipo_moedas++;
+            const isMontada = status === 'montada';
+            
+            if (t === '2') { sistemaCounts.tipo_2++; if (isMontada) montadaCounts.tipo_2++; }
+            else if (t === '5') { sistemaCounts.tipo_5++; if (isMontada) montadaCounts.tipo_5++; }
+            else if (t === '10') { sistemaCounts.tipo_10++; if (isMontada) montadaCounts.tipo_10++; }
+            else if (t === 'bloco') { sistemaCounts.tipo_bloco++; if (isMontada) montadaCounts.tipo_bloco++; }
+            else if (t === 'moedas') { sistemaCounts.tipo_moedas++; if (isMontada) montadaCounts.tipo_moedas++; }
         });
 
         res.json({
             previsao: previsaoRow || {
                 month, tipo_2: 0, tipo_5: 0, tipo_10: 0, tipo_bloco: 0, tipo_moedas: 0
             },
-            sistema: sistemaCounts
+            sistema: sistemaCounts,
+            montada: montadaCounts
         });
 
     } catch (error) {
