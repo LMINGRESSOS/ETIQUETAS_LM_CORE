@@ -939,7 +939,7 @@ const montagem = {
         else if (t.includes('moeda') || t.includes('miuda')) bgColor = '#f1c40f';
 
         const popup = document.createElement('div');
-        popup.textContent = `Voce adicionou bloco tipo ${noteType}.`;
+        popup.innerHTML = `Você adicionou <strong>${noteType}</strong>`;
         popup.style.position = 'fixed';
         popup.style.bottom = '-50px';
         popup.style.right = '20px';
