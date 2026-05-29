@@ -969,7 +969,7 @@ const montagem = {
             setTimeout(() => {
                 if (popup.parentNode) popup.parentNode.removeChild(popup);
             }, 400);
-        }, 2000);
+        }, 10000);
     },
 
     playBeep() {
