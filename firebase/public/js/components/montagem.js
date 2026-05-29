@@ -773,13 +773,29 @@ const montagem = {
         document.getElementById('montagemEventModal').classList.remove('active');
     },
 
-    confirmStart() {
+    async confirmStart() {
         const input = document.getElementById('montagemEventInput').value.trim();
+        const err = document.getElementById('montagemEventError');
+        
         if (!input) {
-            const err = document.getElementById('montagemEventError');
             err.textContent = 'O nome do evento é obrigatório.';
             err.classList.remove('hidden');
             return;
+        }
+
+        try {
+            // Verificar se o evento já foi finalizado (desmontado) no passado
+            const res = await app.apiRequest(`/api/disassemblies/check-finalized?event_name=${encodeURIComponent(input)}`);
+            if (res.ok) {
+                const data = await res.json();
+                if (data.isFinalized) {
+                    err.textContent = 'Este evento já foi desmontado e finalizado anteriormente. Por favor, escolha um nome diferente (ex: Nome do Evento - 2).';
+                    err.classList.remove('hidden');
+                    return;
+                }
+            }
+        } catch (error) {
+            console.error('Erro ao verificar status do evento:', error);
         }
 
         this.eventName = input;

@@ -7,6 +7,27 @@ const db = require('../database');
 router.use(authService.authMiddleware.bind(authService));
 
 
+// Verificar se um evento já foi finalizado
+router.get('/check-finalized', async (req, res) => {
+    try {
+        const { event_name } = req.query;
+        if (!event_name) return res.status(400).json({ error: 'event_name é obrigatório' });
+        
+        const row = await db.get(
+            `SELECT id FROM disassemblies 
+             WHERE event_name = ? 
+             AND (is_total = 1 OR (justification IS NOT NULL AND justification != ''))
+             LIMIT 1`,
+            [event_name.trim()]
+        );
+        
+        res.json({ isFinalized: !!row });
+    } catch (error) {
+        console.error('Erro ao verificar evento finalizado:', error);
+        res.status(500).json({ error: 'Erro ao verificar evento' });
+    }
+});
+
 // Fechar automaticamente desmontagens parciais mais antigas que 14 dias
 router.post('/auto-close-partials', async (req, res) => {
     try {
