@@ -1006,6 +1006,7 @@ const montagem = {
         else if (t.includes('5')) bgColor = '#8e44ad';
         else if (t.includes('2')) bgColor = '#2c3e50';
         else if (t.includes('moeda') || t.includes('miuda')) bgColor = '#f1c40f';
+        else if (t.includes('bloco') || t.includes('bloquinho')) bgColor = '#e67e22';
 
         const countAtual = this.scannedLabels.filter(l => (l.note_type || '').toLowerCase() === t).length;
         const countFormatted = countAtual.toString().padStart(2, '0');
