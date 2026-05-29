@@ -268,10 +268,8 @@ const montagem = {
 
         // Ordenar: não-concluídos primeiro (criados primeiro no topo), concluídos por último
         filteredData.sort((a, b) => {
-            const aLabels = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
-            const bLabels = b.scanned_labels ? JSON.parse(b.scanned_labels) : [];
-            const aIsConcluded = a.status !== 'parcial' && aLabels.length > 0;
-            const bIsConcluded = b.status !== 'parcial' && bLabels.length > 0;
+            const aIsConcluded = a.status === 'concluido' || (a.status !== 'parcial' && (JSON.parse(a.scanned_labels || '[]')).length > 0);
+            const bIsConcluded = b.status === 'concluido' || (b.status !== 'parcial' && (JSON.parse(b.scanned_labels || '[]')).length > 0);
             if (aIsConcluded !== bIsConcluded) return aIsConcluded ? 1 : -1;
             return new Date(a.created_at) - new Date(b.created_at);
         });
@@ -1105,7 +1103,7 @@ const montagem = {
         ctx.textAlign = 'center';
         let fontSize = 22;
         ctx.font = `bold ${fontSize}px Arial`;
-        let evtName = eventName || "Evento Não Definido";
+        let evtName = (eventName || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
         
         // Encurtar nome do evento se for muito longo
         if (ctx.measureText(evtName).width > widthPx - 10) {
@@ -1287,7 +1285,7 @@ const montagem = {
 
             let fontSize = 22;
             ctx.font = `bold ${fontSize}px Arial`;
-            let evtName = a.event_name || "Evento Não Definido";
+            let evtName = (a.event_name || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
             if (ctx.measureText(evtName).width > widthPx - 10) {
                 fontSize = 16;
                 ctx.font = `bold ${fontSize}px Arial`;
@@ -1345,7 +1343,7 @@ const montagem = {
             ctx.textAlign = 'center';
             let fontSize = 22;
             ctx.font = `bold ${fontSize}px Arial`;
-            let evtName = a.event_name || "Evento Não Definido";
+            let evtName = (a.event_name || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
             if (ctx.measureText(evtName).width > widthPx - 10) {
                 fontSize = 16;
                 ctx.font = `bold ${fontSize}px Arial`;
@@ -1784,7 +1782,7 @@ const montagem = {
                     ctxSub.textAlign = 'center';
                     let fontSizeSub = 22;
                     ctxSub.font = `bold ${fontSizeSub}px Arial`;
-                    let evtNameSub = this.eventName || "Evento Não Definido";
+                    let evtNameSub = (this.eventName || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
                     if (ctxSub.measureText(evtNameSub).width > widthPx - 10) {
                         fontSizeSub = 16;
                         ctxSub.font = `bold ${fontSizeSub}px Arial`;
@@ -1826,7 +1824,7 @@ const montagem = {
 
                     let fontSize = 22;
                     ctx.font = `bold ${fontSize}px Arial`;
-                    let evtName = this.eventName || "Evento Não Definido";
+                    let evtName = (this.eventName || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
                     if (ctx.measureText(evtName).width > widthPx - 10) {
                         fontSize = 16;
                         ctx.font = `bold ${fontSize}px Arial`;

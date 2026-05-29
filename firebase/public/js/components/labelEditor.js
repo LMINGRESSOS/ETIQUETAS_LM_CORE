@@ -448,15 +448,8 @@ const labelEditor = {
                 const responseData = await response.json();
 
                 if (wasEditing) {
-                    // Edição (PUT) — só imprimir se dados físicos da etiqueta mudaram (não apenas status)
-                    const onlyStatusChanged = data.status && !this._labelDataChanged;
-                    if (!onlyStatusChanged) {
-                        if (responseData.label) {
-                            printLabel({ ...responseData.label, username: app.user.username });
-                        } else {
-                            printLabel({ ...data, username: app.user.username });
-                        }
-                    }
+                    // Edição (PUT) — não reimprimir etiqueta ao editar (mudança de status, etc.)
+                    // Para reimprimir, o usuário pode usar o botão de impressão dedicado
                 } else {
                     // Criação (POST) â€” responseData.labels contém lita gerada
                     if (responseData.labels && responseData.labels.length > 0) {
