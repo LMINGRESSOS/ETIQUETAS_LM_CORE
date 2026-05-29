@@ -266,10 +266,10 @@ const montagem = {
             return;
         }
 
-        // Ordenar: não-concluídos primeiro (criados primeiro no topo), concluídos por último
+        // Ordenar: não-concluídos primeiro (criados primeiro no topo), concluídos por último (mais recente por último)
         filteredData.sort((a, b) => {
-            const aIsConcluded = a.status === 'concluido' || (a.status !== 'parcial' && (JSON.parse(a.scanned_labels || '[]')).length > 0);
-            const bIsConcluded = b.status === 'concluido' || (b.status !== 'parcial' && (JSON.parse(b.scanned_labels || '[]')).length > 0);
+            const aIsConcluded = a.status === 'concluido';
+            const bIsConcluded = b.status === 'concluido';
             if (aIsConcluded !== bIsConcluded) return aIsConcluded ? 1 : -1;
             return new Date(a.created_at) - new Date(b.created_at);
         });
