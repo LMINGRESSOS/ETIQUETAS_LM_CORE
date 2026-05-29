@@ -101,7 +101,7 @@ router.get('/', async (req, res) => {
             SELECT a.*, u.username as created_by_username
             FROM assemblies a
             JOIN users u ON a.created_by = u.id
-            ORDER BY a.created_at DESC
+            ORDER BY a.created_at ASC
         `;
         const assemblies = await db.all(sql);
         

@@ -178,7 +178,7 @@ router.get('/', async (req, res) => {
             sql += ` WHERE ` + conditions.join(' AND ');
         }
 
-        sql += ` ORDER BY a.created_at DESC`;
+        sql += ` ORDER BY a.created_at ASC`;
         
         const assemblies = await db.all(sql, params);
         
