@@ -940,10 +940,13 @@ const montagem = {
         else if (t.includes('2')) bgColor = '#2c3e50';
         else if (t.includes('moeda') || t.includes('miuda')) bgColor = '#f1c40f';
 
+        const countAtual = this.scannedLabels.filter(l => (l.note_type || '').toLowerCase() === t).length;
+        const countFormatted = countAtual.toString().padStart(2, '0');
+
         const popup = document.createElement('div');
-        popup.innerHTML = `Você adicionou <strong>${noteType}</strong>`;
+        popup.innerHTML = `Você adicionou <strong>${noteType}</strong><div style="font-size: 2rem; text-align: center; margin-top: 5px; line-height: 1;">${countFormatted}</div>`;
         popup.style.position = 'fixed';
-        popup.style.bottom = '-50px';
+        popup.style.bottom = '-80px';
         popup.style.right = '20px';
         popup.style.backgroundColor = bgColor;
         popup.style.color = '#fff';
