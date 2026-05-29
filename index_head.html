@@ -21,8 +21,8 @@
       </div>
       <form id="loginForm">
         <div class="input-group">
-          <label for="username">Usu├írio</label>
-          <input type="text" id="username" placeholder="Digite seu usu├írio" required autocomplete="username">
+          <label for="username">Usuário</label>
+          <input type="text" id="username" placeholder="Digite seu usuário" required autocomplete="username">
         </div>
         <div class="input-group">
           <label for="password">Senha</label>
@@ -47,7 +47,7 @@
     </div>
   </div>
 
-  <!-- Aplica├º├úo Principal -->
+  <!-- Aplicação Principal -->
   <div id="appView" class="hidden app-layout">
     <!-- Menu Lateral (Sidebar) -->
     <aside class="sidebar" id="sidebar">
@@ -91,7 +91,7 @@
               <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
               <line x1="7" y1="7" x2="7.01" y2="7"></line>
             </svg>
-          </span> <span class="nav-item-text">Etiqueta (Gest├úo)</span>
+          </span> <span class="nav-item-text">Etiqueta (Gestão)</span>
         </button>
         <button class="nav-item" data-view="fluxo" onclick="app.switchTab('fluxo')">
           <span class="nav-icon">
@@ -111,7 +111,7 @@
         <button class="nav-item hidden" data-view="users" onclick="app.switchTab('users')" id="usersTab">
           <span class="nav-icon">
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          </span> <span class="nav-item-text">Usu├írios</span>
+          </span> <span class="nav-item-text">Usuários</span>
         </button>
         <button class="nav-item hidden" data-view="logs" onclick="app.switchTab('logs')" id="logsTab">
           <span class="nav-icon">
@@ -122,7 +122,7 @@
 
     </aside>
 
-    <!-- Conte├║do Principal -->
+    <!-- Conteúdo Principal -->
     <main class="main-content">
       <!-- Top Header (Menu Lateral Direita Superior) -->
       <header class="top-header" style="display: flex; justify-content: flex-end; align-items: center; height: 80px; padding: 0 2rem; gap: 1.5rem; border-bottom: 1px solid var(--border-color); background-color: var(--bg-card); box-sizing: border-box;">
@@ -137,19 +137,19 @@
 
       <div class="container">
       
-      <!-- View: C├ílculo Troco -->
+      <!-- View: Cálculo Troco -->
       <div id="calculoTrocoView" class="view-content hidden">
         <div class="card">
-          <h2>C├ílculo de Troco P/ Evento</h2>
+          <h2>Cálculo de Troco P/ Evento</h2>
           <div id="calculoTroco-container"></div>
         </div>
       </div>
 
-      <!-- View: Etiqueta (M├│dulo Etiqueta - mostra TODAS) -->
+      <!-- View: Etiqueta (Módulo Etiqueta - mostra TODAS) -->
       <div id="etiquetaView" class="view-content">
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-            <h2>M├│dulo de Etiquetas</h2>
+            <h2>Módulo de Etiquetas</h2>
             <button class="btn btn-primary" onclick="etiquetaModule.openCreateModal()">+ Nova Etiqueta</button>
           </div>
 
@@ -157,7 +157,7 @@
           <div class="filters">
             <div class="input-group">
               <label>Pesquisar</label>
-              <input type="text" id="etq-filterSearch" placeholder="ID, C├│digo ou Evento..."
+              <input type="text" id="etq-filterSearch" placeholder="ID, Código ou Evento..."
                 oninput="etiquetaModule.applyFilters()">
             </div>
             <div class="input-group">
@@ -180,7 +180,7 @@
               <input type="date" id="etq-filterEndDate" onchange="etiquetaModule.applyFilters()">
             </div>
             <div class="input-group hidden" id="etq-filterUserContainer">
-              <label>Usu├írio</label>
+              <label>Usuário</label>
               <select id="etq-filterUser" onchange="etiquetaModule.applyFilters()">
                 <option value="">Todos</option>
               </select>
@@ -188,7 +188,7 @@
             <div class="input-group hidden" id="etq-filterDeletedContainer">
               <label>Mostrar Removidas</label>
               <select id="etq-filterDeleted" onchange="etiquetaModule.applyFilters()">
-                <option value="false">N├úo</option>
+                <option value="false">Não</option>
                 <option value="true">Sim</option>
               </select>
             </div>
@@ -206,7 +206,7 @@
                 <option value="">Todos</option>
                 <option value="aguardando">Aguardando</option>
                 <option value="consumida">Consumida</option>
-                <option value="em reutilizacao">Em Reutiliza├º├úo</option>
+                <option value="em reutilizacao">Em Reutilização</option>
               </select>
             </div>
           </div>
@@ -229,15 +229,15 @@
                   <th style="text-align: center;">Evento</th>
                   <th>Tipo</th>
                   <th>Valor</th>
-                  <th>C├│digo</th>
-                  <th style="white-space: nowrap;">Data/Hora Gera├º├úo</th>
+                  <th>Código</th>
+                  <th style="white-space: nowrap;">Data/Hora Geração</th>
                   <th style="display: none;">Hora Condiz?</th>
                   <th style="display: none;">Hora da Sala</th>
-                  <th>Usu├írio</th>
+                  <th>Usuário</th>
                   <th>Origem</th>
-                  <th id="etq-printCountHeader" style="display: none;">Impress├Áes</th>
+                  <th id="etq-printCountHeader" style="display: none;">Impressões</th>
                   <th id="etq-statusHeader">Status</th>
-                  <th>A├º├Áes</th>
+                  <th>Ações</th>
                 </tr>
               </thead>
               <tbody id="etq-labelsTableBody">
@@ -254,13 +254,13 @@
       <!-- Painel flutuante de soma (Etiqueta) -->
       <div id="etq-selectionSumPanel" class="selection-sum-panel hidden">
         <div class="selection-sum-content">
-          <span class="selection-sum-label">­ƒÅÀ <span id="etq-selectionCount">0</span> selecionada(s)</span>
+          <span class="selection-sum-label">🏷 <span id="etq-selectionCount">0</span> selecionada(s)</span>
           <span class="selection-sum-value" onclick="calculator.open()" style="cursor: pointer;"
             title="Clique para abrir a calculadora">
-            Total: <strong id="etq-selectionTotal">R$ 0,00</strong> ­ƒº«
+            Total: <strong id="etq-selectionTotal">R$ 0,00</strong> 🧮
           </span>
           <button class="btn btn-secondary calc-clear-btn" onclick="etiquetaModule.clearSelection()"
-            title="Limpar Sele├º├úo">ÔØî</button>
+            title="Limpar Seleção">❌</button>
         </div>
       </div>
 
@@ -269,7 +269,7 @@
         <div class="card" id="clientes-list-section">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
             <h2>Parceiros B2B</h2>
-            <button class="btn btn-primary" onclick="clientesModule.openCreateModal()">Ô×ò Novo Parceiro</button>
+            <button class="btn btn-primary" onclick="clientesModule.openCreateModal()">➕ Novo Parceiro</button>
           </div>
           <div id="clientes-list-container">
             <!-- Lista de clientes vai aqui -->
@@ -279,23 +279,23 @@
         <div class="card hidden" id="clientes-profile-section" style="display: none;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
             <div style="display: flex; align-items: center; gap: 1rem;">
-              <button class="btn btn-secondary" onclick="clientesModule.closeClientProfile()">ÔùÇ Voltar</button>
+              <button class="btn btn-secondary" onclick="clientesModule.closeClientProfile()">◀ Voltar</button>
               <div>
                   <h2 id="profile-clientName" style="margin: 0;">Nome do Cliente</h2>
                   <p id="profile-clientCities" style="margin: 0; font-size: 0.9rem; color: var(--text-secondary);">Cidades</p>
               </div>
             </div>
             <div style="display: flex; gap: 0.5rem;">
-              <button class="btn" onclick="clientesModule.openEditModal()" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-color); padding: 0.5rem; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Editar Parceiro">Ô£Å</button>
-              <button id="btnDeleteClient" class="btn" style="background: transparent; border: 1px solid var(--error-color); color: var(--error-color); padding: 0.5rem; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Excluir Parceiro">­ƒùæ</button>
+              <button class="btn" onclick="clientesModule.openEditModal()" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-color); padding: 0.5rem; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Editar Parceiro">✏</button>
+              <button id="btnDeleteClient" class="btn" style="background: transparent; border: 1px solid var(--error-color); color: var(--error-color); padding: 0.5rem; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Excluir Parceiro">🗑</button>
             </div>
           </div>
           
           <div id="profile-stats">
-              <!-- M├®tricas v├úo aqui -->
+              <!-- Métricas vão aqui -->
           </div>
 
-          <h3 style="margin-top: 2rem; margin-bottom: 1rem;">Hist├│rico de Eventos</h3>
+          <h3 style="margin-top: 2rem; margin-bottom: 1rem;">Histórico de Eventos</h3>
           <div class="table-responsive">
             <table class="table">
                 <thead>
@@ -323,8 +323,8 @@
             <input type="text" id="cliente-modalNome" placeholder="Ex: Eventos Ltda" autocomplete="off">
           </div>
           <div class="input-group" style="margin-top: 0.5rem;">
-            <label>Cidades de Atua├º├úo</label>
-            <input type="text" id="cliente-modalCidades" placeholder="Ex: S├úo Paulo, Campinas" autocomplete="off">
+            <label>Cidades de Atuação</label>
+            <input type="text" id="cliente-modalCidades" placeholder="Ex: São Paulo, Campinas" autocomplete="off">
           </div>
           
           <div style="display: flex; gap: 0.5rem; margin-top: 1.5rem;">
@@ -339,25 +339,25 @@
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
             <div style="display: flex; align-items: center; gap: 1rem;">
-              <button class="btn btn-secondary" onclick="b2b.backToClients()">ÔùÇ Voltar</button>
+              <button class="btn btn-secondary" onclick="b2b.backToClients()">◀ Voltar</button>
               <h2 style="margin: 0;">Parceiro: <span id="b2bPartnerName" style="color: var(--primary);"></span></h2>
-              <button class="btn" onclick="b2b.editCurrentPartner()" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-color); padding: 0.5rem; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Editar Parceiro">Ô£Å</button>
+              <button class="btn" onclick="b2b.editCurrentPartner()" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-color); padding: 0.5rem; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Editar Parceiro">✏</button>
             </div>
             <div style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
             <div style="display: flex; gap: 0.5rem; background: var(--bg-card); padding: 0.5rem; border-radius: 8px;">
               <div class="input-group" style="margin: 0; width: auto;">
-                <label>Per├¡odo R├ípido</label>
+                <label>Período Rápido</label>
                 <select id="b2bFilterPreset" onchange="b2b.applyPresetFilter()" style="padding: 0.4rem;">
                   <option value="semana_atual">Semana Atual (Seg-Dom)</option>
-                  <option value="semana_passada" selected>Semana Passada (Seg-Dom)</option>
+                  <option value="semana_passada">Semana Passada (Seg-Dom)</option>
                   <option value="semana">Esta Semana (Qua-Ter)</option>
-                  <option value="mes">Este M├¬s</option>
-                  <option value="ano">Este Ano</option>
+                  <option value="mes">Este Mês</option>
+                  <option value="ano" selected>Este Ano</option>
                   <option value="todos">Todos</option>
                 </select>
               </div>
               <div class="input-group" style="margin: 0;">
-                <label>Data In├¡cio</label>
+                <label>Data Início</label>
                 <input type="date" id="b2bFilterStartDate" onchange="b2b.loadPartnerData()">
               </div>
               <div class="input-group" style="margin: 0;">
@@ -375,7 +375,7 @@
               <div id="b2bKpiVolume" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">R$ 0,00</div>
             </div>
             <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--success-color);">
-              <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Troco M├®dio (Por Bloco)</div>
+              <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Média por caixa</div>
               <div id="b2bKpiTicket" style="font-size: 1.8rem; font-weight: 700; color: var(--success-color);">R$ 0,00</div>
             </div>
             <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--info);">
@@ -394,11 +394,11 @@
             <!-- Renderizado via JS -->
           </div>
 
-          <!-- Hist├│rico de Eventos B2B -->
+          <!-- Histórico de Eventos B2B -->
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
             <h3 style="margin: 0;">Extrato de Trocos</h3>
             <div style="display: flex; align-items: center; gap: 0.5rem;">
-              <input type="text" id="b2bEventSearch" class="form-control" placeholder="­ƒöì Pesquisar evento..." style="width: 250px; padding: 0.4rem 0.6rem; font-size: 0.85rem;" oninput="b2b.filterHistory()">
+              <input type="text" id="b2bEventSearch" class="form-control" placeholder="🔍 Pesquisar evento..." style="width: 250px; padding: 0.4rem 0.6rem; font-size: 0.85rem;" oninput="b2b.filterHistory()">
             </div>
           </div>
           <div style="overflow-x: auto;">
@@ -425,7 +425,7 @@
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
             <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-              <h2 style="margin: 0;">M├│dulo de Desmontagem</h2>
+              <h2 style="margin: 0;">Módulo de Desmontagem</h2>
               <div style="display: flex; gap: 1rem; align-items: center;">
                 <div style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color);">
                   <strong style="color: var(--success-color);">Desmontados:</strong> <span id="desmontagemDesmontadosCount" style="font-weight: bold;">0</span>
@@ -449,7 +449,7 @@
                   <label style="margin: 0; font-size: 0.85rem;"><strong>Etiquetas:</strong></label>
                   <span id="desmontagemEtiquetasTotal" style="font-size: 1rem; font-weight: bold; color: var(--primary);">R$ 0,00</span>
                 </div>
-                <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Total que est├í sendo devolvido do evento">
+                <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Total que está sendo devolvido do evento">
                   <label style="margin: 0; font-size: 0.85rem;"><strong>Desmontado:</strong></label>
                   <span id="desmontagemTotalValue" style="font-size: 1rem; font-weight: bold;">R$ 0,00</span>
                 </div>
@@ -459,7 +459,7 @@
                 </div>
               </div>
             </div>
-            <button id="btnStartDesmontagem" class="btn btn-primary" onclick="desmontagem.start()">ÔûÂ Iniciar Desmontagem</button>
+            <button id="btnStartDesmontagem" class="btn btn-primary" onclick="desmontagem.start()">▶ Iniciar Desmontagem</button>
           </div>
 
           <div id="desmontagemHistoryContainer">
@@ -471,12 +471,12 @@
               </div>
               <div class="input-group" style="flex: unset; width: auto;"><label>Filtrar por</label><select id="desmontagemFilterDateType" onchange="desmontagem.applyPresetFilter()"><option value="montagem" selected>Data de Montagem</option><option value="desmontagem">Data de Desmontagem</option></select></div>
               <div class="input-group" style="flex: unset; width: auto;">
-                <label>Per├¡odo R├ípido</label>
+                <label>Período Rápido</label>
                 <select id="desmontagemFilterPreset" onchange="desmontagem.applyPresetFilter()">
                   <option value="semana_atual">Semana Atual (Seg-Dom)</option>
                   <option value="semana_passada" selected>Semana Passada (Seg-Dom)</option>
                   <option value="semana">Esta Semana (Qua-Ter)</option>
-                  <option value="mes">Este M├¬s</option>
+                  <option value="mes">Este Mês</option>
                   <option value="todos">Todos</option>
                 </select>
               </div>
@@ -507,19 +507,19 @@
                   <th style="text-align: center;">Data</th>
                   <th style="text-align: center;">Evento</th>
                   <th style="text-align: center;">Qtd. Etiquetas</th>
-                  <th style="text-align: center;">Respons├ível</th>
+                  <th style="text-align: center;">Responsável</th>
                   <th style="text-align: center;">Total</th>
                   <th style="text-align: center;">Status</th>
-                  <th style="text-align: center;">A├º├Áes</th>
+                  <th style="text-align: center;">Ações</th>
                 </tr>
               </thead>
               <tbody id="desmontagemHistoryTableBody">
-                <tr><td colspan="7" class="text-center text-muted">Carregando hist├│rico...</td></tr>
+                <tr><td colspan="7" class="text-center text-muted">Carregando histórico...</td></tr>
               </tbody>
             </table>
           </div>
 
-          <!-- ├ürea de Desmontagem Ativa (hidden por padr├úo) -->
+          <!-- Área de Desmontagem Ativa (hidden por padrão) -->
           <div id="desmontagemContent" class="hidden" style="display: flex; flex-direction: column; height: 100%;">
             <div style="display: grid; grid-template-columns: 1fr 1.5fr; gap: 1.5rem; flex: 1; min-height: 0; margin-top: 0.5rem;">
               
@@ -530,7 +530,7 @@
 
                 <!-- Troco Avulso (entradas pontuais) -->
                 <div style="background: var(--bg-surface); border-radius: 8px; border: 1px solid var(--border-color); padding: 0.8rem;">
-                  <h4 style="margin: 0 0 0.5rem 0; font-size: 0.95rem; color: var(--text-color);">­ƒÆ░ Troco Avulso</h4>
+                  <h4 style="margin: 0 0 0.5rem 0; font-size: 0.95rem; color: var(--text-color);">💰 Troco Avulso</h4>
                   <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <input type="number" id="desmontagemTrocoAvulsoInput" class="form-control" step="0.01" min="0" placeholder="Valor R$" style="flex: 1; padding: 0.4rem;" onkeydown="if(event.key==='Enter'){event.preventDefault(); desmontagem.addLooseChange();}">
                     <button id="desmontagemTrocoAvulsoBtn" class="btn btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem; white-space: nowrap;" onclick="desmontagem.addLooseChange()" onkeydown="if(event.key==='Tab'){event.preventDefault(); document.getElementById('desmontagemTrocoAvulsoInput').focus();}">+ Adicionar</button>
@@ -543,12 +543,12 @@
                 </div>
                 
                 <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
-                  <button class="btn btn-error" style="flex: 1; padding: 0.6rem; font-size: 0.85rem;" onclick="desmontagem.stop()">­ƒøæ Cancelar (Sair)</button>
-                  <button class="btn btn-primary" style="flex: 1; padding: 0.6rem; font-size: 0.85rem;" onclick="desmontagem.novaEtiqueta()">­ƒÅÀ Nova Manual</button>
+                  <button class="btn btn-error" style="flex: 1; padding: 0.6rem; font-size: 0.85rem;" onclick="desmontagem.stop()">🛑 Cancelar (Sair)</button>
+                  <button class="btn btn-primary" style="flex: 1; padding: 0.6rem; font-size: 0.85rem;" onclick="desmontagem.novaEtiqueta()">🏷 Nova Manual</button>
                 </div>
                 <div style="display: flex; gap: 0.5rem;">
-                  <button class="btn" style="flex: 1; padding: 0.8rem; font-size: 0.9rem; font-weight: bold; background-color: var(--warning-color); color: #000;" onclick="desmontagem.save(false)">ÔÅ© Pausar (Salvar Parcial)</button>
-                  <button class="btn btn-success" style="flex: 1; padding: 0.8rem; font-size: 0.9rem; font-weight: bold;" onclick="desmontagem.save(true)">Ô£à Concluir Desmontagem</button>
+                  <button class="btn" style="flex: 1; padding: 0.8rem; font-size: 0.9rem; font-weight: bold; background-color: var(--warning-color); color: #000;" onclick="desmontagem.save(false)">⏸ Pausar (Salvar Parcial)</button>
+                  <button class="btn btn-success" style="flex: 1; padding: 0.8rem; font-size: 0.9rem; font-weight: bold;" onclick="desmontagem.save(true)">✅ Concluir Desmontagem</button>
                 </div>
               </div>
 
@@ -559,15 +559,16 @@
                   <table id="desmontagemTable" style="margin: 0; width: 100%; white-space: nowrap;">
                     <thead>
                       <tr style="position: sticky; top: 0; background: var(--bg-card); z-index: 1;">
-                        <th style="padding: 0.5rem;">ID / C├│digo</th>
+                        <th style="padding: 0.5rem;">ID / Código</th>
                         <th style="padding: 0.5rem;">Tipo</th>
                         <th style="padding: 0.5rem;">Valor</th>
-                        <th style="text-align: center; padding: 0.5rem;">A├º├úo</th>
+                        <th style="padding: 0.5rem;">Hora Desmonte</th>
+                        <th style="text-align: center; padding: 0.5rem;">Ação</th>
                       </tr>
                     </thead>
                     <tbody id="desmontagemTableBody">
                       <tr>
-                        <td colspan="4" class="text-center text-muted" style="padding: 1rem; white-space: normal;">Nenhuma etiqueta lida ainda.</td>
+                        <td colspan="5" class="text-center text-muted" style="padding: 1rem; white-space: normal;">Nenhuma etiqueta lida ainda.</td>
                       </tr>
                     </tbody>
                   </table>
@@ -584,7 +585,7 @@
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
             <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
-              <h2 style="margin: 0;">M├│dulo de Montagem</h2>
+              <h2 style="margin: 0;">Módulo de Montagem</h2>
               <div style="display: flex; gap: 1rem; align-items: center;">
                 <div style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color);">
                   <strong style="color: var(--warning-color);">Aguardando:</strong> <span id="montagemAguardandoCount" style="font-weight: bold;">0</span>
@@ -606,27 +607,38 @@
                 </div>
                 <div style="font-size: 0.9rem;">
                   <strong>Caixas:</strong> <span id="montagemBoxCount" style="color: var(--warning-color); font-weight: bold; font-size: 1.1rem;">0</span>
-                  <strong style="margin-left: 1rem;">Total:</strong> <span id="montagemTotalValue" style="font-size: 1.1rem; font-weight: bold; color: var(--success-color);">R$ 0,00</span>
+                  <strong style="margin-left: 1rem;">Montado:</strong> <span id="montagemTotalValue" style="font-size: 1.1rem; font-weight: bold; color: var(--success-color);">R$ 0,00</span>
+                  <span id="montagemHeaderPrevistoContainer" class="hidden" style="margin-left: 1rem;">
+                    <strong>Previsto:</strong> <span id="montagemHeaderPrevistoValue" style="font-size: 1.1rem; font-weight: bold; color: var(--text-muted);">R$ 0,00</span>
+                  </span>
                 </div>
               </div>
             </div>
-            <button id="btnStartMontagem" class="btn btn-primary" onclick="montagem.start()" style="display: none;">ÔûÂ Iniciar Montagem</button>
+            <button id="btnStartMontagem" class="btn btn-primary" onclick="montagem.start()" style="display: none;">▶ Iniciar Montagem</button>
           </div>
 
           <div id="montagemHistoryContainer">
-            <div class="filters" style="margin-top: 1rem; margin-bottom: 1rem;">
+            
+            <div id="montagemPrevisaoSummaryContainer" style="display: none; margin-bottom: 1rem; padding: 0.5rem 1rem; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                <strong style="color: var(--text-color); font-size: 0.9rem;">Resumo de Previsões (Aguardando):</strong>
+                <div id="montagemPrevisaoSummaryItems" style="display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.9rem;">
+                    <!-- Preenchido via JS -->
+                </div>
+            </div>
+
+            <div class="filters" style="margin-top: 0; margin-bottom: 1rem;">
               <div class="input-group" style="flex: unset; width: auto; min-width: 200px;">
                 <label>Filtrar Evento</label>
                 <input type="text" id="montagemFilterEvent" list="montagemFilterEventList" class="form-control" placeholder="Todos os Eventos" autocomplete="off" style="padding: 0.4rem; min-width: 200px;" oninput="montagem.renderAssemblies()">
                 <datalist id="montagemFilterEventList"></datalist>
               </div>
               <div class="input-group" style="flex: unset; width: auto;">
-                <label>Per├¡odo R├ípido</label>
+                <label>Período Rápido</label>
                 <select id="montagemFilterPreset" onchange="montagem.applyPresetFilter()">
                   <option value="semana_atual" selected>Semana Atual (Seg-Dom)</option>
                   <option value="semana_passada">Semana Passada (Seg-Dom)</option>
                   <option value="semana">Esta Semana (Qua-Ter)</option>
-                  <option value="mes">Este M├¬s</option>
+                  <option value="mes">Este Mês</option>
                   <option value="todos">Todos</option>
                 </select>
               </div>
@@ -645,13 +657,13 @@
                 <tr>
                   <th style="text-align: center;">Data</th>
                   <th style="text-align: center;">Evento</th>
-                  <th style="text-align: center;">Respons├ível</th>
+                  <th style="text-align: center;">Responsável</th>
                   <th style="text-align: center;">Qtd. Etiquetas</th>
                   <th style="text-align: center;">Caixas</th>
                   <th style="text-align: center;">Fotos</th>
                   <th style="text-align: center;">Total</th>
                   <th style="text-align: center;">Status</th>
-                  <th style="text-align: center;">A├º├Áes</th>
+                  <th style="text-align: center;">Ações</th>
                 </tr>
               </thead>
               <tbody id="montagemHistoryTableBody">
@@ -662,17 +674,17 @@
 
           <div id="montagemContent" class="hidden" style="display: flex; flex-direction: column; height: 100%;">
 
-            <!-- Meta de Troco (Previs├úo do C├ílculo de Troco) -->
+            <!-- Meta de Troco (Previsão do Cálculo de Troco) -->
             <div id="montagemMetaContainer" class="hidden" style="margin-bottom: 1rem; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                <strong style="font-size: 0.9rem;">­ƒÄ» Meta de Troco (Previs├úo)</strong>
+                <strong style="font-size: 0.9rem;">🎯 Meta de Troco (Previsão)</strong>
                 <span id="montagemMetaTotal" style="font-size: 0.85rem; color: var(--text-muted);"></span>
               </div>
               <div id="montagemMetaBody"></div>
             </div>
 
             <div id="montagemBoxTotalsContainer" style="display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; padding: 0.5rem; background: var(--bg-card); border-radius: 8px; min-height: 40px; align-items: center;">
-                <span class="text-muted" style="font-size: 0.85rem;">Subtotais aparecer├úo aqui ao fechar caixas...</span>
+                <span class="text-muted" style="font-size: 0.85rem;">Subtotais aparecerão aqui ao fechar caixas...</span>
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 1.5rem; flex: 1; min-height: 0;">
@@ -683,10 +695,10 @@
                     <input type="text" id="montagemScannerInput" class="form-control" placeholder="Clique e bipe..." style="width: 100%; text-align: center; font-size: 1.1rem; padding: 0.6rem; border-color: var(--primary); font-weight: bold;" autocomplete="off">
                   </div>
                   <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                    <button class="btn btn-error" style="flex: 1; min-width: 80px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.stop()">­ƒøæ Parar</button>
-                    <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.fecharCaixa()">­ƒôª Fechar Caixa</button>
-                    <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem; border: 1px solid var(--warning-color); color: var(--warning-color);" onclick="montagem.abrirCaixa()">­ƒôª Reabrir Caixa</button>
-                    <button class="btn btn-success" style="flex: 1.5; min-width: 120px; padding: 0.6rem; font-size: 0.85rem; font-weight: bold;" onclick="montagem.save()">Ô£à Concluir Troco</button>
+                    <button class="btn btn-error" style="flex: 1; min-width: 80px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.stop()">🛑 Parar</button>
+                    <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.fecharCaixa()">📦 Fechar Caixa</button>
+                    <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem; border: 1px solid var(--warning-color); color: var(--warning-color);" onclick="montagem.abrirCaixa()">📦 Reabrir Caixa</button>
+                    <button class="btn btn-success" style="flex: 1.5; min-width: 120px; padding: 0.6rem; font-size: 0.85rem; font-weight: bold;" onclick="montagem.concluirMontagem()">📦 Concluir Troco</button>
                   </div>
                 </div>
               </div>
@@ -695,15 +707,18 @@
               <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 1.5rem; flex: 1; min-height: 0;">
                 <!-- Coluna Esquerda: Lista de Etiquetas -->
                 <div class="scanned-list-container" style="display: flex; flex-direction: column; height: calc(100vh - 400px);">
-                  <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">Etiquetas Lidas (<span id="montagemCount">0</span>)</h3>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <h3 style="margin: 0; font-size: 1.1rem;">Etiquetas Lidas (<span id="montagemCount">0</span>)</h3>
+                    <input type="text" id="montagemSearchLidas" class="form-control" placeholder="Pesquisar..." style="padding: 0.3rem 0.5rem; font-size: 0.85rem; width: 150px;" oninput="montagem.updateTable()">
+                  </div>
                   <div style="flex: 1; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-surface);">
                     <table id="montagemTable" style="margin: 0; width: 100%; white-space: nowrap;">
                       <thead>
                         <tr style="position: sticky; top: 0; background: var(--bg-card); z-index: 1;">
-                          <th style="padding: 0.5rem;">ID / C├│digo</th>
+                          <th style="padding: 0.5rem;">ID / Código</th>
                           <th style="padding: 0.5rem;">Tipo</th>
                           <th style="padding: 0.5rem;">Valor</th>
-                          <th style="text-align: center; padding: 0.5rem;">A├º├úo</th>
+                          <th style="text-align: center; padding: 0.5rem;">Ação</th>
                         </tr>
                       </thead>
                       <tbody id="montagemTableBody">
@@ -717,7 +732,7 @@
 
                 <!-- Coluna Direita: Troco Avulso -->
                 <div id="montagemLooseChangeContainer" style="display: flex; flex-direction: column; gap: 0.5rem; background: var(--bg-surface); border-radius: 8px; border: 1px solid var(--border-color); padding: 1rem; height: calc(100vh - 400px); overflow-y: auto;">
-                    <h4 style="margin: 0 0 0.5rem 0; font-size: 0.95rem; color: var(--text-color);">­ƒÆ░ Troco Avulso</h4>
+                    <h4 style="margin: 0 0 0.5rem 0; font-size: 0.95rem; color: var(--text-color);">💰 Troco Avulso</h4>
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
                         <input type="number" id="montagemTrocoAvulsoInput" class="form-control" step="0.01" min="0" placeholder="Valor R$" style="flex: 1; padding: 0.4rem;" onkeydown="if(event.key==='Enter'){event.preventDefault(); montagem.addLooseChange();}">
                         <button class="btn btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.85rem; white-space: nowrap;" onclick="montagem.addLooseChange()">+ Adicionar</button>
@@ -734,17 +749,17 @@
       <div id="blocagemView" class="view-content hidden">
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-            <h2>M├│dulo de Blocagem</h2>
+            <h2>Módulo de Blocagem</h2>
             <div style="display: flex; align-items: center; gap: 0.5rem;">
-              <input type="month" id="blocagemMonth" class="form-control" onchange="blocagem.load()" style="padding: 0.4rem 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); font-weight: 600; cursor: pointer; color: var(--text-primary); background-color: var(--bg-surface);" title="Selecionar M├¬s">
-              <button class="btn btn-secondary" onclick="blocagem.downloadTemplate()" title="Baixar modelo em Excel">­ƒôÑ Baixar Modelo</button>
-              <button class="btn btn-primary" onclick="blocagem.openUpload()" title="Importar previs├úo via Excel">­ƒôñ Importar Previs├úo</button>
-              <button class="btn btn-secondary" onclick="blocagem.load()" title="Atualizar">­ƒöä</button>
+              <input type="month" id="blocagemMonth" class="form-control" onchange="blocagem.load()" style="padding: 0.4rem 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); font-weight: 600; cursor: pointer; color: var(--text-primary); background-color: var(--bg-surface);" title="Selecionar Mês">
+              <button class="btn btn-secondary" onclick="blocagem.downloadTemplate()" title="Baixar modelo em Excel">📥 Baixar Modelo</button>
+              <button class="btn btn-primary" onclick="blocagem.openUpload()" title="Importar previsão via Excel">📤 Importar Previsão</button>
+              <button class="btn btn-secondary" onclick="blocagem.load()" title="Atualizar">🔄</button>
               <input type="file" id="blocagemExcelInput" accept=".xlsx,.xls,.csv" style="display: none;" onchange="blocagem.handleExcelUpload(event)">
             </div>
           </div>
 
-          <!-- Info da previs├úo -->
+          <!-- Info da previsão -->
           <div id="blocagemPrevisaoInfo" style="margin-bottom: 1rem;"></div>
 
           <!-- Cards resumo -->
@@ -760,7 +775,7 @@
                   <th style="text-align: center;">Qtd. Sistema</th>
                   <th style="text-align: center;">Em Montagem</th>
                   <th style="text-align: center;">Qtd. Previsto</th>
-                  <th style="text-align: center;">Diferen├ºa</th>
+                  <th style="text-align: center;">Diferença</th>
                 </tr>
               </thead>
               <tbody id="blocagemTableBody">
@@ -780,18 +795,18 @@
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
             <h2>Fluxo Financeiro</h2>
-            <button class="btn btn-secondary" onclick="fluxo.load()" title="Atualizar">­ƒöä</button>
+            <button class="btn btn-secondary" onclick="fluxo.load()" title="Atualizar">🔄</button>
           </div>
 
           <!-- Filtros -->
           <div class="filters" style="margin-bottom: 1.5rem;">
             <div class="input-group" style="flex: unset; width: auto;">
-              <label>Per├¡odo R├ípido</label>
+              <label>Período Rápido</label>
               <select id="fluxoFilterPreset" onchange="fluxo.applyPresetFilter()">
                   <option value="semana_atual">Semana Atual (Seg-Dom)</option>
                   <option value="semana_passada" selected>Semana Passada (Seg-Dom)</option>
                   <option value="semana">Esta Semana (Qua-Ter)</option>
-                  <option value="mes">Este M├¬s</option>
+                  <option value="mes">Este Mês</option>
                   <option value="todos">Todos</option>
                 </select>
             </div>
@@ -816,7 +831,7 @@
               <div id="fluxoTotalDesmontado" style="font-size: 1.8rem; font-weight: 700; color: var(--success-color);">R$ 0,00</div>
             </div>
             <div id="fluxoCardSaldo" style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; color: white; transition: background 0.3s;">
-              <div style="font-size: 0.85rem; opacity: 0.85; font-weight: 600; text-transform: uppercase;">Diferen├ºa</div>
+              <div style="font-size: 0.85rem; opacity: 0.85; font-weight: 600; text-transform: uppercase;">Diferença</div>
               <div id="fluxoTotalSaldo" style="font-size: 1.8rem; font-weight: 700;">R$ 0,00</div>
             </div>
           </div>
@@ -827,10 +842,10 @@
               <thead>
                 <tr>
                   <th style="text-align: center;">Evento</th>
-                  <th style="text-align: right;">Montado (Sa├¡da)</th>
+                  <th style="text-align: right;">Montado (Saída)</th>
                   <th style="text-align: right;">Desmontado (Retorno)</th>
-                  <th style="text-align: right;">Diferen├ºa</th>
-                  <th style="text-align: center;">Observa├º├úo</th>
+                  <th style="text-align: right;">Diferença</th>
+                  <th style="text-align: center;">Observação</th>
                 </tr>
               </thead>
               <tbody id="fluxoTableBody">
@@ -843,22 +858,22 @@
         </div>
       </div>
 
-      <!-- View: Usu├írios (apenas Master) -->
+      <!-- View: Usuários (apenas Master) -->
       <div id="usersView" class="view-content hidden">
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-            <h2>Gerenciamento de Usu├írios</h2>
-            <button class="btn btn-primary" onclick="userManagement.openModal()">+ Novo Usu├írio</button>
+            <h2>Gerenciamento de Usuários</h2>
+            <button class="btn btn-primary" onclick="userManagement.openModal()">+ Novo Usuário</button>
           </div>
 
           <table id="usersTable">
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Usu├írio</th>
+                <th>Usuário</th>
                 <th>Perfil</th>
                 <th>Criado em</th>
-                <th>A├º├Áes</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody id="usersTableBody">
@@ -878,7 +893,7 @@
           <!-- Filtros -->
           <div class="filters">
             <div class="input-group">
-              <label>A├º├úo</label>
+              <label>Ação</label>
               <select id="filterAction" onchange="auditLogs.applyFilters()">
                 <option value="">Todas</option>
                 <option value="login">Login</option>
@@ -893,7 +908,7 @@
               <select id="filterEntityType" onchange="auditLogs.applyFilters()">
                 <option value="">Todos</option>
                 <option value="label">Etiqueta</option>
-                <option value="user">Usu├írio</option>
+                <option value="user">Usuário</option>
               </select>
             </div>
             <div class="input-group">
@@ -911,11 +926,11 @@
               <thead>
                 <tr>
                   <th>Data/Hora</th>
-                  <th>Usu├írio</th>
-                  <th>A├º├úo</th>
+                  <th>Usuário</th>
+                  <th>Ação</th>
                   <th>Tipo</th>
                   <th>ID</th>
-                  <th>Altera├º├Áes</th>
+                  <th>Alterações</th>
                 </tr>
               </thead>
               <tbody id="logsTableBody">
@@ -971,28 +986,28 @@
         </div>
 
         <div class="input-group">
-          <label>Data/Hora de Gera├º├úo</label>
+          <label>Data/Hora de Geração</label>
           <input type="datetime-local" id="generationDatetime" readonly style="background: var(--bg-secondary);" step="1">
         </div>
 
         <div class="input-group">
-          <label>O hor├írio condiz com o rel├│gio da sala? *</label>
+          <label>O horário condiz com o relógio da sala? *</label>
           <div class="radio-group">
             <div class="radio-option">
               <input type="radio" id="timeYes" name="time_matches" value="true" required
                 onchange="labelEditor.toggleRoomTime(true)">
-              <label for="timeYes">Ô£à Sim</label>
+              <label for="timeYes">✅ Sim</label>
             </div>
             <div class="radio-option">
               <input type="radio" id="timeNo" name="time_matches" value="false"
                 onchange="labelEditor.toggleRoomTime(false)">
-              <label for="timeNo">ÔØî N├úo</label>
+              <label for="timeNo">❌ Não</label>
             </div>
           </div>
         </div>
 
         <div class="input-group hidden" id="roomTimeGroup">
-          <label>Qual era a hora do rel├│gio da sala? *</label>
+          <label>Qual era a hora do relógio da sala? *</label>
           <input type="time" id="roomTime" placeholder="Ex: 14:30">
         </div>
 
@@ -1008,6 +1023,16 @@
           <input type="text" id="eventName" placeholder="Ex: Evento XYZ" maxlength="18">
         </div>
 
+        <div class="input-group hidden" id="labelStatusGroup">
+          <label>Status da Etiqueta *</label>
+          <select id="labelStatus" name="status">
+            <option value="aguardando">Aguardando</option>
+            <option value="consumida">Consumida</option>
+            <option value="em reutilizacao">Em Reutiliza&ccedil;&atilde;o</option>
+            <option value="montada">Montada</option>
+          </select>
+        </div>
+
         <div id="labelFormError" class="alert alert-error hidden"></div>
 
         <div style="display: flex; gap: 1rem;">
@@ -1018,41 +1043,41 @@
     </div>
   </div>
 
-  <!-- Modal: Justificativa de Exclus├úo -->
+  <!-- Modal: Justificativa de Exclusão -->
   <div id="deleteReasonModal" class="modal">
     <div class="modal-content" style="max-width: 400px;">
       <div class="modal-header">
-        <h2>ÔÜá Justificar Exclus├úo</h2>
+        <h2>⚠ Justificar Exclusão</h2>
         <button class="close-btn" onclick="dashboard.closeDeleteModal()">&times;</button>
       </div>
       <div class="input-group">
-        <label>Motivo da exclus├úo *</label>
-        <textarea id="deleteReason" rows="3" placeholder="Informe o motivo da exclus├úo..."
+        <label>Motivo da exclusão *</label>
+        <textarea id="deleteReason" rows="3" placeholder="Informe o motivo da exclusão..."
           style="width: 100%; resize: vertical;"></textarea>
       </div>
       <div id="deleteReasonError" class="alert alert-error hidden"></div>
       <div style="display: flex; gap: 1rem; margin-top: 1rem;">
-        <button class="btn btn-error" style="flex: 1;" onclick="dashboard.confirmDelete()">Confirmar Exclus├úo</button>
+        <button class="btn btn-error" style="flex: 1;" onclick="dashboard.confirmDelete()">Confirmar Exclusão</button>
         <button class="btn btn-secondary" onclick="dashboard.closeDeleteModal()">Cancelar</button>
       </div>
     </div>
   </div>
 
-  <!-- Modal: Justificativa de Exclus├úo (Etiqueta) -->
+  <!-- Modal: Justificativa de Exclusão (Etiqueta) -->
   <div id="etq-deleteReasonModal" class="modal">
     <div class="modal-content" style="max-width: 400px;">
       <div class="modal-header">
-        <h2>ÔÜá Justificar Exclus├úo</h2>
+        <h2>⚠ Justificar Exclusão</h2>
         <button class="close-btn" onclick="etiquetaModule.closeDeleteModal()">&times;</button>
       </div>
       <div class="input-group">
-        <label>Motivo da exclus├úo *</label>
-        <textarea id="etq-deleteReason" rows="3" placeholder="Informe o motivo da exclus├úo..."
+        <label>Motivo da exclusão *</label>
+        <textarea id="etq-deleteReason" rows="3" placeholder="Informe o motivo da exclusão..."
           style="width: 100%; resize: vertical;"></textarea>
       </div>
       <div id="etq-deleteReasonError" class="alert alert-error hidden"></div>
       <div style="display: flex; gap: 1rem; margin-top: 1rem;">
-        <button class="btn btn-error" style="flex: 1;" onclick="etiquetaModule.confirmDelete()">Confirmar Exclus├úo</button>
+        <button class="btn btn-error" style="flex: 1;" onclick="etiquetaModule.confirmDelete()">Confirmar Exclusão</button>
         <button class="btn btn-secondary" onclick="etiquetaModule.closeDeleteModal()">Cancelar</button>
       </div>
     </div>
@@ -1064,12 +1089,12 @@
   <div id="montagemEventModal" class="modal">
     <div class="modal-content" style="max-width: 400px;">
       <div class="modal-header">
-        <h2>ÔûÂ Iniciar Montagem</h2>
+        <h2>▶ Iniciar Montagem</h2>
         <button class="close-btn" onclick="montagem.closeModal()">&times;</button>
       </div>
       <div class="input-group">
         <label>Qual o nome do evento? *</label>
-        <input type="text" id="montagemEventInput" placeholder="Ex: Casamento Jo├úo e Maria" required autocomplete="off" maxlength="18">
+        <input type="text" id="montagemEventInput" placeholder="Ex: Casamento João e Maria" required autocomplete="off" maxlength="18">
       </div>
       <div id="montagemEventError" class="alert alert-error hidden"></div>
       <div style="display: flex; gap: 1rem; margin-top: 1rem;">
@@ -1083,7 +1108,7 @@
   <div id="desmontagemEventModal" class="modal">
     <div class="modal-content" style="max-width: 400px;">
       <div class="modal-header">
-        <h2>ÔûÂ Iniciar Desmontagem</h2>
+        <h2>▶ Iniciar Desmontagem</h2>
         <button class="close-btn" onclick="desmontagem.closeModal()">&times;</button>
       </div>
       <div class="input-group">
@@ -1093,7 +1118,7 @@
         </select>
         <label style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; cursor: pointer; font-size: 0.9rem;">
           <input type="checkbox" id="desmontagemShowFinalized" onchange="desmontagem.populateSelect()">
-          Mostrar trocos j├í finalizados (Edi├º├úo)
+          Mostrar trocos já finalizados (Edição)
         </label>
       </div>
       <div id="desmontagemEventError" class="alert alert-error hidden"></div>
@@ -1104,16 +1129,16 @@
     </div>
   </div>
 
-  <!-- Modal: Novo Usu├írio -->
+  <!-- Modal: Novo Usuário -->
   <div id="userModal" class="modal">
     <div class="modal-content">
       <div class="modal-header">
-        <h2>Novo Usu├írio</h2>
+        <h2>Novo Usuário</h2>
         <button class="close-btn" onclick="userManagement.closeModal()">&times;</button>
       </div>
       <form id="userForm">
         <div class="input-group">
-          <label>Nome de Usu├írio *</label>
+          <label>Nome de Usuário *</label>
           <input type="text" id="newUsername" required autocomplete="off">
         </div>
 
@@ -1139,7 +1164,7 @@
         <div id="userFormError" class="alert alert-error hidden"></div>
 
         <div style="display: flex; gap: 1rem;">
-          <button type="submit" class="btn btn-success" style="flex: 1;">Criar Usu├írio</button>
+          <button type="submit" class="btn btn-success" style="flex: 1;">Criar Usuário</button>
           <button type="button" class="btn btn-secondary" onclick="userManagement.closeModal()">Cancelar</button>
         </div>
       </form>
@@ -1149,12 +1174,12 @@
   <!-- Modal de Inatividade -->
   <div id="inactivityModal" class="modal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.7); align-items:center; justify-content:center;">
     <div class="card" style="max-width:420px; width:90%; text-align:center; padding:2rem; border: 2px solid var(--primary);">
-      <div style="font-size:3rem; margin-bottom:1rem;">ÔÜá</div>
-      <h2 style="margin-bottom:0.5rem;">Sess├úo Inativa</h2>
-      <p style="color:var(--text-muted); margin-bottom:1.5rem;">Voc├¬ est├í inativo h├í 2 horas. A sess├úo ser├í encerrada em:</p>
+      <div style="font-size:3rem; margin-bottom:1rem;">⚠</div>
+      <h2 style="margin-bottom:0.5rem;">Sessão Inativa</h2>
+      <p style="color:var(--text-muted); margin-bottom:1.5rem;">Você está inativo há 2 horas. A sessão será encerrada em:</p>
       <div id="inactivityCountdown" style="font-size:3rem; font-weight:700; color:var(--primary); margin-bottom:1.5rem;">30</div>
       <p style="color:var(--text-muted); font-size:0.875rem; margin-bottom:1.5rem;">segundos</p>
-      <button class="btn btn-primary" style="width:100%;" onclick="app.resetInactivityTimer()">Continuar Sess├úo</button>
+      <button class="btn btn-primary" style="width:100%;" onclick="app.resetInactivityTimer()">Continuar Sessão</button>
     </div>
   </div>
 
@@ -1162,16 +1187,40 @@
   <div id="blocagemAlertModal" class="modal">
     <div class="modal-content" style="max-width: 520px; zoom: 0.85;">
       <div class="modal-header">
-        <h2>ÔÜá Alerta de Blocagem</h2>
+        <h2>⚠ Alerta de Blocagem</h2>
         <button class="close-btn" onclick="app.closeBlocagemAlert()">&times;</button>
       </div>
       <p style="color: var(--text-muted); margin-bottom: 1rem;">
-        Os seguintes tipos est├úo <strong style="color: var(--error-color);">abaixo da previs├úo</strong> para <strong id="blocagemAlertMonth"></strong>:
+        Os seguintes tipos estão <strong style="color: var(--error-color);">abaixo da previsão</strong> para <strong id="blocagemAlertMonth"></strong>:
       </p>
       <div id="blocagemAlertBody"></div>
       <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
-        <button class="btn btn-primary" style="flex: 1;" onclick="app.closeBlocagemAlert(); app.switchTab('blocagem');">­ƒæÇ Ver Blocagem</button>
+        <button class="btn btn-primary" style="flex: 1;" onclick="app.closeBlocagemAlert(); app.switchTab('blocagem');">👀 Ver Blocagem</button>
         <button class="btn btn-secondary" onclick="app.closeBlocagemAlert()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Histórico da Etiqueta -->
+  <div id="labelHistoryModal" class="modal">
+    <div class="modal-content" style="max-width: 600px;">
+      <div class="modal-header">
+        <h2 id="labelHistoryModalTitle">Histórico da Etiqueta</h2>
+        <button class="close-btn" onclick="etiquetaModule.closeHistoryModal()">&times;</button>
+      </div>
+      <div style="overflow-x: auto; margin-top: 1rem;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+          <thead>
+            <tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-color);">
+              <th style="padding: 0.5rem; text-align: left;">Ação / Código</th>
+              <th style="padding: 0.5rem; text-align: left;">Data/Hora</th>
+              <th style="padding: 0.5rem; text-align: left;">Usuário</th>
+            </tr>
+          </thead>
+          <tbody id="labelHistoryTableBody">
+            <tr><td colspan="3" class="text-center">Carregando...</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -1189,13 +1238,13 @@
   <script src="/js/utils.js?v=114"></script>
   <script src="/js/components/login.js?v=113"></script>
   <script src="/js/components/dashboard.js?v=114"></script>
-  <script src="/js/components/labelEditor.js?v=113"></script>
+  <script src="/js/components/labelEditor.js?v=114"></script>
   <script src="/js/components/userManagement.js?v=113"></script>
   <script src="/js/components/auditLogs.js?v=113"></script>
   <script src="/js/components/calculator.js?v=124"></script>
-  <script src="/js/components/blocagem.js?v=125"></script>
+  <script src="/js/components/blocagem.js?v=126"></script>
   <script src="/js/components/desmontagem.js?v=126"></script>
-  <script src="/js/components/montagem.js?v=124"></script>
+  <script src="/js/components/montagem.js?v=125"></script>
   <script src="/js/components/etiqueta.js?v=124"></script>
   <script src="/js/components/fluxo.js?v=114"></script>
   <script src="/js/components/fluxoData.js?v=113"></script>
