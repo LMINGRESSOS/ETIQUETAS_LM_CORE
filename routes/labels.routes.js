@@ -223,10 +223,6 @@ router.put('/:id', authService.roleMiddleware(['master', 'editor']), async (req,
             return res.status(404).json({ error: 'Etiqueta não encontrada' });
         }
 
-        if (req.user.role !== 'master' && originalLabel.created_by !== req.user.id) {
-            return res.status(403).json({ error: 'Você só pode editar etiquetas que você mesmo criou.' });
-        }
-
         const result = await db.run(
             `UPDATE labels 
        SET note_type = COALESCE(?, note_type),
