@@ -586,10 +586,10 @@
             <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
               <h2 style="margin: 0;">Módulo de Montagem</h2>
               <div style="display: flex; gap: 1rem; align-items: center;">
-                <div style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color);">
+                <div id="filterMontagemAguardando" onclick="montagem.toggleFilter('aguardando')" style="cursor: pointer; background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); transition: all 0.2s;">
                   <strong style="color: var(--warning-color);">Aguardando:</strong> <span id="montagemAguardandoCount" style="font-weight: bold;">0</span>
                 </div>
-                <div style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color);">
+                <div id="filterMontagemConcluido" onclick="montagem.toggleFilter('concluido')" style="cursor: pointer; background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); transition: all 0.2s;">
                   <strong style="color: var(--success-color);">Montados:</strong> <span id="montagemMontadosCount" style="font-weight: bold;">0</span>
                 </div>
               </div>

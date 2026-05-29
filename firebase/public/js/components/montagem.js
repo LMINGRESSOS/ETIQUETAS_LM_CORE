@@ -10,6 +10,7 @@ const montagem = {
     _lcNextId: 1,
 
     historyData: [],
+    statusFilter: null,
     expandedAssemblies: new Set(),
     assemblyBoxFilter: {},
     assemblyTypeFilter: {},  // { assemblyId: boxNumber or null }
@@ -150,6 +151,7 @@ const montagem = {
             }
         }
         this.renderAssemblies();
+        this._updateFilterUI();
     },
 
     // Expand direto sem redirect mobile (botão dedicado "Ver Detalhes")
@@ -164,6 +166,41 @@ const montagem = {
             }
         }
         this.renderAssemblies();
+    },
+
+    toggleFilter(status) {
+        if (this.statusFilter === status) {
+            this.statusFilter = null; // desativar filtro se clicar no mesmo
+        } else {
+            this.statusFilter = status;
+        }
+        this._updateFilterUI();
+        this.renderAssemblies();
+    },
+
+    _updateFilterUI() {
+        const btnAguardando = document.getElementById('filterMontagemAguardando');
+        const btnConcluido = document.getElementById('filterMontagemConcluido');
+        
+        if (btnAguardando) {
+            if (this.statusFilter === 'aguardando') {
+                btnAguardando.style.border = '2px solid var(--warning-color)';
+                btnAguardando.style.backgroundColor = 'rgba(243, 156, 18, 0.2)';
+            } else {
+                btnAguardando.style.border = '1px solid var(--border-color)';
+                btnAguardando.style.backgroundColor = 'var(--bg-tertiary)';
+            }
+        }
+        
+        if (btnConcluido) {
+            if (this.statusFilter === 'concluido') {
+                btnConcluido.style.border = '2px solid var(--success-color)';
+                btnConcluido.style.backgroundColor = 'rgba(46, 204, 113, 0.2)';
+            } else {
+                btnConcluido.style.border = '1px solid var(--border-color)';
+                btnConcluido.style.backgroundColor = 'var(--bg-tertiary)';
+            }
+        }
     },
 
     filterByBox(assemblyId, boxNumber) {
@@ -257,9 +294,14 @@ const montagem = {
         // Filtrar por evento selecionado
         const eventFilter = document.getElementById('montagemFilterEvent');
         const selectedEvent = eventFilter ? eventFilter.value.trim().toLowerCase() : '';
-        const filteredData = selectedEvent
+        let filteredData = selectedEvent
             ? this.historyData.filter(a => (a.event_name || '').toLowerCase().includes(selectedEvent))
             : this.historyData;
+
+        // Filtrar por status se o toggle estiver ativo
+        if (this.statusFilter) {
+            filteredData = filteredData.filter(a => a.status === this.statusFilter);
+        }
 
         if (filteredData.length === 0) {
             tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted">Nenhuma montagem encontrada para este evento.</td></tr>';
@@ -2114,6 +2156,12 @@ const montagem = {
             document.getElementById('btnStartMontagem').classList.remove('hidden');
             document.getElementById('montagemHistoryContainer').classList.remove('hidden');
             document.getElementById('montagemContent').classList.add('hidden');
+            
+            const activeHeader = document.getElementById('montagemActiveHeader');
+            if (activeHeader) activeHeader.classList.add('hidden');
+            
+            const prevHeader = document.getElementById('montagemPrevisaoHeader');
+            if (prevHeader) prevHeader.classList.add('hidden');
             
             this.loadAssemblies();
             
