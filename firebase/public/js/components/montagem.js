@@ -870,8 +870,6 @@ const montagem = {
         if (decodedText.includes(',')) {
             actuallyScanned = true;
             finalCode = decodedText.split(',')[0].trim();
-        } else {
-            actuallyScanned = false;
         }
 
         if (!finalCode) return;
@@ -911,6 +909,7 @@ const montagem = {
                             matchedLabel.scannedByQR = isQR;
                             
                             this.scannedLabels.unshift(matchedLabel);
+                            this.showBlockPopup(matchedLabel.note_type);
                             const valor = dashboard.getLabelValue(matchedLabel.note_type);
                             this.totalValue += valor;
                             this.updateTable();
@@ -925,6 +924,51 @@ const montagem = {
                 console.error('Erro ao processar leitura do código:', code, error);
             }
         }
+    },
+
+    showBlockPopup(noteType) {
+        let bgColor = '#3498db'; // Default blue
+        const t = (noteType || '').toLowerCase();
+        if (t.includes('200')) bgColor = '#7f8c8d';
+        else if (t.includes('100')) bgColor = '#3498db';
+        else if (t.includes('50')) bgColor = '#d35400';
+        else if (t.includes('20')) bgColor = '#f39c12';
+        else if (t.includes('10')) bgColor = '#c0392b';
+        else if (t.includes('5')) bgColor = '#8e44ad';
+        else if (t.includes('2')) bgColor = '#2c3e50';
+        else if (t.includes('moeda') || t.includes('miuda')) bgColor = '#f1c40f';
+
+        const popup = document.createElement('div');
+        popup.textContent = `Voce adicionou bloco tipo ${noteType}.`;
+        popup.style.position = 'fixed';
+        popup.style.bottom = '-50px';
+        popup.style.right = '20px';
+        popup.style.backgroundColor = bgColor;
+        popup.style.color = '#fff';
+        popup.style.padding = '12px 20px';
+        popup.style.borderRadius = '8px';
+        popup.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
+        popup.style.fontWeight = 'bold';
+        popup.style.zIndex = '9999';
+        popup.style.transition = 'all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)';
+        popup.style.opacity = '0';
+        
+        document.body.appendChild(popup);
+        
+        requestAnimationFrame(() => {
+            setTimeout(() => {
+                popup.style.bottom = '20px';
+                popup.style.opacity = '1';
+            }, 50);
+        });
+        
+        setTimeout(() => {
+            popup.style.bottom = '100px';
+            popup.style.opacity = '0';
+            setTimeout(() => {
+                if (popup.parentNode) popup.parentNode.removeChild(popup);
+            }, 400);
+        }, 2000);
     },
 
     playBeep() {
