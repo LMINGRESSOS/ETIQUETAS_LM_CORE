@@ -904,9 +904,10 @@ const montagem = {
                         } else {
                             this.playBeep();
                             
-                            // Assinalar a etiqueta Ãƒ  caixa atualmente aberta
+                            // Assinalar a etiqueta à caixa atualmente aberta
                             matchedLabel.box = this.boxCount + 1;
                             matchedLabel.scannedByQR = isQR;
+                            matchedLabel.scannedAt = new Date().toLocaleString('pt-BR');
                             
                             this.scannedLabels.unshift(matchedLabel);
                             this.showBlockPopup(matchedLabel.note_type);
@@ -1578,9 +1579,25 @@ const montagem = {
                 ? '<span style="font-size: 1.1rem;">📱</span>' 
                 : '<span style="font-size: 1.1rem;">🔢</span>';
 
+            const scanTimeStr = label.scannedAt ? `<div style="font-size: 0.7rem; color: #888; text-align: right; margin-top: 2px;">⏰ ${label.scannedAt}</div>` : '';
+
             html += `
-                            <tr style="animation: highlight 1s ease-out;">
-                    <td><div style="display: flex; justify-content: center; gap: 0.5rem; align-items: center;"><span style="cursor: help; font-size: 0.9rem;" title="${label.scannedByQR ? 'Lido via Leitor/QR' : 'Digitado manualmente'}">${scanIcon}</span><span><strong>#${label.id}</strong>${caixaBadge}</span><small class="text-muted" style="display: flex; align-items: center; text-align: right;">${label.code} <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary);" onclick="app.copyToClipboard('${label.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></div></td>
+                <tr style="animation: highlight 1s ease-out;">
+                    <td>
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div style="display: flex; gap: 0.5rem; align-items: center;">
+                                <span style="cursor: help; font-size: 0.9rem;" title="${label.scannedByQR ? 'Lido via Leitor/QR' : 'Digitado manualmente'}">${scanIcon}</span>
+                                <span><strong>#${label.id}</strong>${caixaBadge}</span>
+                            </div>
+                            <div style="display: flex; flex-direction: column; align-items: flex-end;">
+                                <small class="text-muted" style="display: flex; align-items: center; text-align: right;">
+                                    ${label.code}
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary);" onclick="app.copyToClipboard('${label.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                                </small>
+                                ${scanTimeStr}
+                            </div>
+                        </div>
+                    </td>
                     <td><strong>${label.note_type}</strong></td>
                     <td>${dashboard.formatCurrency(valor)}</td>
                     <td style="text-align: center;">
