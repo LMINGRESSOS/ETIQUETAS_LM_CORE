@@ -1613,14 +1613,14 @@ const montagem = {
             if (qtdAtual === metaAlvo && metaAlvo > 0) {
                 corFundoBase = 'rgba(46, 204, 113, 0.4)'; // Verde
                 corBordaStatus = 'var(--success-color)';
-                icone = '?';
+                icone = '✅';
                 statusText = 'Meta Atingida!';
                 baseColorHex = '#2ecc71';
                 bgGradient = `linear-gradient(90deg, rgba(46, 204, 113, 0.5) 0%, rgba(46, 204, 113, 0.25) 100%)`;
             } else if (qtdAtual > metaAlvo && metaAlvo > 0) {
                 corFundoBase = 'rgba(230, 126, 34, 0.4)'; // Laranja
                 corBordaStatus = '#e67e22';
-                icone = '??';
+                icone = '⚠️';
                 statusText = !isTrocoAvulso ? 'Passou ' + (qtdAtual - metaAlvo) + ' bloco(s)' : 'Passou ' + dashboard.formatCurrency(qtdAtual - metaAlvo);
                 baseColorHex = '#e67e22';
                 bgGradient = `linear-gradient(90deg, rgba(230, 126, 34, 0.5) 0%, rgba(230, 126, 34, 0.25) 100%)`;
