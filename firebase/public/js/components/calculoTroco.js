@@ -13,6 +13,16 @@ const calculoTrocoModule = {
     K14: 'muitobaixo'
   },
 
+  handleOverride(key, val) {
+    if (!this._manualOverrides) this._manualOverrides = {};
+    if (val === '' || isNaN(val)) {
+      delete this._manualOverrides[key];
+    } else {
+      this._manualOverrides[key] = parseFloat(val);
+    }
+    this.calculate();
+  },
+
   init() {
     this.renderView();
     this.bindEvents();
@@ -32,7 +42,10 @@ const calculoTrocoModule = {
           
           <div style="margin-bottom: 0.8rem;">
             <div class="input-group" style="margin-bottom: 0; position: relative;">
-              <label style="font-size: 0.75rem; margin-bottom: 2px;">Parceiro / Cliente</label>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
+                <label style="font-size: 0.75rem; margin-bottom: 0;">Parceiro / Cliente</label>
+                <button onclick="if(window.clientesModule) clientesModule.openCreateModal();" type="button" style="background: transparent; border: none; color: var(--primary-color, #3b82f6); cursor: pointer; font-size: 0.75rem; font-weight: bold; padding: 0;" title="Adicionar novo parceiro">+ Novo Parceiro</button>
+              </div>
               <input type="text" id="ct-partnerInput" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;" placeholder="Digite para buscar parceiro..." autocomplete="off">
               <div id="ct-partnerDropdown" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:100; background:var(--bg-card); border:1px solid var(--border-color); border-top:none; border-radius:0 0 8px 8px; max-height:200px; overflow-y:auto; box-shadow:0 8px 24px rgba(0,0,0,0.25);"></div>
             </div>
@@ -191,7 +204,7 @@ const calculoTrocoModule = {
           <h3 style="margin: 0 0 1rem 0;">Criar Montagem</h3>
           <div class="input-group">
             <label>Nome do Evento</label>
-            <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="18">
+            <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="40">
           </div>
           <div class="input-group" style="margin-top: 0.5rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -332,9 +345,12 @@ const calculoTrocoModule = {
     this.onPartnerChange();
   },
 
-  loadPartners() {
+  loadPartners(autoSelectName = null) {
     app.apiRequest('/api/clients').then(res => res.json()).then(clients => {
       this._clientsList = clients;
+      if (autoSelectName) {
+         this._selectPartner(autoSelectName);
+      }
     }).catch(err => {
       console.error('Erro ao carregar parceiros', err);
     });
@@ -449,6 +465,19 @@ const calculoTrocoModule = {
 
   calculate() {
     let b3Raw = this.getStr('ct-b3') || '';
+
+    // Clear overrides if inputs change
+    const b4Raw = this.getNum('ct-b4');
+    const b5Raw = this.getNum('ct-b5');
+    const b6Raw = this.getNum('ct-b6');
+    const b7Raw = this.getNum('ct-b7');
+    const b8Raw = this.getNum('ct-b8');
+    const b9Raw = this.getNum('ct-b9');
+    const currentInputs = JSON.stringify([b3Raw, b4Raw, b5Raw, b6Raw, b7Raw, b8Raw, b9Raw]);
+    if (this._lastInputs !== currentInputs) {
+      this._manualOverrides = {};
+      this._lastInputs = currentInputs;
+    }
     
     if (!b3Raw.trim()) {
       const tbody = document.getElementById('ct-resultsBody');
@@ -643,6 +672,27 @@ const calculoTrocoModule = {
     results.nota20.minR = results.nota20.qtd / K.K9;
     results.bloco.minR = results.bloco.qtd / K.K10;
 
+    // Apply manual overrides
+    const factors = {
+      moedasMiudas: 3,
+      moeda050: 5,
+      moeda100: 50,
+      nota2: K.K6,
+      nota5: K.K7,
+      nota10: K.K8,
+      nota20: K.K9,
+      bloco: K.K10
+    };
+
+    if (this._manualOverrides) {
+      for (const k of Object.keys(results)) {
+        if (this._manualOverrides[k] !== undefined) {
+          results[k].minR = this._manualOverrides[k];
+          results[k].qtd = results[k].minR * factors[k];
+        }
+      }
+    }
+
     this.renderResults(results);
   },
 
@@ -688,7 +738,13 @@ const calculoTrocoModule = {
       html += `
         <tr>
           <td style="padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color); font-weight: 500; font-size: 0.85rem;">${r.label}</td>
-          <td style="text-align: center; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color); font-weight: bold; background: rgba(0,0,0,0.05); font-size: 0.85rem;">${emBlocos}</td>
+          <td style="text-align: center; padding: 0.2rem 0.4rem; border-bottom: 1px solid var(--border-color); background: rgba(0,0,0,0.05);">
+            <input type="number" min="0" step="1" 
+                   style="width: 50px; text-align: center; border: 1px solid var(--border-color); border-radius: 4px; padding: 0.2rem; font-weight: bold; font-size: 0.85rem; ${(this._manualOverrides && this._manualOverrides[key] !== undefined) ? 'background: #fef08a; color: #854d0e; border-color: #eab308;' : 'background: var(--bg-card); color: var(--text-color);'}" 
+                   value="${emBlocos}" 
+                   onchange="calculoTrocoModule.handleOverride('${key}', this.value)"
+                   title="Quantidade de blocos necessária. Pode ser editado.">
+          </td>
           <td style="text-align: right; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color); font-size: 0.85rem;">${formatR(valorTroco)}</td>
           <td style="text-align: right; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-color); font-size: 0.85rem; color: #4472c4;">${mediaCx ? formatR(mediaCx) : '-'}</td>
         </tr>
@@ -872,7 +928,15 @@ const calculoTrocoModule = {
 
       // Re-render only the table using cloned results
       this.renderResults(newResults);
-      
+
+      if (a.client_name) {
+          this._selectPartner(a.client_name);
+      } else {
+          const pInput = document.getElementById('ct-partnerInput');
+          if (pInput) pInput.value = '';
+          this.onPartnerChange();
+      }
+
       document.getElementById('ct-clonarModal').style.display = 'none';
       
       // Auto open Create Modal to let user give it a new name
