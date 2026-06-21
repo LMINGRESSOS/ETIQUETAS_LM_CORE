@@ -208,8 +208,11 @@ const calculoTrocoModule = {
               <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="40">
             </div>
             <div class="input-group">
-              <label>Data (Opcional)</label>
-              <input type="date" id="ct-modalEventDate" autocomplete="off" style="width: 100%; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+              <label>Data do Evento (Opcional)</label>
+              <div style="display: flex; gap: 0.5rem; align-items: center;">
+                <input type="number" id="ct-modalEventDay" placeholder="Dia" min="1" max="31" autocomplete="off" style="width: 80px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+                <span id="ct-modalEventMonthYear" style="color: var(--text-secondary); font-size: 0.9rem;"></span>
+              </div>
             </div>
           </div>
           <div class="input-group" style="margin-top: 0.5rem;">
@@ -798,12 +801,12 @@ const calculoTrocoModule = {
       return;
     }
     document.getElementById('ct-modalEventName').value = '';
-    if (document.getElementById('ct-modalEventDate')) {
+    if (document.getElementById('ct-modalEventDay')) {
+        document.getElementById('ct-modalEventDay').value = '';
         const today = new Date();
         const yyyy = today.getFullYear();
         const mm = String(today.getMonth() + 1).padStart(2, '0');
-        const dd = String(today.getDate()).padStart(2, '0');
-        document.getElementById('ct-modalEventDate').value = `${yyyy}-${mm}-${dd}`;
+        document.getElementById('ct-modalEventMonthYear').textContent = `/ ${mm} / ${yyyy}`;
     }
     document.getElementById('ct-modalError').style.display = 'none';
     const formatR = (val) => val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
