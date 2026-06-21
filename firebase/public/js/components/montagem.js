@@ -1,4 +1,5 @@
 const montagem = {
+    eventId: null,
     eventName: '',
     totalValue: 0,
     scannedLabels: [],
@@ -20,9 +21,9 @@ const montagem = {
     init() {
         if (!this.initialized) {
             this.initialized = true;
-            this.applyPresetFilter();
+            return this.applyPresetFilter();
         } else {
-            this.loadAssemblies();
+            return this.loadAssemblies();
         }
     },
 
@@ -75,10 +76,12 @@ const montagem = {
             endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;
         }
         
-        this.loadAssemblies();
+        return this.loadAssemblies();
     },
 
     async loadAssemblies() {
+        const tbody = document.getElementById('montagemHistoryTableBody');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 2rem;"><div style="display: inline-block; width: 24px; height: 24px; border: 3px solid var(--border-color); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite;"></div><br><span style="color: var(--text-muted); font-size: 0.9rem;">Carregando montagens...</span></td></tr>';
         try {
             let url = '/api/assemblies?';
             const params = new URLSearchParams();
@@ -226,20 +229,23 @@ const montagem = {
             let code = '-';
             let noteType = 'Desconhecido';
             let valor = 0;
+            let status = 'desconhecido';
 
             const enrichedLbl = labelDataArray.find(l => String(l.id) === String(actualId));
             if (enrichedLbl) {
                 code = enrichedLbl.code;
                 noteType = enrichedLbl.note_type;
                 valor = dashboard.getLabelValue(enrichedLbl.note_type);
+                status = enrichedLbl.status || 'desconhecido';
             } else {
                 const lbl = allLabels.find(x => String(x.id) === String(actualId));
                 code = lbl ? lbl.code : '-';
                 noteType = lbl ? lbl.note_type : 'Desconhecido';
                 valor = lbl ? dashboard.getLabelValue(lbl.note_type) : 0;
+                status = lbl ? (lbl.status || 'desconhecido') : 'desconhecido';
             }
 
-            items.push({ actualId, boxId, code, noteType, valor });
+            items.push({ actualId, boxId, code, noteType, valor, status });
         });
         return items;
     },
@@ -320,8 +326,10 @@ const montagem = {
 
         // Ordenar: não-concluídos primeiro (criados primeiro no topo), concluídos por último (mais recente por último)
         filteredData.sort((a, b) => {
-            const aIsConcluded = a.status === 'concluido';
-            const bIsConcluded = b.status === 'concluido';
+            const aLabels = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
+            const bLabels = b.scanned_labels ? JSON.parse(b.scanned_labels) : [];
+            const aIsConcluded = a.status !== 'parcial' && aLabels.length > 0;
+            const bIsConcluded = b.status !== 'parcial' && bLabels.length > 0;
             if (aIsConcluded !== bIsConcluded) return aIsConcluded ? 1 : -1;
             return new Date(a.created_at) - new Date(b.created_at);
         });
@@ -381,15 +389,53 @@ const montagem = {
                 ? '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none" style="vertical-align: middle;"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>'
                 : '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
 
+            // Calcular valor previsto para montagens aguardando
+            let displayValue = a.total_value;
+            let valorPrevisto = 0;
+            let isPrevisao = false;
+            if (!isConcluded && a.box_data) {
+                try {
+                    const parsedBD = JSON.parse(a.box_data);
+                    if (parsedBD.length > 0 && parsedBD[0].tipo !== undefined) {
+                        parsedBD.forEach(item => {
+                            valorPrevisto += parseFloat(item.valor) || 0;
+                        });
+                        if (valorPrevisto > 0) {
+                            displayValue = valorPrevisto;
+                            isPrevisao = true;
+                        }
+                    }
+                } catch(e) {}
+            }
+
+            const totalValueHtml = isPrevisao
+                ? `<span style="color: var(--warning-color); font-weight: bold;" title="Valor previsto (previsão de troco)">Prev: ${dashboard.formatCurrency(displayValue)}</span>`
+                : `<span style="color: var(--success-color); font-weight: bold;">${dashboard.formatCurrency(displayValue)}</span>`;
+
             html += `
                 <tr style="${rowStyle}" onclick="montagem.toggleAssemblyExpand(event, ${a.id})">
                     <td style="text-align: center;">${utils.formatDateTime(a.created_at).replace(' ', '<br>')}</td>
-                    <td style="text-align: center;"><strong>${a.event_name}</strong><br><small class="text-muted" style="color: var(--primary);">${a.client_name || 'Não vinculado'}</small></td>
+                    
+                    <td style="text-align: center;">
+                        <strong>${a.event_name}</strong>${(function() {
+                            try {
+                                if (a.event_parameters) {
+                                    const p = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                                    if (p.event_date) {
+                                        const parts = p.event_date.split('-');
+                                        if (parts.length === 3) return ` <span style="font-size:0.8em; color:var(--text-secondary);">(${parts[2]}/${parts[1]}/${parts[0]})</span>`;
+                                    }
+                                }
+                            } catch(e) {}
+                            return '';
+                        })()}
+                        <br><small class="text-muted" style="color: var(--primary);">${a.client_name || 'Não vinculado'}</small>
+                    </td>
                     <td style="text-align: center;">${a.created_by_username || '-'}</td>
                     <td style="text-align: center;">${labelCount}</td>
                     <td style="text-align: center;">📦 ${boxes}</td>
                     <td style="text-align: center;">📷 ${a.photo_count || 0}</td>
-                    <td style="text-align: center; color: var(--success-color); font-weight: bold;">${dashboard.formatCurrency(a.total_value)}</td>
+                    <td style="text-align: center;">${totalValueHtml}</td>
                     <td style="text-align: center;">${statusHtml}</td>
                     <td style="text-align: center; white-space: nowrap;">
                         <button class="btn btn-info" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.expandAssemblyDetails(${a.id})" title="Ver Detalhes"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
@@ -485,12 +531,20 @@ const montagem = {
                     }
 
                     filteredItems.forEach(item => {
+                        let statusColor = 'var(--text-muted)';
+                        let statusText = item.status;
+                        if (item.status === 'consumida') { statusColor = 'var(--error-color)'; statusText = 'Consumida'; }
+                        else if (item.status === 'em reutilizacao') { statusColor = 'var(--warning-color)'; statusText = 'Em Reutilização'; }
+                        else if (item.status === 'montada') { statusColor = 'var(--primary)'; statusText = 'Montada'; }
+
                         html += `
                             <tr class="row-sub-item" style="background-color: var(--bg-secondary);">
-                                <td colspan="2"><span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">&#8627;</span><strong>#${item.actualId}</strong> <small class="text-muted">(${item.code}) <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${item.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></td>
+                                <td colspan="2"><span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">&#8627;</span><strong>#${item.actualId}</strong> <small class="text-muted">(${item.code === '-' ? '-' : item.code}) <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${item.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></td>
                                 <td><strong>${item.noteType}</strong></td>
-                                <td><span style="font-size: 0.75rem; background: var(--bg-card); padding: 0.1rem 0.3rem; border-radius: 4px; border: 1px solid var(--border-color);">Caixa ${item.boxId}</span></td>
-                                <td colspan="3" style="color: var(--text-muted);">${dashboard.formatCurrency(item.valor)}</td>
+                                <td><strong>Caixa ${item.boxId}</strong></td>
+                                <td style="color: var(--text-muted);">${dashboard.formatCurrency(item.valor)}</td>
+                                <td style="text-align: center;"><span style="color: ${statusColor}; font-weight: bold; font-size: 0.85rem;">${statusText}</span></td>
+                                <td colspan="3"></td>
                             </tr>
                         `;
                     });
@@ -509,7 +563,7 @@ const montagem = {
         if (summaryContainer && summaryItems) {
             const types = Object.keys(summaryPrevisao);
             if (types.length > 0) {
-                let sHtml = '';
+                // Renderizar primeiro sem indicadores (carregando)
                 const typeColors = {
                     'Nota 2': '#3498db',
                     'Nota 5': '#9b59b6',
@@ -520,13 +574,70 @@ const montagem = {
                     'Moeda - R$ 0,50': '#f1c40f',
                     'Moeda - R$ 1,00': '#f1c40f'
                 };
-                
+
+                // Mapear nomes do summaryPrevisao para keys da blocagem
+                const typeToKey = (type) => {
+                    const t = type.toLowerCase();
+                    if (t.includes('nota 2') || t === '2') return 'tipo_2';
+                    if (t.includes('nota 5') || t === '5') return 'tipo_5';
+                    if (t.includes('nota 10') || t === '10') return 'tipo_10';
+                    if (t.includes('bloquinho') || t.includes('bloco')) return 'tipo_bloco';
+                    if (t.includes('moeda') || t.includes('miuda')) return 'tipo_moedas';
+                    return null;
+                };
+
+                // Buscar dados da blocagem e renderizar com indicadores
+                const renderWithBlocagem = async () => {
+                    let sistemaCounts = {};
+                    let montadaCounts = {};
+                    let previsaoCounts = {};
+                    try {
+                        const now = new Date();
+                        const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                        const resp = await app.apiRequest('/api/blocagem/status?month=' + currentMonth);
+                        if (resp.ok) {
+                            const data = await resp.json();
+                            sistemaCounts = data.sistema || {};
+                            montadaCounts = data.montada || {};
+                            previsaoCounts = data.previsao || {};
+                        }
+                    } catch(e) {
+                        console.error('Erro ao buscar blocagem para resumo:', e);
+                    }
+
+                    let sHtml = '';
+                    types.sort().forEach(type => {
+                        const color = typeColors[type] || 'var(--primary)';
+                        const key = typeToKey(type);
+                        const needed = summaryPrevisao[type];
+                        const totalStock = key ? (sistemaCounts[key] || 0) : 0;
+                        const montadas = key ? (montadaCounts[key] || 0) : 0;
+                        const disponivel = totalStock - montadas;
+                        const previsao = key ? (parseInt(previsaoCounts[key]) || 0) : 0;
+                        const isTracked = key && (totalStock > 0 || previsao > 0);
+                        let icon, stockInfo;
+                        if (!key || !isTracked) {
+                            icon = '❓';
+                            stockInfo = '';
+                        } else {
+                            icon = disponivel >= needed ? '✅' : '❌';
+                            stockInfo = ` <span style="font-size: 0.75rem; opacity: 0.8;">(disponível: ${disponivel})</span>`;
+                        }
+                        sHtml += `<span style="background: var(--bg-card); padding: 0.2rem 0.6rem; border-radius: 4px; border: 1px solid var(--border-color); border-left: 4px solid ${color}; font-weight: bold;">${icon} <span style="color: ${color};">${type}:</span> ${needed}${stockInfo}</span>`;
+                    });
+                    summaryItems.innerHTML = sHtml;
+                };
+
+                // Renderizar placeholder primeiro, depois com dados
+                let sHtml = '';
                 types.sort().forEach(type => {
                     const color = typeColors[type] || 'var(--primary)';
-                    sHtml += `<span style="background: var(--bg-card); padding: 0.2rem 0.6rem; border-radius: 4px; border: 1px solid var(--border-color); border-left: 4px solid ${color}; font-weight: bold;"><span style="color: ${color};">${type}:</span> ${summaryPrevisao[type]}</span>`;
+                    sHtml += `<span style="background: var(--bg-card); padding: 0.2rem 0.6rem; border-radius: 4px; border: 1px solid var(--border-color); border-left: 4px solid ${color}; font-weight: bold;"><span style="color: ${color};">${type}:</span> ${summaryPrevisao[type]} <span style="font-size: 0.75rem; opacity: 0.5;">⏳</span></span>`;
                 });
                 summaryItems.innerHTML = sHtml;
                 summaryContainer.style.display = 'flex';
+
+                renderWithBlocagem();
             } else {
                 summaryContainer.style.display = 'none';
                 summaryItems.innerHTML = '';
@@ -671,6 +782,7 @@ const montagem = {
     },
 
     async editAssembly(id) {
+        app.showLoading('Carregando montagem...');
         try {
             const response = await app.apiRequest('/api/assemblies');
             if (response.ok) {
@@ -679,6 +791,7 @@ const montagem = {
                 if (!a) return alert('Montagem não encontrada');
 
                 this.editingId = id;
+                this.eventId = a.event_id || null;
                 this.eventName = a.event_name;
                 this.editingClientId = a.client_id || null;
                 this.editingClientName = a.client_name || null;
@@ -747,15 +860,18 @@ const montagem = {
                 this.updateTable();
                 this.renderLooseChangeEntries();
                 this.initScanner();
+                app.hideLoading();
 
             }
         } catch (error) {
+            app.hideLoading();
             console.error('Erro ao editar montagem:', error);
         }
     },
 
     start() {
         this.editingId = null;
+        this.eventId = null;
         this.editingClientId = null;
         this.editingClientName = null;
         this._metaConclusionOffered = false;
@@ -783,12 +899,15 @@ const montagem = {
             return;
         }
 
+        app.showLoading('Iniciando montagem...');
+
         try {
             // Verificar se o evento já foi finalizado (desmontado) no passado
             const res = await app.apiRequest(`/api/disassemblies/check-finalized?event_name=${encodeURIComponent(input)}`);
             if (res.ok) {
                 const data = await res.json();
                 if (data.isFinalized) {
+                    app.hideLoading();
                     err.textContent = 'Este evento já foi desmontado e finalizado anteriormente. Por favor, escolha um nome diferente (ex: Nome do Evento - 2).';
                     err.classList.remove('hidden');
                     return;
@@ -798,6 +917,7 @@ const montagem = {
             console.error('Erro ao verificar status do evento:', error);
         }
 
+        this.eventId = utils.generateUUID();
         this.eventName = input;
         this.totalValue = 0;
         this.scannedLabels = [];
@@ -820,11 +940,13 @@ const montagem = {
 
         this.updateTable();
         this.initScanner();
+        app.hideLoading();
     },
 
     stop() {
         if (!confirm('Deseja realmente parar a montagem? Os dados não salvos serão perdidos.')) return;
         
+        this.eventId = null;
         this.isScanning = false;
         
         // Remover listener
@@ -979,7 +1101,7 @@ const montagem = {
                                 this.showErrorPopup(`Etiqueta #${matchedLabel.id} já montada em outro troco!`);
                             }
                         } else {
-                            this.playBeep();
+                            this.playTypeBeep(matchedLabel.note_type);
                             
                             // Assinalar a etiqueta à caixa atualmente aberta
                             matchedLabel.box = this.boxCount + 1;
@@ -991,7 +1113,7 @@ const montagem = {
                             const valor = dashboard.getLabelValue(matchedLabel.note_type);
                             this.totalValue += valor;
                             this.updateTable();
-                            this.checkMetaAfterScan(matchedLabel.note_type);
+                            setTimeout(() => this.checkMetaAfterScan(matchedLabel.note_type), 1500);
                         }
                     } else {
                         if (rawCodes.length === 1) {
@@ -1110,11 +1232,9 @@ const montagem = {
         
         if (metaAlvo > 0) {
             if (qtdAtual === metaAlvo) {
-                this.playSuccessBeep();
-                this.showMetaPopup(metaForType.tipo, `Meta Atingida! (${qtdAtual}/${metaAlvo})`, '#2ecc71', '✅');
+                this.speak('concluída');
             } else if (qtdAtual > metaAlvo) {
-                this.playErrorBeep();
-                this.showMetaPopup(metaForType.tipo, `Ultrapassou a Meta! (${qtdAtual}/${metaAlvo})`, '#e67e22', '⚠️');
+                this.speak('ultrapassou');
             }
         }
     },
@@ -1178,6 +1298,56 @@ const montagem = {
             osc.stop(ctx.currentTime + 0.1);
         } catch (e) {
             // fallback silencioso
+        }
+    },
+
+    // Voz diferenciada por tipo de etiqueta
+    playTypeBeep(noteType) {
+        const t = String(noteType).toLowerCase();
+        let texto = '';
+
+        if (t === '2') {
+            texto = '2';
+        } else if (t === '5') {
+            texto = '5';
+        } else if (t === '10') {
+            texto = '10';
+        } else if (t === 'bloco') {
+            texto = 'Bloco';
+        } else if (t === 'moedas') {
+            texto = 'Moedas';
+        } else {
+            texto = noteType;
+        }
+
+        this.speak(texto);
+    },
+
+    // Síntese de voz
+    speak(texto) {
+        try {
+            if (!window.speechSynthesis) {
+                this.playBeep();
+                return;
+            }
+
+            // Cancelar fala anterior se ainda estiver falando
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(texto);
+            utterance.lang = 'pt-BR';
+            utterance.rate = 1.2; // um pouco mais rápido para não atrasar
+            utterance.pitch = 1.0;
+            utterance.volume = 1.0;
+
+            // Tentar usar voz em português se disponível
+            const voices = window.speechSynthesis.getVoices();
+            const ptVoice = voices.find(v => v.lang.startsWith('pt')) || null;
+            if (ptVoice) utterance.voice = ptVoice;
+
+            window.speechSynthesis.speak(utterance);
+        } catch (e) {
+            this.playBeep();
         }
     },
 
@@ -1513,19 +1683,8 @@ const montagem = {
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
 
-        // Nome do Evento (Topo)
-        let fontSize = 22;
-        ctx.font = `bold ${fontSize}px Arial`;
-        let evtName = eventName || "Evento Não Definido";
-        
-        if (ctx.measureText(evtName).width > widthPx - 10) {
-            fontSize = 16;
-            ctx.font = `bold ${fontSize}px Arial`;
-            if (ctx.measureText(evtName).width > widthPx - 10) {
-                evtName = evtName.substring(0, 18) + "...";
-            }
-        }
-        ctx.fillText(evtName, widthPx / 2, heightPx * 0.18);
+        // Nome do Evento (Topo, com quebra de linha)
+        this._drawMultilineEventName(ctx, eventName, widthPx, heightPx, heightPx * 0.18);
 
         // Número da caixa / total (centro, grande)
         const boxStr = String(boxNumber).padStart(2, '0');
@@ -2051,6 +2210,7 @@ const montagem = {
         }
 
         const payload = {
+            event_id: this.eventId,
             event_name: this.eventName,
             total_value: this.totalValue + loose_change,
             loose_change: loose_change,

@@ -202,9 +202,15 @@ const calculoTrocoModule = {
       <div id="ct-criarModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
         <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
           <h3 style="margin: 0 0 1rem 0;">Criar Montagem</h3>
-          <div class="input-group">
-            <label>Nome do Evento</label>
-            <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="40">
+          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 0.5rem;">
+            <div class="input-group">
+              <label>Nome do Evento</label>
+              <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="40">
+            </div>
+            <div class="input-group">
+              <label>Data (Opcional)</label>
+              <input type="date" id="ct-modalEventDate" autocomplete="off" style="width: 100%; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+            </div>
           </div>
           <div class="input-group" style="margin-top: 0.5rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -792,6 +798,7 @@ const calculoTrocoModule = {
       return;
     }
     document.getElementById('ct-modalEventName').value = '';
+    if (document.getElementById('ct-modalEventDate')) document.getElementById('ct-modalEventDate').value = '';
     document.getElementById('ct-modalError').style.display = 'none';
     const formatR = (val) => val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 

@@ -1,6 +1,7 @@
 // Componente de Desmontagem - Fluxo: Iniciar → Nome do Evento → Scanner QR + Nova Etiqueta
 const desmontagem = {
     eventName: '',
+    eventId: null,
     editingId: null,
     totalValue: 0,
     scannedLabels: [],
@@ -17,9 +18,9 @@ const desmontagem = {
     init() {
         if (!this.initialized) {
             this.initialized = true;
-            this.applyPresetFilter();
+            return this.applyPresetFilter();
         } else {
-            this.loadHistory();
+            return this.loadHistory();
         }
     },
 
@@ -66,10 +67,12 @@ const desmontagem = {
             endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;
         }
         
-        this.loadHistory();
+        return this.loadHistory();
     },
 
     async loadHistory() {
+        const tbody = document.getElementById('desmontagemHistoryTableBody');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 2rem;"><div style="display: inline-block; width: 24px; height: 24px; border: 3px solid var(--border-color); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite;"></div><br><span style="color: var(--text-muted); font-size: 0.9rem;">Carregando desmontagens...</span></td></tr>';
         try {
             // Auto-close partials mais antigas que 14 dias
             try {
@@ -110,6 +113,7 @@ const desmontagem = {
             const assemParams = new URLSearchParams();
             if (startDate && startDate.value) assemParams.append('start_date', startDate.value);
             if (endDate && endDate.value) assemParams.append('end_date', endDate.value);
+            assemParams.append('_t', Date.now());
             const assemRes = await app.apiRequest('/api/assemblies?' + assemParams.toString());
             let assemblies = [];
             if (assemRes.ok) {
@@ -118,29 +122,20 @@ const desmontagem = {
 
             // Identificar montagens que ainda não tem NENHUMA desmontagem
             const disEvents = new Set(disassemblies.map(d => d.event_name ? d.event_name.toLowerCase().trim() : ''));
+            const disEventIds = new Set(disassemblies.map(d => d.event_id).filter(Boolean));
             
-            const validAssemblies = assemblies.filter(a => 
-                a.total_value > 0 && 
-                a.event_name && 
-                !disEvents.has(a.event_name.toLowerCase().trim())
-            );
-
-            // Agrupar por event_name para evitar linhas duplicadas se houver múltiplas montagens para o mesmo evento
-            const groupedAssemblies = {};
-            validAssemblies.forEach(a => {
-                const key = a.event_name.toLowerCase().trim();
-                if (!groupedAssemblies[key]) {
-                    groupedAssemblies[key] = { ...a };
-                } else {
-                    groupedAssemblies[key].total_value += a.total_value;
-                }
+            const validAssemblies = assemblies.filter(a => {
+                if (a.total_value <= 0 || !a.event_name) return false;
+                if (a.is_disassembled) return false;
+                return true;
             });
 
-            // Adicionar as "pendentes" no array
-            const pendingRows = Object.values(groupedAssemblies).map(a => ({
+            // Adicionar as "pendentes" no array sem agrupamento, pois cada montagem é única
+            const pendingRows = validAssemblies.map(a => ({
                 id: 'pendente_' + a.id,
                 is_pending: true,
                 event_name: a.event_name,
+                event_id: a.event_id,
                 created_at: a.created_at,
                 created_by_username: a.created_by_username,
                 client_name: a.client_name,
@@ -149,8 +144,14 @@ const desmontagem = {
 
             // Adicionar client_name às desmontagens concluídas
             disassemblies.forEach(d => {
-                const key = d.event_name ? d.event_name.toLowerCase().trim() : '';
-                const fullMatch = assemblies.find(va => va.event_name && va.event_name.toLowerCase().trim() === key);
+                let fullMatch = null;
+                if (d.event_id) {
+                    fullMatch = assemblies.find(va => va.event_id && va.event_id === d.event_id);
+                }
+                if (!fullMatch) {
+                    const key = d.event_name ? d.event_name.toLowerCase().trim() : '';
+                    fullMatch = assemblies.find(va => va.event_name && va.event_name.toLowerCase().trim() === key);
+                }
                 d.client_name = fullMatch ? fullMatch.client_name : null;
             });
 
@@ -236,15 +237,26 @@ const desmontagem = {
             if (d.is_pending) {
                 aguardandoCount++;
                 html += `
-                    <tr style="cursor: pointer; background-color: rgba(241, 196, 15, 0.15); border-left: 4px solid var(--warning-color); opacity: 0.9;" onclick="desmontagem.startSpecific('${d.event_name.replace(/'/g, "\\'")}')">
+                    <tr style="cursor: pointer; background-color: rgba(241, 196, 15, 0.15); border-left: 4px solid var(--warning-color); opacity: 0.9;" onclick="desmontagem.startSpecific('${d.event_name.replace(/'/g, "\\'")}', '${d.event_id || ''}')">
                         <td style="text-align: center;">${utils.formatDateTime(d.created_at).replace(' ', '<br>')}</td>
-                        <td style="text-align: center;"><strong>${d.event_name}</strong><br><small class="text-muted">${d.client_name || 'Não vinculado'}</small></td>
+                        <td style="text-align: center;"><strong>${d.event_name}</strong>${(function() {
+                            try {
+                                if (d.event_parameters) {
+                                    const p = typeof d.event_parameters === 'string' ? JSON.parse(d.event_parameters) : d.event_parameters;
+                                    if (p.event_date) {
+                                        const parts = p.event_date.split('-');
+                                        if (parts.length === 3) return ` <span style="font-size:0.8em; color:var(--text-secondary);">(${parts[2]}/${parts[1]}/${parts[0]})</span>`;
+                                    }
+                                }
+                            } catch(e) {}
+                            return '';
+                        })()}<br><small class="text-muted">${d.client_name || 'Não vinculado'}</small></td>
                         <td style="text-align: center; color: var(--text-muted);">${labelCount}</td>
                         <td style="text-align: center;">${d.created_by_username || '-'}</td>
                         <td style="text-align: center; color: var(--primary); font-weight: bold;">${dashboard.formatCurrency(d.total_value_to_disassemble)}</td>
                         <td style="text-align: center;">${statusBadge}</td>
                         <td style="text-align: center;">
-                            <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.3rem;" onclick="event.stopPropagation(); desmontagem.startSpecific('${d.event_name.replace(/'/g, "\\'")}')" title="Continuar">
+                            <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.3rem;" onclick="event.stopPropagation(); desmontagem.startSpecific('${d.event_name.replace(/'/g, "\\'")}', '${d.event_id || ''}')" title="Continuar">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg> Continuar
                             </button>
                         </td>
@@ -283,7 +295,18 @@ const desmontagem = {
                 <tr style="cursor: pointer; background: linear-gradient(90deg, ${gradientColor} 0%, transparent 100%); border-left: 4px solid ${borderColor};" onclick="desmontagem.toggleDisassemblyExpand(event, ${d.id})">
                     <td style="text-align: center;">${utils.formatDateTime(d.created_at).replace(' ', '<br>')}</td>
                     <td style="text-align: center;">
-                        <strong>${d.event_name}</strong><br>
+                        <strong>${d.event_name}</strong>${(function() {
+                            try {
+                                if (d.event_parameters) {
+                                    const p = typeof d.event_parameters === 'string' ? JSON.parse(d.event_parameters) : d.event_parameters;
+                                    if (p.event_date) {
+                                        const parts = p.event_date.split('-');
+                                        if (parts.length === 3) return ` <span style="font-size:0.8em; color:var(--text-secondary);">(${parts[2]}/${parts[1]}/${parts[0]})</span>`;
+                                    }
+                                }
+                            } catch(e) {}
+                            return '';
+                        })()}<br>
                         <small class="text-muted" style="color: var(--primary);">${d.client_name || 'Não vinculado'}</small>
                         ${missingWarning}
                     </td>
@@ -317,13 +340,20 @@ const desmontagem = {
 
                 if (labelCount > 0) {
                     allItems.forEach(item => {
+                        let statusColor = 'var(--text-muted)';
+                        let statusText = item.status;
+                        if (item.status === 'consumida') { statusColor = 'var(--error-color)'; statusText = 'Consumida'; }
+                        else if (item.status === 'em reutilizacao') { statusColor = 'var(--warning-color)'; statusText = 'Em Reutilização'; }
+                        else if (item.status === 'montada') { statusColor = 'var(--primary)'; statusText = 'Montada'; }
+                        
                         html += `
                             <tr class="row-sub-item" style="background-color: var(--bg-secondary);">
                                 <td colspan="2"><span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">&#8627;</span><strong>#${item.actualId}</strong> <small class="text-muted">(${item.code === '-' ? '-' : item.code}) <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${item.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></td>
                                 <td><strong>${item.noteType}</strong></td>
                                 <td></td> <!-- Coluna Troco Avulso fica vazia -->
                                 <td style="color: var(--text-muted);">${dashboard.formatCurrency(item.valor)}</td>
-                                <td></td><td></td> <!-- Status e Ações -->
+                                <td style="text-align: center;"><span style="color: ${statusColor}; font-weight: bold; font-size: 0.85rem;">${statusText}</span></td>
+                                <td></td> <!-- Ações -->
                             </tr>
                         `;
                     });
@@ -372,20 +402,23 @@ const desmontagem = {
             let code = '-';
             let noteType = 'Desconhecido';
             let valor = 0;
+            let status = 'desconhecido';
 
             const enrichedLbl = labelDataArray.find(l => String(l.id) === String(actualId));
             if (enrichedLbl) {
                 code = enrichedLbl.code;
                 noteType = enrichedLbl.note_type;
                 valor = dashboard.getLabelValue(enrichedLbl.note_type);
+                status = enrichedLbl.status || 'desconhecido';
             } else {
                 const lbl = allLabels.find(x => String(x.id) === String(actualId));
                 code = lbl ? lbl.code : '-';
                 noteType = lbl ? lbl.note_type : 'Desconhecido';
                 valor = lbl ? dashboard.getLabelValue(lbl.note_type) : 0;
+                status = lbl ? (lbl.status || 'desconhecido') : 'desconhecido';
             }
 
-            items.push({ actualId, code, noteType, valor });
+            items.push({ actualId, code, noteType, valor, status });
         });
         return items;
     },
@@ -527,9 +560,11 @@ const desmontagem = {
                 err.classList.remove('hidden');
                 return;
             }
+            this.eventId = eventInfo.event_id || null;
         }
 
         // --- PREVENIR TROCO DUPLICADO ---
+        app.showLoading('Iniciando desmontagem...');
         // Verificar se já existe uma desmontagem para este evento no histórico
         const inputLowerCase = input.toLowerCase();
         const existingDisassembly = (this.historyData || []).find(d => 
@@ -566,7 +601,8 @@ const desmontagem = {
         this.loadAssembliesAndInitScanner();
     },
 
-    async startSpecific(eventName) {
+    async startSpecific(eventName, eventId) {
+        app.showLoading('Carregando desmontagem...');
         // Obter os dados de fluxo primeiro, pois confirmStart e onScanSuccess precisam deles para validar
         try {
             const response = await app.apiRequest('/api/fluxo');
@@ -578,6 +614,7 @@ const desmontagem = {
         }
 
         this.eventName = eventName;
+        this.eventId = eventId || null;
         this.totalValue = 0;
         this.scannedLabels = [];
         this.looseChangeEntries = [];
@@ -602,7 +639,9 @@ const desmontagem = {
     async loadAssembliesAndInitScanner() {
         try {
             // Carregar montagens prévias para validar as etiquetas
-            const response = await app.apiRequest('/api/assemblies?_t=' + Date.now());
+            let assembliesUrl = '/api/assemblies?_t=' + Date.now();
+            if (this.eventId) assembliesUrl += `&event_id=${encodeURIComponent(this.eventId)}`;
+            const response = await app.apiRequest(assembliesUrl);
             if (response.ok) {
                 this.loadedAssemblies = await response.json();
             } else {
@@ -616,7 +655,9 @@ const desmontagem = {
 
         try {
             // Carregar desmontagens anteriores do mesmo evento (Opção A: Visualizar o que já foi desmontado)
-            const disRes = await app.apiRequest(`/api/disassemblies?event_name=${encodeURIComponent(this.eventName)}`);
+            let disUrl = `/api/disassemblies?event_name=${encodeURIComponent(this.eventName)}`;
+            if (this.eventId) disUrl += `&event_id=${encodeURIComponent(this.eventId)}`;
+            const disRes = await app.apiRequest(disUrl);
             if (disRes.ok) {
                 const disassemblies = await disRes.json();
                 this.totalPreviousLooseChange = 0;
@@ -675,6 +716,7 @@ const desmontagem = {
         }
         
         this.initScanner();
+        app.hideLoading();
     },
 
     stop() {
@@ -689,6 +731,7 @@ const desmontagem = {
         this.looseChangeEntries = [];
         this._lcNextId = 1;
         this.promptedConclusionTotal = 0;
+        this.eventId = null;
         this.eventName = '';
         this.renderLooseChangeEntries();
         this.totalValue = 0;
@@ -829,7 +872,13 @@ const desmontagem = {
                         // Validar se foi montada no evento selecionado
                         let foiMontada = false;
                         const normalizedTargetName = this.eventName.trim().toLowerCase();
-                        const eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
+                        let eventAssemblies;
+                        if (this.eventId) {
+                            eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId);
+                        }
+                        if (!eventAssemblies || eventAssemblies.length === 0) {
+                            eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
+                        }
 
                         for (const assembly of eventAssemblies) {
                             try {
@@ -1048,8 +1097,8 @@ const desmontagem = {
         const index = this.scannedLabels.findIndex(l => String(l.id) === String(id));
         if (index > -1) {
             const label = this.scannedLabels[index];
-            if (label.isLoaded && !force) {
-                alert('Esta etiqueta já foi salva anteriormente e não pode ser removida por aqui.');
+            if (label.isLoaded && !label.isLoadedFromCurrentEdit && !force) {
+                alert('Esta etiqueta já foi salva em outra desmontagem e não pode ser removida por aqui.');
                 return;
             }
             this.totalValue -= dashboard.getLabelValue(label.note_type);
@@ -1068,25 +1117,21 @@ const desmontagem = {
     async deleteLabelFromSystem(id) {
         if (!confirm(`Tem certeza que deseja DELETAR a etiqueta #${id} do sistema permanentemente? Essa ação não pode ser desfeita.`)) return;
 
-        let reason = 'Deletada durante a desmontagem';
-        if (app.user.role !== 'master') {
-            const pwd = prompt('Para deletar do sistema, insira a senha master:');
-            if (!pwd) return;
-            reason = pwd; // No backend, a rota DELETE /api/labels/:id verifica o body.reason como senha se no for master
-        }
+        const reason = 'Deletada durante a desmontagem';
 
         try {
             const response = await app.apiRequest(`/api/labels/${id}`, {
                 method: 'DELETE',
-                body: { reason: reason }
+                body: JSON.stringify({ reason: reason }),
+                headers: { 'Content-Type': 'application/json' }
             });
 
             if (response.ok) {
-                alert(`Etiqueta #${id} deletada do sistema com sucesso.`);
+                utils.showToast(`Etiqueta #${id} deletada com sucesso.`, 'success');
                 this.removeLabel(id, true);
             } else {
                 const err = await response.json();
-                alert(`Erro ao deletar: ${err.error || 'Senha incorreta ou sem permissão.'}`);
+                alert(`Erro ao deletar: ${err.error || 'Sem permissão.'}`);
             }
         } catch (error) {
             console.error(error);
@@ -1096,7 +1141,7 @@ const desmontagem = {
 
     getLooseChangeTotal() {
         return this.looseChangeEntries
-            .filter(e => !e.isLoaded)
+            .filter(e => !e.isLoaded || e.isLoadedFromCurrentEdit)
             .reduce((sum, e) => sum + (parseFloat(e.value) || 0), 0);
     },
 
@@ -1119,8 +1164,8 @@ const desmontagem = {
         const idx = this.looseChangeEntries.findIndex(e => e.id === entryId);
         if (idx > -1) {
             const entry = this.looseChangeEntries[idx];
-            if (entry.isLoaded) {
-                alert('Este valor já foi salvo anteriormente e não pode ser removido.');
+            if (entry.isLoaded && !entry.isLoadedFromCurrentEdit) {
+                alert('Este valor já foi salvo em outra desmontagem e não pode ser removido por aqui.');
                 return;
             }
             this.looseChangeEntries.splice(idx, 1);
@@ -1132,7 +1177,7 @@ const desmontagem = {
     renderLooseChangeEntries() {
         const container = document.getElementById('desmontagemLooseChangeList');
         if (!container) return;
-        const newEntries = this.looseChangeEntries.filter(e => !e.isLoaded);
+        const newEntries = this.looseChangeEntries.filter(e => !e.isLoaded || e.isLoadedFromCurrentEdit);
         if (newEntries.length === 0) {
             container.innerHTML = '';
             return;
@@ -1156,7 +1201,13 @@ const desmontagem = {
         let montadoTotalValue = 0;
         if (this.eventName && this.loadedAssemblies) {
             const normalizedTargetName = this.eventName.trim().toLowerCase();
-            const eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
+            let eventAssemblies;
+            if (this.eventId) {
+                eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId);
+            }
+            if (!eventAssemblies || eventAssemblies.length === 0) {
+                eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
+            }
             montadoTotalValue = eventAssemblies.reduce((acc, a) => acc + (parseFloat(a.total_value) || 0), 0);
         }
 
@@ -1206,15 +1257,31 @@ const desmontagem = {
 
         const tbody = document.getElementById('desmontagemTableBody');
         
-        if (this.scannedLabels.length === 0 && looseTotal === 0 && this.totalPreviousLooseChange === 0) {
-            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Nenhuma etiqueta lida ainda. Aguardando leitura...</td></tr>`;
+        let filteredLabels = this.scannedLabels;
+        const searchInput = document.getElementById('desmontagemSearchLidas');
+        if (searchInput && searchInput.value) {
+            const searchTerm = searchInput.value.toLowerCase().trim();
+            filteredLabels = this.scannedLabels.filter(l => 
+                String(l.id).includes(searchTerm) || 
+                String(l.code).toLowerCase().includes(searchTerm) ||
+                String(l.note_type).toLowerCase().includes(searchTerm)
+            );
+        }
+
+        if (filteredLabels.length === 0 && looseTotal === 0 && this.totalPreviousLooseChange === 0) {
+            if (this.scannedLabels.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Nenhuma etiqueta lida ainda. Aguardando leitura...</td></tr>`;
+            } else {
+                tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Nenhuma etiqueta encontrada.</td></tr>`;
+            }
             return;
         }
 
         let html = '';
-        this.scannedLabels.forEach(label => {
+        filteredLabels.forEach(label => {
             const valor = dashboard.getLabelValue(label.note_type);
-            const lockIcon = label.isLoaded ? ' <span title="Já salvo anteriormente" style="opacity: 0.7; vertical-align: middle;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span>' : '';
+            const isReadonly = label.isLoaded && !label.isLoadedFromCurrentEdit;
+            const lockIcon = isReadonly ? ' <span title="Já salvo anteriormente" style="opacity: 0.7; vertical-align: middle;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span>' : '';
             
             const scanTimeStr = label.scanned_at 
                 ? `<div style="font-size: 0.7rem; color: #888; text-align: right; margin-top: 2px;">⏰ ${utils.formatDateTime(label.scanned_at)}</div>` 
@@ -1226,8 +1293,8 @@ const desmontagem = {
                     : '<span style="font-size: 1.1rem; cursor: help;" title="Digitado manualmente">🔢</span>');
             
             let btnHtml = '';
-            if (label.isLoaded) {
-                btnHtml = '<button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; opacity: 0.5; cursor: not-allowed;" title="Não pode remover etiqueta já salva" disabled><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>';
+            if (isReadonly) {
+                btnHtml = '<button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem; opacity: 0.5; cursor: not-allowed;" title="Não pode remover etiqueta já salva noutra desmontagem" disabled><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>';
             } else if (label._isNewManual) {
                 btnHtml = `
                     <div style="display: flex; gap: 0.2rem; justify-content: center;">
@@ -1264,15 +1331,15 @@ const desmontagem = {
             `;
         });
 
-        // Linhas de Troco Avulso (novas entradas desta sessão)
-        this.looseChangeEntries.filter(e => !e.isLoaded).forEach(entry => {
+        // Linhas de Troco Avulso (novas entradas desta sessão ou editadas)
+        this.looseChangeEntries.filter(e => !e.isLoaded || e.isLoadedFromCurrentEdit).forEach(entry => {
             html += `
                 <tr style="animation: highlight 1s ease-out; background: rgba(241, 196, 15, 0.08);">
                     <td><strong style="display: inline-flex; align-items: center; gap: 0.2rem;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #f1c40f;"><circle cx="12" cy="12" r="10"></circle><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><line x1="12" y1="18" x2="12" y2="22"></line><line x1="12" y1="2" x2="12" y2="6"></line></svg> Avulso</strong><br><small class="text-muted">Troco avulso manual</small></td>
                     <td><strong>Avulso</strong></td>
                     <td style="color: var(--warning-color); font-weight: bold;">${dashboard.formatCurrency(entry.value)}</td>
                     <td style="text-align: center;">
-                        <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.removeLooseChange('${entry.id}')" title="Remover"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                        <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.removeLooseChange(${entry.id})" title="Remover"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
                     </td>
                 </tr>
             `;
@@ -1314,10 +1381,10 @@ const desmontagem = {
     async save(isTotal = false) {
         const loose_change = this.getLooseChangeTotal();
 
-        const newLabels = this.scannedLabels.filter(l => !l.isLoaded);
+        const labelsToSave = this.scannedLabels.filter(l => !l.isLoaded || l.isLoadedFromCurrentEdit);
         
-        if (newLabels.length === 0 && loose_change === 0 && !isTotal) {
-            alert('Não há NOVAS etiquetas ou Troco Avulso para salvar nesta desmontagem parcial.');
+        if (labelsToSave.length === 0 && loose_change === 0 && !isTotal) {
+            alert('Não há etiquetas ou Troco Avulso para salvar nesta desmontagem parcial.');
             return;
         }
 
@@ -1331,7 +1398,7 @@ const desmontagem = {
                 btn.innerHTML = 'Salvando...';
             });
 
-            const newTotalValue = newLabels.reduce((sum, l) => {
+            const newTotalValue = labelsToSave.reduce((sum, l) => {
                 return sum + dashboard.getLabelValue(l.note_type);
             }, 0) + loose_change;
 
@@ -1376,9 +1443,10 @@ const desmontagem = {
 
             const payload = {
                 event_name: this.eventName,
+                event_id: this.eventId,
                 total_value: newTotalValue,
                 loose_change: loose_change,
-                scanned_labels: newLabels,
+                scanned_labels: labelsToSave,
                 justification: justification ? justification.trim() : null,
                 is_total: isTotal
             };
@@ -1512,6 +1580,7 @@ const desmontagem = {
     },
     
         async editDisassembly(id) {
+        app.showLoading('Carregando desmontagem...');
         try {
             const response = await app.apiRequest('/api/disassemblies');
             if (!response.ok) throw new Error('Erro ao buscar histórico');
@@ -1521,6 +1590,7 @@ const desmontagem = {
             if (d) {
                 this.editingId = id;
                 this.eventName = d.event_name;
+                this.eventId = d.event_id || null;
                 this.editingOriginalValue = parseFloat(d.total_value) || 0;
                 
                 try {
@@ -1607,5 +1677,57 @@ const desmontagem = {
             console.error('Erro ao excluir:', error);
             alert('Falha ao comunicar com o servidor.');
         }
+    },
+
+    openSearchModal() {
+        const modal = document.getElementById('desmontagemSearchModal');
+        const input = document.getElementById('desmontagemSearchInput');
+        if (modal && input) {
+            input.value = '';
+            modal.style.display = 'flex';
+            this.filterSearchList();
+            setTimeout(() => input.focus(), 100);
+        }
+    },
+
+    filterSearchList() {
+        const input = document.getElementById('desmontagemSearchInput');
+        const tbody = document.getElementById('desmontagemSearchTableBody');
+        if (!input || !tbody) return;
+
+        const query = input.value.toLowerCase().trim();
+        let html = '';
+
+        const labels = this.scannedLabels || [];
+        const sortedLabels = [...labels].reverse();
+
+        for (const lbl of sortedLabels) {
+            const shortId = lbl.id.split('-')[0];
+            
+            let typeStr = lbl.type;
+            if (lbl.type === 'bloco') typeStr = '📦 Bloco R$ 250';
+            else if (lbl.type === 'avulso') {
+                const val = parseFloat(lbl.original_value || lbl.value || 0);
+                typeStr = `💰 Avulso R$ ${val.toFixed(2)}`;
+            }
+            
+            const dataLida = lbl.scanned_at ? new Date(lbl.scanned_at).toLocaleString('pt-BR') : '-';
+
+            if (query === '' || lbl.id.toLowerCase().includes(query) || shortId.includes(query)) {
+                html += `
+                    <tr>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">${shortId}</td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">${typeStr}</td>
+                        <td style="padding: 0.5rem; border-bottom: 1px solid var(--border-color);">${dataLida}</td>
+                    </tr>
+                `;
+            }
+        }
+
+        if (html === '') {
+            html = `<tr><td colspan="3" style="text-align:center; padding:1rem; color:var(--text-muted);">Nenhuma etiqueta encontrada.</td></tr>`;
+        }
+        
+        tbody.innerHTML = html;
     }
 };
