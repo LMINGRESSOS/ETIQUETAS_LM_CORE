@@ -209,9 +209,12 @@ const calculoTrocoModule = {
             </div>
             <div class="input-group">
               <label>Data do Evento (Opcional)</label>
-              <div style="display: flex; gap: 0.5rem; align-items: center;">
-                <input type="number" id="ct-modalEventDay" placeholder="Dia" min="1" max="31" autocomplete="off" style="width: 80px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
-                <span id="ct-modalEventMonthYear" style="color: var(--text-secondary); font-size: 0.9rem;"></span>
+              <div style="display: flex; gap: 0.3rem; align-items: center;">
+                <input type="number" id="ct-modalEventDay" placeholder="Dia" min="1" max="31" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+                <span style="color: var(--text-secondary);">/</span>
+                <input type="number" id="ct-modalEventMonth" placeholder="Mês" min="1" max="12" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+                <span style="color: var(--text-secondary);">/</span>
+                <input type="number" id="ct-modalEventYear" placeholder="Ano" autocomplete="off" style="width: 80px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
               </div>
             </div>
           </div>
@@ -804,9 +807,8 @@ const calculoTrocoModule = {
     if (document.getElementById('ct-modalEventDay')) {
         document.getElementById('ct-modalEventDay').value = '';
         const today = new Date();
-        const yyyy = today.getFullYear();
-        const mm = String(today.getMonth() + 1).padStart(2, '0');
-        document.getElementById('ct-modalEventMonthYear').textContent = `/ ${mm} / ${yyyy}`;
+        document.getElementById('ct-modalEventMonth').value = String(today.getMonth() + 1).padStart(2, '0');
+        document.getElementById('ct-modalEventYear').value = today.getFullYear();
     }
     document.getElementById('ct-modalError').style.display = 'none';
     const formatR = (val) => val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
