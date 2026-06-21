@@ -245,7 +245,7 @@ const desmontagem = {
                                     const p = typeof d.event_parameters === 'string' ? JSON.parse(d.event_parameters) : d.event_parameters;
                                     if (p.event_date) {
                                         const parts = p.event_date.split('-');
-                                        if (parts.length === 3) return ` <span style="font-size:0.8em; color:var(--text-secondary);">(${parts[2]}/${parts[1]}/${parts[0]})</span>`;
+                                        if (parts.length === 3) return `<br><span style="font-size:0.85em; color:var(--text-secondary);">📅 ${parts[2]}/${parts[1]}/${parts[0]}</span>`;
                                     }
                                 }
                             } catch(e) {}
@@ -301,7 +301,7 @@ const desmontagem = {
                                     const p = typeof d.event_parameters === 'string' ? JSON.parse(d.event_parameters) : d.event_parameters;
                                     if (p.event_date) {
                                         const parts = p.event_date.split('-');
-                                        if (parts.length === 3) return ` <span style="font-size:0.8em; color:var(--text-secondary);">(${parts[2]}/${parts[1]}/${parts[0]})</span>`;
+                                        if (parts.length === 3) return `<br><span style="font-size:0.85em; color:var(--text-secondary);">📅 ${parts[2]}/${parts[1]}/${parts[0]}</span>`;
                                     }
                                 }
                             } catch(e) {}

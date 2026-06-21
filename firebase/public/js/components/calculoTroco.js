@@ -798,7 +798,13 @@ const calculoTrocoModule = {
       return;
     }
     document.getElementById('ct-modalEventName').value = '';
-    if (document.getElementById('ct-modalEventDate')) document.getElementById('ct-modalEventDate').value = '';
+    if (document.getElementById('ct-modalEventDate')) {
+        const today = new Date();
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const dd = String(today.getDate()).padStart(2, '0');
+        document.getElementById('ct-modalEventDate').value = `${yyyy}-${mm}-${dd}`;
+    }
     document.getElementById('ct-modalError').style.display = 'none';
     const formatR = (val) => val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
