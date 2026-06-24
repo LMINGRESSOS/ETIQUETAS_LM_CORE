@@ -360,7 +360,7 @@ const montagem = {
             const days = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
             const dayName = days[dateObj.getDay()];
             
-            return `<span style="font-weight:600; font-size:1.1em;">${day}/${month}</span><br><span style="font-size:0.85em; color:var(--primary); font-weight:bold; text-transform:capitalize;">${dayName}</span>`;
+            return `<span style="font-weight:700; font-size:1.1em; color:var(--primary); text-transform:capitalize;">${dayName}</span><br><span style="font-size:0.85em; color:var(--text-secondary); font-weight:600;">${day}/${month}</span>`;
         };
 
         // Ordenar: não-concluídos primeiro, concluídos por último. Crescente por data.
