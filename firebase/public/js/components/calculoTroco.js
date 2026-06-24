@@ -911,18 +911,29 @@ const calculoTrocoModule = {
       let boxData = a.box_data || [];
       if(typeof boxData === 'string') {
           try { boxData = JSON.parse(boxData); } catch(e) { boxData = []; }
+          if (typeof boxData === 'string') {
+              try { boxData = JSON.parse(boxData); } catch(e) { boxData = []; }
+          }
       }
+      if (!Array.isArray(boxData)) boxData = [];
 
       let totalTroco = 0;
       boxData.forEach(item => {
           for(const k in newResults) {
-              if(newResults[k].label === item.tipo) {
+              const normalize = (str) => (str || '').toString().toLowerCase().replace(/[^a-z0-9]/g, '');
+              const label1 = normalize(newResults[k].label);
+              const label2 = normalize(item.tipo);
+              if(label1 === label2) {
                   newResults[k].minR = item.blocos;
                   newResults[k].qtd = item.valor;
                   totalTroco += item.valor;
               }
           }
       });
+      
+      if (totalTroco === 0 && a.total_value) {
+          totalTroco = parseFloat(a.total_value);
+      }
       
       this._lastResults = newResults;
       this._lastTotalTroco = totalTroco;
