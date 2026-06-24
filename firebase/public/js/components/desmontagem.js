@@ -224,22 +224,28 @@ const desmontagem = {
             return new Date(assembly.created_at || 0);
         };
         const formatEventDate = (assembly) => {
+            let dateObj;
             try {
                 if (assembly.event_parameters) {
                     const p = typeof assembly.event_parameters === 'string' ? JSON.parse(assembly.event_parameters) : assembly.event_parameters;
                     if (p.event_date) {
                         const parts = p.event_date.split('-');
                         if (parts.length === 3) {
-                            const dateObj = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
-                            const days = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
-                            const dayName = days[dateObj.getDay()];
-                            return `<span style="font-weight:600;">${parts[2]}/${parts[1]}/${parts[0]}</span><br><span style="font-size:0.85em; color:var(--text-secondary);">${dayName}</span>`;
+                            dateObj = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
                         }
                     }
                 }
             } catch(e) {}
-            if(window.utils && utils.formatDateTime) return utils.formatDateTime(assembly.created_at).replace(' ', '<br>');
-            return assembly.created_at;
+            
+            if (!dateObj) dateObj = new Date(assembly.created_at);
+            if (isNaN(dateObj.getTime())) return '-';
+            
+            const day = String(dateObj.getDate()).padStart(2, '0');
+            const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const days = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+            const dayName = days[dateObj.getDay()];
+            
+            return `<span style="font-weight:600; font-size:1.1em;">${day}/${month}</span><br><span style="font-size:0.85em; color:var(--text-secondary); text-transform:capitalize;">${dayName}</span>`;
         };
 
         // Ordenar por Status: 1. Aguardando, 2. Parcial, 3. Desmontado
