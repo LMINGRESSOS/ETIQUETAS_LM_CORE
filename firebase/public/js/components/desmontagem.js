@@ -209,6 +209,39 @@ const desmontagem = {
         let aguardandoCount = 0;
         let parcialCount = 0;
 
+        const getEventDate = (assembly) => {
+            try {
+                if (assembly.event_parameters) {
+                    const p = typeof assembly.event_parameters === 'string' ? JSON.parse(assembly.event_parameters) : assembly.event_parameters;
+                    if (p.event_date) {
+                        const parts = p.event_date.split('-');
+                        if (parts.length === 3) {
+                            return new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+                        }
+                    }
+                }
+            } catch(e) {}
+            return new Date(assembly.created_at || 0);
+        };
+        const formatEventDate = (assembly) => {
+            try {
+                if (assembly.event_parameters) {
+                    const p = typeof assembly.event_parameters === 'string' ? JSON.parse(assembly.event_parameters) : assembly.event_parameters;
+                    if (p.event_date) {
+                        const parts = p.event_date.split('-');
+                        if (parts.length === 3) {
+                            const dateObj = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+                            const days = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+                            const dayName = days[dateObj.getDay()];
+                            return `<span style="font-weight:600;">${parts[2]}/${parts[1]}/${parts[0]}</span><br><span style="font-size:0.85em; color:var(--text-secondary);">${dayName}</span>`;
+                        }
+                    }
+                }
+            } catch(e) {}
+            if(window.utils && utils.formatDateTime) return utils.formatDateTime(assembly.created_at).replace(' ', '<br>');
+            return assembly.created_at;
+        };
+
         // Ordenar por Status: 1. Aguardando, 2. Parcial, 3. Desmontado
         displayData.sort((a, b) => {
             const getStatusRank = (item) => {
@@ -223,8 +256,8 @@ const desmontagem = {
             
             if (rankA !== rankB) return rankA - rankB;
             
-            // Se tiverem o mesmo status, ordena por data decrescente
-            return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+            // Se tiverem o mesmo status, ordena por data de evento CRESCENTE
+            return getEventDate(a) - getEventDate(b);
         });
 
         displayData.forEach(d => {
@@ -238,19 +271,8 @@ const desmontagem = {
                 aguardandoCount++;
                 html += `
                     <tr style="cursor: pointer; background-color: rgba(241, 196, 15, 0.15); border-left: 4px solid var(--warning-color); opacity: 0.9;" onclick="desmontagem.startSpecific('${d.event_name.replace(/'/g, "\\'")}', '${d.event_id || ''}')">
-                        <td style="text-align: center;">${utils.formatDateTime(d.created_at).replace(' ', '<br>')}</td>
-                        <td style="text-align: center;"><strong>${d.event_name}</strong>${(function() {
-                            try {
-                                if (d.event_parameters) {
-                                    const p = typeof d.event_parameters === 'string' ? JSON.parse(d.event_parameters) : d.event_parameters;
-                                    if (p.event_date) {
-                                        const parts = p.event_date.split('-');
-                                        if (parts.length === 3) return `<br><span style="font-size:0.85em; color:var(--text-secondary);">📅 ${parts[2]}/${parts[1]}/${parts[0]}</span>`;
-                                    }
-                                }
-                            } catch(e) {}
-                            return '';
-                        })()}<br><small class="text-muted">${d.client_name || 'Não vinculado'}</small></td>
+                        <td style="text-align: center;">${formatEventDate(d)}</td>
+                        <td style="text-align: center;"><strong>${d.event_name}</strong><br><small class="text-muted">${d.client_name || 'Não vinculado'}</small></td>
                         <td style="text-align: center; color: var(--text-muted);">${labelCount}</td>
                         <td style="text-align: center;">${d.created_by_username || '-'}</td>
                         <td style="text-align: center; color: var(--primary); font-weight: bold;">${dashboard.formatCurrency(d.total_value_to_disassemble)}</td>
@@ -293,20 +315,9 @@ const desmontagem = {
 
             html += `
                 <tr style="cursor: pointer; background: linear-gradient(90deg, ${gradientColor} 0%, transparent 100%); border-left: 4px solid ${borderColor};" onclick="desmontagem.toggleDisassemblyExpand(event, ${d.id})">
-                    <td style="text-align: center;">${utils.formatDateTime(d.created_at).replace(' ', '<br>')}</td>
+                    <td style="text-align: center;">${formatEventDate(d)}</td>
                     <td style="text-align: center;">
-                        <strong>${d.event_name}</strong>${(function() {
-                            try {
-                                if (d.event_parameters) {
-                                    const p = typeof d.event_parameters === 'string' ? JSON.parse(d.event_parameters) : d.event_parameters;
-                                    if (p.event_date) {
-                                        const parts = p.event_date.split('-');
-                                        if (parts.length === 3) return `<br><span style="font-size:0.85em; color:var(--text-secondary);">📅 ${parts[2]}/${parts[1]}/${parts[0]}</span>`;
-                                    }
-                                }
-                            } catch(e) {}
-                            return '';
-                        })()}<br>
+                        <strong>${d.event_name}</strong><br>
                         <small class="text-muted" style="color: var(--primary);">${d.client_name || 'Não vinculado'}</small>
                         ${missingWarning}
                     </td>

@@ -1040,7 +1040,16 @@ const calculoTrocoModule = {
         estacionamento: parseFloat(document.getElementById('ct-b7').value) || 0,
         caixas_duo: parseFloat(document.getElementById('ct-b4').value) || 0,
         caixas_kilo: parseFloat(document.getElementById('ct-b5').value) || 0,
-        bilheteria: parseFloat(document.getElementById('ct-b6').value) || 0
+        bilheteria: parseFloat(document.getElementById('ct-b6').value) || 0,
+        event_date: (() => {
+            const d = document.getElementById('ct-modalEventDay');
+            const m = document.getElementById('ct-modalEventMonth');
+            const y = document.getElementById('ct-modalEventYear');
+            if (d && m && y && d.value && m.value && y.value) {
+                return `${y.value}-${String(m.value).padStart(2, '0')}-${String(d.value).padStart(2, '0')}`;
+            }
+            return null;
+        })()
     };
 
     try {

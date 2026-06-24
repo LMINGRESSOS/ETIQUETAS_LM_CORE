@@ -324,14 +324,47 @@ const montagem = {
             return;
         }
 
-        // Ordenar: não-concluídos primeiro (criados primeiro no topo), concluídos por último (mais recente por último)
+        const getEventDate = (assembly) => {
+            try {
+                if (assembly.event_parameters) {
+                    const p = typeof assembly.event_parameters === 'string' ? JSON.parse(assembly.event_parameters) : assembly.event_parameters;
+                    if (p.event_date) {
+                        const parts = p.event_date.split('-');
+                        if (parts.length === 3) {
+                            return new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+                        }
+                    }
+                }
+            } catch(e) {}
+            return new Date(assembly.created_at || 0);
+        };
+        const formatEventDate = (assembly) => {
+            try {
+                if (assembly.event_parameters) {
+                    const p = typeof assembly.event_parameters === 'string' ? JSON.parse(assembly.event_parameters) : assembly.event_parameters;
+                    if (p.event_date) {
+                        const parts = p.event_date.split('-');
+                        if (parts.length === 3) {
+                            const dateObj = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+                            const days = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+                            const dayName = days[dateObj.getDay()];
+                            return `<span style="font-weight:600;">${parts[2]}/${parts[1]}/${parts[0]}</span><br><span style="font-size:0.85em; color:var(--text-secondary);">${dayName}</span>`;
+                        }
+                    }
+                }
+            } catch(e) {}
+            if(window.utils && utils.formatDateTime) return utils.formatDateTime(assembly.created_at).replace(' ', '<br>');
+            return assembly.created_at;
+        };
+
+        // Ordenar: não-concluídos primeiro, concluídos por último. Crescente por data.
         filteredData.sort((a, b) => {
             const aLabels = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
             const bLabels = b.scanned_labels ? JSON.parse(b.scanned_labels) : [];
             const aIsConcluded = a.status !== 'parcial' && aLabels.length > 0;
             const bIsConcluded = b.status !== 'parcial' && bLabels.length > 0;
             if (aIsConcluded !== bIsConcluded) return aIsConcluded ? 1 : -1;
-            return new Date(a.created_at) - new Date(b.created_at);
+            return getEventDate(a) - getEventDate(b);
         });
 
         let html = '';
@@ -414,21 +447,10 @@ const montagem = {
 
             html += `
                 <tr style="${rowStyle}" onclick="montagem.toggleAssemblyExpand(event, ${a.id})">
-                    <td style="text-align: center;">${utils.formatDateTime(a.created_at).replace(' ', '<br>')}</td>
+                    <td style="text-align: center;">${formatEventDate(a)}</td>
                     
                     <td style="text-align: center;">
-                        <strong>${a.event_name}</strong>${(function() {
-                            try {
-                                if (a.event_parameters) {
-                                    const p = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
-                                    if (p.event_date) {
-                                        const parts = p.event_date.split('-');
-                                        if (parts.length === 3) return `<br><span style="font-size:0.85em; color:var(--text-secondary);">📅 ${parts[2]}/${parts[1]}/${parts[0]}</span>`;
-                                    }
-                                }
-                            } catch(e) {}
-                            return '';
-                        })()}
+                        <strong>${a.event_name}</strong>
                         <br><small class="text-muted" style="color: var(--primary);">${a.client_name || 'Não vinculado'}</small>
                     </td>
                     <td style="text-align: center;">${a.created_by_username || '-'}</td>
