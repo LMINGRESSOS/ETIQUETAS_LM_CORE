@@ -202,20 +202,18 @@ const calculoTrocoModule = {
       <div id="ct-criarModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
         <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
           <h3 style="margin: 0 0 1rem 0;">Criar Montagem</h3>
-          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 0.5rem;">
-            <div class="input-group">
-              <label>Nome do Evento</label>
-              <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="40">
-            </div>
-            <div class="input-group">
-              <label>Data do Evento (Opcional)</label>
-              <div style="display: flex; gap: 0.3rem; align-items: center;">
-                <input type="number" id="ct-modalEventDay" placeholder="Dia" min="1" max="31" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
-                <span style="color: var(--text-secondary);">/</span>
-                <input type="number" id="ct-modalEventMonth" placeholder="Mês" min="1" max="12" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
-                <span style="color: var(--text-secondary);">/</span>
-                <input type="number" id="ct-modalEventYear" placeholder="Ano" autocomplete="off" style="width: 80px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
-              </div>
+          <div class="input-group">
+            <label>Nome do Evento</label>
+            <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="40">
+          </div>
+          <div class="input-group" style="margin-top: 0.5rem;">
+            <label>Data do Evento (Opcional)</label>
+            <div style="display: flex; gap: 0.3rem; align-items: center;">
+              <input type="number" id="ct-modalEventDay" placeholder="Dia" min="1" max="31" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+              <span style="color: var(--text-secondary);">/</span>
+              <input type="number" id="ct-modalEventMonth" placeholder="Mês" min="1" max="12" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+              <span style="color: var(--text-secondary);">/</span>
+              <input type="number" id="ct-modalEventYear" placeholder="Ano" autocomplete="off" style="width: 80px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
             </div>
           </div>
           <div class="input-group" style="margin-top: 0.5rem;">
