@@ -245,7 +245,7 @@ const desmontagem = {
             const days = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
             const dayName = days[dateObj.getDay()];
             
-            return `<span style="font-weight:600; font-size:1.1em;">${day}/${month}</span><br><span style="font-size:0.85em; color:var(--text-secondary); text-transform:capitalize;">${dayName}</span>`;
+            return `<span style="font-weight:600; font-size:1.1em;">${day}/${month}</span><br><span style="font-size:0.85em; color:var(--primary); font-weight:bold; text-transform:capitalize;">${dayName}</span>`;
         };
 
         // Ordenar por Status: 1. Aguardando, 2. Parcial, 3. Desmontado
