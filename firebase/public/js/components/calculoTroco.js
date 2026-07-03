@@ -987,18 +987,31 @@ const calculoTrocoModule = {
           try {
              let p = a.event_parameters;
              if(typeof p === 'string') p = JSON.parse(p);
+             
+             document.getElementById('ct-b3').value = p.fluxo_especie || "Médio";
              document.getElementById('ct-b4').value = p.caixas_duo || 0;
              document.getElementById('ct-b5').value = p.caixas_kilo || 0;
              document.getElementById('ct-b6').value = p.bilheteria || 0;
              document.getElementById('ct-b7').value = p.estacionamento || 0;
-             document.getElementById('ct-b3').value = "Médio"; // Force some text so table doesn't hide
+             
+             if(p.vlr_bilhet !== undefined) document.getElementById('ct-b8').value = p.vlr_bilhet;
+             if(p.vlr_estacion !== undefined) document.getElementById('ct-b9').value = p.vlr_estacion;
+             if(p.moeda_quebrada !== undefined) document.getElementById('ct-b10').value = p.moeda_quebrada;
+             if(p.tipo1 !== undefined) document.getElementById('ct-b11').value = p.tipo1;
+             if(p.tipo2 !== undefined) document.getElementById('ct-b12').value = p.tipo2;
+             if(p.tipo3 !== undefined) document.getElementById('ct-b13').value = p.tipo3;
+             if(p.tipo4 !== undefined) document.getElementById('ct-b14').value = p.tipo4;
+             if(p.atracao_famosa !== undefined) document.getElementById('ct-b15').value = p.atracao_famosa;
+             if(p.tipo5 !== undefined) document.getElementById('ct-b16').value = p.tipo5;
+             if(p.tipo6 !== undefined) document.getElementById('ct-b17').value = p.tipo6;
+             
           } catch(e){}
       } else {
          document.getElementById('ct-b3').value = "Médio"; 
       }
 
-      // Re-render only the table using cloned results
-      this.renderResults(newResults);
+      // Recalcular com base nos parâmetros clonados
+      this.calculate();
 
       if (a.client_name) {
           this._selectPartner(a.client_name, true);
@@ -1081,10 +1094,21 @@ const calculoTrocoModule = {
     }
 
     const eventParameters = {
-        estacionamento: parseFloat(document.getElementById('ct-b7').value) || 0,
+        fluxo_especie: document.getElementById('ct-b3').value || '',
         caixas_duo: parseFloat(document.getElementById('ct-b4').value) || 0,
         caixas_kilo: parseFloat(document.getElementById('ct-b5').value) || 0,
         bilheteria: parseFloat(document.getElementById('ct-b6').value) || 0,
+        estacionamento: parseFloat(document.getElementById('ct-b7').value) || 0,
+        vlr_bilhet: parseFloat(document.getElementById('ct-b8').value) || 0,
+        vlr_estacion: parseFloat(document.getElementById('ct-b9').value) || 0,
+        moeda_quebrada: parseFloat(document.getElementById('ct-b10').value) || 0,
+        tipo1: parseFloat(document.getElementById('ct-b11').value) || 0,
+        tipo2: parseFloat(document.getElementById('ct-b12').value) || 0,
+        tipo3: parseFloat(document.getElementById('ct-b13').value) || 0,
+        tipo4: parseFloat(document.getElementById('ct-b14').value) || 0,
+        atracao_famosa: document.getElementById('ct-b15').value || '',
+        tipo5: parseFloat(document.getElementById('ct-b16').value) || 0,
+        tipo6: parseFloat(document.getElementById('ct-b17').value) || 0,
         event_date: (() => {
             const d = document.getElementById('ct-modalEventDay');
             const m = document.getElementById('ct-modalEventMonth');
