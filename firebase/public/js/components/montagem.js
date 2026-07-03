@@ -124,11 +124,9 @@ const montagem = {
     async toggleAssemblyExpand(e, id) {
         if (e && e.target.closest('button')) return;
 
-        // Na versão mobile, clicar no troco abre a adição de fotos diretamente
-        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 
-                         window.innerWidth <= 800 || 
-                         ('ontouchstart' in window) || 
-                         (navigator.maxTouchPoints > 0);
+        // Na versão mobile (celular/tablet), clicar no troco abre a câmera diretamente
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) && 
+                         window.innerWidth <= 800;
                          
         if (isMobile) {
             return this.openPhotoUpload(id);
@@ -360,7 +358,7 @@ const montagem = {
             const days = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
             const dayName = days[dateObj.getDay()];
             
-            return `<span style="font-weight:700; font-size:1.1em; color:var(--primary); text-transform:capitalize;">${dayName}</span><br><span style="font-size:0.85em; color:var(--text-secondary); font-weight:600;">${day}/${month}</span>`;
+            return `<span style="font-size:0.85em; color:var(--text-secondary); font-weight:600;">${day}/${month}</span><br><span style="font-weight:700; font-size:1.1em; color:var(--primary); text-transform:capitalize;">${dayName}</span>`;
         };
 
         // Ordenar: não-concluídos primeiro, concluídos por último. Crescente por data.
@@ -452,7 +450,7 @@ const montagem = {
                 : `<span style="color: var(--success-color); font-weight: bold;">${dashboard.formatCurrency(displayValue)}</span>`;
 
             html += `
-                <tr style="${rowStyle}" onclick="montagem.toggleAssemblyExpand(event, ${a.id})">
+                <tr style="${rowStyle}" onclick="montagem.toggleAssemblyExpand(event, '${a.id}')">
                     <td style="text-align: center;">${formatEventDate(a)}</td>
                     
                     <td style="text-align: center;">
@@ -642,15 +640,22 @@ const montagem = {
                         const montadas = key ? (montadaCounts[key] || 0) : 0;
                         const disponivel = totalStock - montadas;
                         const previsao = key ? (parseInt(previsaoCounts[key]) || 0) : 0;
-                        const isTracked = key && (totalStock > 0 || previsao > 0);
+                        const isUntrackedSpecial = type === 'Moedas Miudas' || type === 'Nota 20';
+                        const isTracked = !isUntrackedSpecial && key && (totalStock > 0 || previsao > 0);
                         let icon, stockInfo;
-                        if (!key || !isTracked) {
+                        
+                        if (isUntrackedSpecial) {
+                            // "com certo" e sem total disponível (pode usar um ícone extra se quiserem, mas ✅ atende ao 'certo')
+                            icon = '✅'; 
+                            stockInfo = ' <span style="font-size: 0.75rem; opacity: 0.8;">❓</span>';
+                        } else if (!key || !isTracked) {
                             icon = '❓';
                             stockInfo = '';
                         } else {
                             icon = disponivel >= needed ? '✅' : '❌';
                             stockInfo = ` <span style="font-size: 0.75rem; opacity: 0.8;">(disponível: ${disponivel})</span>`;
                         }
+                        
                         sHtml += `<span style="background: var(--bg-card); padding: 0.2rem 0.6rem; border-radius: 4px; border: 1px solid var(--border-color); border-left: 4px solid ${color}; font-weight: bold;">${icon} <span style="color: ${color};">${type}:</span> ${needed}${stockInfo}</span>`;
                     });
                     summaryItems.innerHTML = sHtml;
@@ -679,11 +684,64 @@ const montagem = {
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = 'image/*';
+        // Permite usar a câmera diretamente (opcional na maioria dos celulares, eles oferecem a escolha)
         input.multiple = true;
-        input.onchange = (e) => {
+        input.onchange = async (e) => {
             const files = Array.from(e.target.files);
             if (files.length === 0) return;
-            files.forEach(file => this._processAndUploadPhoto(assemblyId, file));
+            
+            if (typeof app.showLoading === 'function') app.showLoading();
+            try {
+                // Aguarda o upload de todas as fotos selecionadas
+                await Promise.all(files.map(file => this._processAndUploadPhoto(assemblyId, file)));
+            } finally {
+                if (typeof app.hideLoading === 'function') app.hideLoading();
+            }
+            
+            const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) && window.innerWidth <= 800;
+            
+            if (isMobile) {
+                // Em navegadores móveis, input.click() é bloqueado se não for originado DIRETAMENTE de um clique síncrono.
+                // Como o upload usa await (assíncrono), o window.confirm ou setTimeout quebram a cadeia de interação.
+                // A solução é criar um pequeno modal customizado onde o usuário clica e aciona o input diretamente.
+                
+                const overlay = document.createElement('div');
+                overlay.style.position = 'fixed';
+                overlay.style.top = '0'; overlay.style.left = '0'; overlay.style.width = '100%'; overlay.style.height = '100%';
+                overlay.style.backgroundColor = 'rgba(0,0,0,0.6)';
+                overlay.style.display = 'flex';
+                overlay.style.alignItems = 'center';
+                overlay.style.justifyContent = 'center';
+                overlay.style.zIndex = '10000';
+                
+                const box = document.createElement('div');
+                box.style.background = 'var(--bg-card)';
+                box.style.padding = '1.5rem';
+                box.style.borderRadius = '8px';
+                box.style.textAlign = 'center';
+                box.style.maxWidth = '90%';
+                box.style.boxShadow = '0 10px 25px rgba(0,0,0,0.5)';
+                
+                box.innerHTML = `
+                    <h3 style="margin-top:0; color: var(--success-color);">Foto salva!</h3>
+                    <p>Deseja tirar/adicionar outra foto para otimizar o processo?</p>
+                    <div style="display:flex; justify-content:center; gap:1rem; margin-top:1.5rem;">
+                        <button id="btnNoPhoto" class="btn btn-secondary">Não</button>
+                        <button id="btnYesPhoto" class="btn btn-primary">Sim</button>
+                    </div>
+                `;
+                overlay.appendChild(box);
+                document.body.appendChild(overlay);
+                
+                document.getElementById('btnNoPhoto').onclick = () => {
+                    document.body.removeChild(overlay);
+                };
+                
+                document.getElementById('btnYesPhoto').onclick = () => {
+                    document.body.removeChild(overlay);
+                    this.openPhotoUpload(assemblyId);
+                };
+            }
         };
         input.click();
     },
@@ -969,6 +1027,19 @@ const montagem = {
         this.updateTable();
         this.initScanner();
         app.hideLoading();
+    },
+
+    openNovaEtiquetaModal() {
+        if (!this.isScanning) {
+            alert('Você precisa iniciar a montagem primeiro.');
+            return;
+        }
+        if (typeof labelEditor !== 'undefined') {
+            labelEditor.lastEventName = this.eventName;
+            labelEditor.openModal(null, 'montagem');
+        } else {
+            alert('Módulo de criação de etiquetas não carregado.');
+        }
     },
 
     stop() {
@@ -1649,6 +1720,18 @@ const montagem = {
         const numStr = String(boxNumber).padStart(2, '0');
         ctx.fillText(numStr, widthPx - 8, heightPx * 0.90);
 
+        // Produtor (Cabeçalho lateral direita)
+        if (this.editingClientName) {
+            ctx.textAlign = 'right';
+            ctx.font = '10px Arial';
+            ctx.fillStyle = '#000000';
+            let cName = this.editingClientName;
+            if (ctx.measureText(cName).width > (widthPx - 16)) {
+                cName = cName.substring(0, 20) + '...';
+            }
+            ctx.fillText(cName, widthPx - 4, heightPx * 0.05);
+        }
+
         const dataUrl = canvas.toDataURL('image/png');
 
         printWindow.document.open();
@@ -1723,6 +1806,18 @@ const montagem = {
             ctx.font = 'bold 42px Arial';
         }
         ctx.fillText(boxText, widthPx / 2, heightPx * 0.55);
+
+        // Produtor (Cabeçalho lateral direita)
+        if (this.editingClientName) {
+            ctx.textAlign = 'right';
+            ctx.font = '10px Arial';
+            ctx.fillStyle = '#000000';
+            let cName = this.editingClientName;
+            if (ctx.measureText(cName).width > widthPx - 16) {
+                cName = cName.substring(0, 20) + '...';
+            }
+            ctx.fillText(cName, widthPx - 4, heightPx * 0.05);
+        }
 
         const dataUrl = canvas.toDataURL('image/png');
 
@@ -2357,6 +2452,18 @@ const montagem = {
                     const numStrSub = String(savedBoxCount).padStart(2, '0');
                     ctxSub.fillText(numStrSub, widthPx - 8, heightPx * 0.90);
 
+                    // Produtor (Cabeçalho lateral direita)
+                    if (this.editingClientName) {
+                        ctxSub.textAlign = 'right';
+                        ctxSub.font = '10px Arial';
+                        ctxSub.fillStyle = '#000000';
+                        let cName = this.editingClientName;
+                        if (ctxSub.measureText(cName).width > (widthPx - 16)) {
+                            cName = cName.substring(0, 20) + '...';
+                        }
+                        ctxSub.fillText(cName, widthPx - 4, heightPx * 0.05);
+                    }
+
                     images.push(canvasSub.toDataURL('image/png'));
                 }
 
@@ -2372,17 +2479,8 @@ const montagem = {
                     ctx.textBaseline = 'middle';
                     ctx.textAlign = 'center';
 
-                    let fontSize = 22;
-                    ctx.font = `bold ${fontSize}px Arial`;
-                    let evtName = (this.eventName || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
-                    if (ctx.measureText(evtName).width > widthPx - 10) {
-                        fontSize = 16;
-                        ctx.font = `bold ${fontSize}px Arial`;
-                        if (ctx.measureText(evtName).width > widthPx - 10) {
-                            evtName = evtName.substring(0, 18) + "...";
-                        }
-                    }
-                    ctx.fillText(evtName, widthPx / 2, heightPx * 0.18);
+                    // Nome do Evento (Topo, com quebra de linha)
+                    this._drawMultilineEventName(ctx, this.eventName, widthPx, heightPx, heightPx * 0.18);
 
                     const boxStr = String(i).padStart(2, '0');
                     const totalStr = String(savedBoxCount).padStart(2, '0');
@@ -2393,6 +2491,18 @@ const montagem = {
                     }
                     ctx.fillText(boxText, widthPx / 2, heightPx * 0.55);
                     
+                    // Produtor (Cabeçalho lateral direita)
+                    if (this.editingClientName) {
+                        ctx.textAlign = 'right';
+                        ctx.font = '10px Arial';
+                        ctx.fillStyle = '#000000';
+                        let cName = this.editingClientName;
+                        if (ctx.measureText(cName).width > widthPx - 16) {
+                            cName = cName.substring(0, 20) + '...';
+                        }
+                        ctx.fillText(cName, widthPx - 4, heightPx * 0.05);
+                    }
+
                     images.push(canvas.toDataURL('image/png'));
                 }
 
