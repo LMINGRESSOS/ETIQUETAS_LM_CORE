@@ -468,6 +468,8 @@ const calculoTrocoModule = {
     
     let maxValidVal = 0;
     let maxValidResult = 0;
+    let step = 0;
+    let lastValidRes = null;
 
     for (let row of window.fluxoData) {
       const currentVal = parseFloat(row[0]);
@@ -481,11 +483,21 @@ const calculoTrocoModule = {
       if (currentVal && currentVal <= 80 && rawRes !== null && !isNaN(res)) {
          maxValidVal = currentVal;
          maxValidResult = res;
+         
+         if (lastValidRes !== null && res !== lastValidRes) {
+             const diff = Math.abs(res - lastValidRes);
+             if (step === 0 || diff < step) step = diff;
+         }
+         lastValidRes = res;
       }
     }
     
     if (val > maxValidVal && maxValidVal > 0) {
-        return (maxValidResult / maxValidVal) * val;
+        let extrapolated = (maxValidResult / maxValidVal) * val;
+        if (step > 0) {
+            extrapolated = Math.round(extrapolated / step) * step;
+        }
+        return extrapolated;
     }
 
     return 0;
