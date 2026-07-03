@@ -981,6 +981,8 @@ const calculoTrocoModule = {
       
       this._lastResults = newResults;
       this._lastTotalTroco = totalTroco;
+      this._manualOverrides = {}; // Ensure overrides are cleared on clone
+      this._lastInputs = null; // Force calculate to clear again if needed
       
       // Load event parameters if they exist to make the math roughly match if they edit
       if(a.event_parameters) {
@@ -1011,6 +1013,8 @@ const calculoTrocoModule = {
       }
 
       // Recalcular com base nos parâmetros clonados
+      console.log('--- CLONING EVENT ---', a.event_name);
+      console.log('Params:', document.getElementById('ct-b4').value, document.getElementById('ct-b3').value);
       this.calculate();
 
       if (a.client_name) {
