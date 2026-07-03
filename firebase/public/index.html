@@ -675,6 +675,7 @@
                   <span id="montagemHeaderPrevistoContainer" class="hidden" style="margin-left: 1rem;">
                     <strong>Previsto:</strong> <span id="montagemHeaderPrevistoValue" style="font-size: 1.1rem; font-weight: bold; color: var(--text-muted);">R$ 0,00</span>
                   </span>
+                  <button class="btn btn-primary btn-sm" style="margin-left: 1rem; padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="montagem.openNovaEtiquetaModal()">+ Nova Etiqueta</button>
                 </div>
               </div>
             </div>
@@ -1470,7 +1471,7 @@
 
   <!-- Modal: Histórico da Etiqueta -->
   <div id="labelHistoryModal" class="modal">
-    <div class="modal-content" style="max-width: 600px;">
+    <div class="modal-content" style="max-width: 900px; width: 95%;">
       <div class="modal-header">
         <h2 id="labelHistoryModalTitle">Histórico da Etiqueta</h2>
         <button class="close-btn" onclick="etiquetaModule.closeHistoryModal()">&times;</button>
@@ -1480,12 +1481,13 @@
           <thead>
             <tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-color);">
               <th style="padding: 0.5rem; text-align: left;">Ação / Código</th>
+              <th style="padding: 0.5rem; text-align: left;">Evento</th>
               <th style="padding: 0.5rem; text-align: left;">Data/Hora</th>
               <th style="padding: 0.5rem; text-align: left;">Usuário</th>
             </tr>
           </thead>
           <tbody id="labelHistoryTableBody">
-            <tr><td colspan="3" class="text-center">Carregando...</td></tr>
+            <tr><td colspan="4" class="text-center">Carregando...</td></tr>
           </tbody>
         </table>
       </div>
@@ -1512,10 +1514,10 @@
   <script src="/js/components/blocagem.js?v=129"></script>
   <script src="/js/components/desmontagem.js?v=158"></script>
   <script src="/js/components/montagem.js?v=157"></script>
-  <script src="/js/components/etiqueta.js?v=125"></script>
+  <script src="/js/components/etiqueta.js?v=126"></script>
   <script src="/js/components/fluxo.js?v=130"></script>
   <script src="/js/components/fluxoData.js?v=114"></script>
-  <script src="/js/components/calculoTroco.js?v=158"></script>
+  <script src="/js/components/calculoTroco.js?v=159"></script>
   <script src="/js/components/clientes.js?v=130"></script>
   <script src="/js/components/calendario.js?v=1"></script>
   <script src="/js/components/b2b.js?v=113"></script>

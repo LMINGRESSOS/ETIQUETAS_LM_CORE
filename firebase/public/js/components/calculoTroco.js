@@ -347,26 +347,26 @@ const calculoTrocoModule = {
     });
   },
 
-  _selectPartner(name) {
+  _selectPartner(name, skipCalculate = false) {
     const input = document.getElementById('ct-partnerInput');
     const dropdown = document.getElementById('ct-partnerDropdown');
     if (input) input.value = name;
     if (dropdown) dropdown.style.display = 'none';
-    this.onPartnerChange();
+    this.onPartnerChange(skipCalculate);
   },
 
   loadPartners(autoSelectName = null) {
     app.apiRequest('/api/clients').then(res => res.json()).then(clients => {
       this._clientsList = clients;
       if (autoSelectName) {
-         this._selectPartner(autoSelectName);
+         this._selectPartner(autoSelectName, true); // Auto select without calculating during load
       }
     }).catch(err => {
       console.error('Erro ao carregar parceiros', err);
     });
   },
 
-    async onPartnerChange() {
+  async onPartnerChange(skipCalculate = false) {
     const input = document.getElementById('ct-partnerInput');
     
     let partnerId = null;
@@ -379,7 +379,7 @@ const calculoTrocoModule = {
       this._selectedPartnerAverage = null;
       document.getElementById('ct-mediaParceiroRow').style.display = 'none';
       document.getElementById('ct-partnerAlert').style.display = 'none';
-      this.calculate();
+      if (!skipCalculate) this.calculate();
       return;
     }
     
@@ -403,12 +403,18 @@ const calculoTrocoModule = {
         });
         
         this._selectedPartnerAverage = totalBlocos > 0 ? (totalValue / totalBlocos) : 0;
-        this.calculate();
+        
+        if (!skipCalculate) {
+            this.calculate();
+        } else {
+            // Apenas atualiza a UI da média sem forçar o recálculo (útil no clone)
+            document.getElementById('ct-mediaParceiro').textContent = this._selectedPartnerAverage.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
     } catch (err) {
         console.error('Erro ao buscar médias do parceiro', err);
         this._selectedPartnerAverage = null;
         document.getElementById('ct-mediaParceiroRow').style.display = 'none';
-        this.calculate();
+        if (!skipCalculate) this.calculate();
     }
   },
 
@@ -425,7 +431,9 @@ const calculoTrocoModule = {
           opt.textContent = c.name;
           select.appendChild(opt);
         });
-        if (currentVal) select.value = currentVal;
+        if (currentVal !== null && currentVal !== undefined) {
+            select.value = currentVal;
+        }
       }
     }).catch(err => {
       console.error('Erro ao carregar clientes:', err);
@@ -820,6 +828,12 @@ const calculoTrocoModule = {
     const modal = document.getElementById('ct-criarModal');
     if (!modal) return;
     
+    // Explicitly reset the client select immediately so it doesn't show a cached value while loading
+    const select = document.getElementById('ct-modalClientSelect');
+    if (select) {
+        select.value = '';
+    }
+
     const fluxoEspecie = document.getElementById('ct-b3').value.trim();
     if (!fluxoEspecie) {
       alert('O Fluxo Espécie é obrigatório. Por favor, preencha-o antes de continuar.');
@@ -861,7 +875,7 @@ const calculoTrocoModule = {
     modal.style.display = 'flex';
     
     const partnerInput = document.getElementById('ct-partnerInput');
-    let selectedPartner = null;
+    let selectedPartner = '';
     if (partnerInput && partnerInput.value && this._clientsList) {
         const client = this._clientsList.find(c => c.name.toLowerCase().trim() === partnerInput.value.toLowerCase().trim());
         if (client) selectedPartner = client.id;
@@ -987,11 +1001,11 @@ const calculoTrocoModule = {
       this.renderResults(newResults);
 
       if (a.client_name) {
-          this._selectPartner(a.client_name);
+          this._selectPartner(a.client_name, true);
       } else {
           const pInput = document.getElementById('ct-partnerInput');
           if (pInput) pInput.value = '';
-          this.onPartnerChange();
+          this.onPartnerChange(true);
       }
 
       document.getElementById('ct-clonarModal').style.display = 'none';
