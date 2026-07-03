@@ -465,11 +465,29 @@ const calculoTrocoModule = {
 
   vlookup(val, colIndex) {
     if (!window.fluxoData) return 0;
+    
+    let maxValidVal = 0;
+    let maxValidResult = 0;
+
     for (let row of window.fluxoData) {
-      if (row[0] == val) {
-        return parseFloat(row[colIndex - 1]) || 0;
+      const currentVal = parseFloat(row[0]);
+      const rawRes = row[colIndex - 1];
+      const res = parseFloat(rawRes);
+      
+      if (currentVal === val && rawRes !== null && !isNaN(res)) {
+        return res;
+      }
+      
+      if (currentVal && currentVal <= 80 && rawRes !== null && !isNaN(res)) {
+         maxValidVal = currentVal;
+         maxValidResult = res;
       }
     }
+    
+    if (val > maxValidVal && maxValidVal > 0) {
+        return (maxValidResult / maxValidVal) * val;
+    }
+
     return 0;
   },
 
@@ -1054,6 +1072,7 @@ const calculoTrocoModule = {
 
     try {
       const payload = {
+        event_id: utils.generateUUID(),
         event_name: eventName,
         total_value: totalTroco,
         loose_change: 0,
