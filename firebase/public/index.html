@@ -8,7 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles/main.css?v=114">
+  <link rel="stylesheet" href="/styles/main.css?v=113">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels"></script>
   <link rel="icon" href="/assets/favicon.ico" type="image/x-icon">
 </head>
 
@@ -59,7 +62,15 @@
       </div>
 
       <nav class="sidebar-nav">
-        <button class="nav-item active" data-view="blocagem" onclick="app.switchTab('blocagem')">
+        <button class="nav-item active" data-view="dashboard" onclick="app.switchTab('dashboard')">
+          <span class="nav-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              <polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+          </span> <span class="nav-item-text">Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="blocagem" onclick="app.switchTab('blocagem')">
           <span class="nav-icon">
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
           </span> <span class="nav-item-text">Blocagem</span>
@@ -97,11 +108,6 @@
           <span class="nav-icon">
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
           </span> <span class="nav-item-text">Fluxo Financeiro</span>
-        </button>
-        <button class="nav-item" data-view="calendario" onclick="app.switchTab('calendario')">
-          <span class="nav-icon">
-            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-          </span> <span class="nav-item-text">Calendário</span>
         </button>
         <button class="nav-item" data-view="clientes" onclick="app.switchTab('clientes')">
           <span class="nav-icon">
@@ -141,6 +147,114 @@
       </header>
 
       <div class="container">
+      
+      <!-- View: Dashboard Principal -->
+      <div id="dashboardView" class="view-content hidden">
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+            <h2 style="margin: 0;">Visão Geral da Operação</h2>
+            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <select id="dashDateFilter" class="form-control" style="width: auto; min-width: 150px;" onchange="mainDashboard.handleFilterChange()">
+                <option value="hoje" selected>Hoje</option>
+                <option value="semana">Esta Semana</option>
+                <option value="7dias">Últimos 7 Dias</option>
+                <option value="15dias">Últimos 15 Dias</option>
+                <option value="mes">Este Mês</option>
+                <option value="ano">Este Ano</option>
+                <option value="custom">Personalizado</option>
+              </select>
+              <div id="dashCustomDateContainer" style="display: none; gap: 0.5rem; align-items: center;">
+                <input type="date" id="dashDateStart" class="form-control" style="width: auto;" onchange="mainDashboard.loadData()">
+                <span>até</span>
+                <input type="date" id="dashDateEnd" class="form-control" style="width: auto;" onchange="mainDashboard.loadData()">
+              </div>
+              <button class="btn btn-primary" onclick="mainDashboard.loadData()" title="Atualizar Dados">🔄 Atualizar</button>
+            </div>
+          </div>
+          
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
+              <div id="titleKpiEtiquetas" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Etiquetas Geradas</div>
+              <div id="dashKpiEtiquetas" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">0</div>
+            </div>
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--success-color);">
+              <div id="titleKpiValor" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Valor Movimentado</div>
+              <div id="dashKpiValor" style="font-size: 1.8rem; font-weight: 700; color: var(--success-color);">R$ 0,00</div>
+            </div>
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--warning-color);">
+              <div id="titleKpiBlocados" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Lotes Blocados</div>
+              <div id="dashKpiBlocados" style="font-size: 1.8rem; font-weight: 700; color: var(--warning-color);">0</div>
+              <div style="margin-top: 0.5rem;">
+                <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.2rem;">
+                  <span>Progresso da Meta</span>
+                  <span id="dashKpiBlocadosMetaText">0 / 0</span>
+                </div>
+                <div style="width: 100%; background: rgba(255,255,255,0.1); border-radius: 4px; height: 6px; overflow: hidden;">
+                  <div id="dashKpiBlocadosProgressBar" style="width: 0%; height: 100%; background: var(--warning-color); transition: width 0.3s ease;"></div>
+                </div>
+              </div>
+            </div>
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--info);">
+              <div id="titleKpiFluxos" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Fluxos Pendentes</div>
+              <div id="dashKpiFluxos" style="font-size: 1.8rem; font-weight: 700; color: var(--info);">0</div>
+            </div>
+          </div>
+          
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 2rem;">
+            <!-- Gráfico 1 -->
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.5rem; min-width: 300px;">
+              <h3 id="titleChartReutilizacao" style="margin-top: 0;">Reutilização de Etiquetas</h3>
+              <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="chartReutilizacao"></canvas>
+              </div>
+            </div>
+            <!-- Gráfico 2 -->
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.5rem; min-width: 300px;">
+              <h3 id="titleChartFinanceiro" style="margin-top: 0;">Composição Financeira</h3>
+              <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="chartFinanceiro"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tabelas de Resumo -->
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; flex-wrap: wrap;">
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.5rem; min-width: 300px;">
+              <h3 style="margin-top: 0; margin-bottom: 1rem;">Status das Montagens</h3>
+              <div class="table-responsive">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Evento</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashMontagemTableBody">
+                    <tr><td colspan="2" class="text-center text-muted">Carregando...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.5rem; min-width: 300px;">
+              <h3 style="margin-top: 0; margin-bottom: 1rem;">Status das Desmontagens</h3>
+              <div class="table-responsive">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th>Evento</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dashDesmontagemTableBody">
+                    <tr><td colspan="2" class="text-center text-muted">Carregando...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
       
       <!-- View: Cálculo Troco -->
       <div id="calculoTrocoView" class="view-content hidden">
@@ -212,11 +326,7 @@
                 <option value="aguardando">Aguardando</option>
                 <option value="consumida">Consumida</option>
                 <option value="em reutilizacao">Em Reutilização</option>
-                <option value="montada">Montada</option>
               </select>
-              <div id="etq-labelsCount" style="margin-top: 8px; font-size: 0.85rem; color: #a0aec0; text-align: center; font-weight: 500;">
-                0 / 0
-              </div>
             </div>
           </div>
 
@@ -257,52 +367,6 @@
             </table>
                 </div>
 
-        </div>
-      </div>
-
-      <!-- Modal Caixa Central -->
-      <div id="ledger-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
-        <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 600px; max-width: 95%; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-            <h3 style="margin: 0;">Extrato do Caixa Central</h3>
-            <button class="btn btn-secondary" onclick="document.getElementById('ledger-modal').style.display='none'">X</button>
-          </div>
-          
-          <div style="background: var(--bg-surface); padding: 1rem; border-radius: 8px; margin-bottom: 1rem; display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap;">
-            <div class="input-group" style="flex: 1; min-width: 120px; margin: 0;">
-              <label>Tipo</label>
-              <select id="ledger-new-type">
-                <option value="manual_in">Entrada (+)</option>
-                <option value="manual_out">Saída (-)</option>
-              </select>
-            </div>
-            <div class="input-group" style="flex: 1; min-width: 120px; margin: 0;">
-              <label>Valor (R$)</label>
-              <input type="number" id="ledger-new-amount" step="0.01" min="0.01" placeholder="0.00">
-            </div>
-            <div class="input-group" style="flex: 2; min-width: 200px; margin: 0;">
-              <label>Descrição</label>
-              <input type="text" id="ledger-new-desc" placeholder="Ex: Suprimento inicial">
-            </div>
-            <button class="btn btn-primary" onclick="fluxo.addManualLedgerEntry()" style="margin-bottom: 2px;">Adicionar</button>
-          </div>
-
-          <div class="table-responsive">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>Data</th>
-                  <th>Tipo</th>
-                  <th>Descrição</th>
-                  <th style="text-align: right;">Valor</th>
-                  <th>Usuário</th>
-                </tr>
-              </thead>
-              <tbody id="ledger-table-body">
-                <tr><td colspan="5" class="text-center text-muted">Carregando...</td></tr>
-              </tbody>
-            </table>
-          </div>
         </div>
       </div>
 
@@ -496,27 +560,21 @@
                 <div style="font-size: 0.9rem;">
                   <strong>Evento:</strong> <span id="desmontagemEventName" style="color: var(--primary); font-weight: bold;"></span>
                 </div>
-                <div style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 0.5rem;">
-                  <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Troco avulso (moedas)">
-                    <label style="margin: 0; font-size: 0.85rem;"><strong>Avulso:</strong></label>
-                    <span id="desmontagemTrocoAvulsoTotal" style="font-size: 1rem; font-weight: bold; color: var(--warning-color);">R$ 0,00</span>
-                  </div>
-                  <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Soma das etiquetas bipadas e criadas manualmente">
-                    <label style="margin: 0; font-size: 0.85rem;"><strong>Etiquetas:</strong></label>
-                    <span id="desmontagemEtiquetasTotal" style="font-size: 1rem; font-weight: bold; color: var(--primary);">R$ 0,00</span>
-                  </div>
-                  <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Total que está sendo devolvido do evento">
-                    <label style="margin: 0; font-size: 0.85rem;"><strong>Desmontado:</strong></label>
-                    <span id="desmontagemTotalValue" style="font-size: 1rem; font-weight: bold;">R$ 0,00</span>
-                  </div>
-                  <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Total que foi enviado para o evento na Montagem">
-                    <label style="margin: 0; font-size: 0.85rem;"><strong>Montado:</strong></label>
-                    <span id="desmontagemMontadoTotal" style="font-size: 1rem; font-weight: bold; color: var(--text-color);">R$ 0,00</span>
-                  </div>
-                  <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Diferença entre Desmontado e Montado">
-                    <label style="margin: 0; font-size: 0.85rem;"><strong>Diferença:</strong></label>
-                    <span id="desmontagemDiferencaTotal" style="font-size: 1rem; font-weight: bold;">R$ 0,00</span>
-                  </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Troco avulso (moedas)">
+                  <label style="margin: 0; font-size: 0.85rem;"><strong>Avulso:</strong></label>
+                  <span id="desmontagemTrocoAvulsoTotal" style="font-size: 1rem; font-weight: bold; color: var(--warning-color);">R$ 0,00</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Soma das etiquetas bipadas e criadas manualmente">
+                  <label style="margin: 0; font-size: 0.85rem;"><strong>Etiquetas:</strong></label>
+                  <span id="desmontagemEtiquetasTotal" style="font-size: 1rem; font-weight: bold; color: var(--primary);">R$ 0,00</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Total que está sendo devolvido do evento">
+                  <label style="margin: 0; font-size: 0.85rem;"><strong>Desmontado:</strong></label>
+                  <span id="desmontagemTotalValue" style="font-size: 1rem; font-weight: bold;">R$ 0,00</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Total que foi enviado para o evento na Montagem">
+                  <label style="margin: 0; font-size: 0.85rem;"><strong>Montado:</strong></label>
+                  <span id="desmontagemMontadoTotal" style="font-size: 1rem; font-weight: bold; color: var(--text-color);">R$ 0,00</span>
                 </div>
               </div>
             </div>
@@ -539,16 +597,15 @@
                   <option value="semana">Esta Semana (Qua-Ter)</option>
                   <option value="mes">Este Mês</option>
                   <option value="todos">Todos</option>
-                  <option value="personalizado">Personalizado</option>
                 </select>
               </div>
               <div class="input-group">
                 <label>Data Inicial</label>
-                <input type="date" id="desmontagemFilterStartDate" onchange="document.getElementById('desmontagemFilterPreset').value='personalizado'; desmontagem.loadHistory()">
+                <input type="date" id="desmontagemFilterStartDate" onchange="desmontagem.loadHistory()">
               </div>
               <div class="input-group">
                 <label>Data Final</label>
-                <input type="date" id="desmontagemFilterEndDate" onchange="document.getElementById('desmontagemFilterPreset').value='personalizado'; desmontagem.loadHistory()">
+                <input type="date" id="desmontagemFilterEndDate" onchange="desmontagem.loadHistory()">
               </div>
             </div>
 
@@ -616,10 +673,7 @@
 
               <!-- Coluna 2: Lista de Etiquetas -->
               <div class="scanned-list-container" style="display: flex; flex-direction: column; height: calc(100vh - 200px);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0; margin-bottom: 0.5rem;">
-                  <h3 style="margin: 0; font-size: 1.1rem;">Etiquetas Desmontadas (<span id="desmontagemCount">0</span>)</h3>
-                  <input type="text" id="desmontagemSearchLidas" class="form-control" placeholder="Pesquisar..." style="padding: 0.3rem 0.5rem; font-size: 0.85rem; width: 150px;" oninput="desmontagem.updateTable()">
-                </div>
+                <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">Etiquetas Desmontadas (<span id="desmontagemCount">0</span>)</h3>
                 <div style="flex: 1; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-surface);">
                   <table id="desmontagemTable" style="margin: 0; width: 100%; white-space: nowrap;">
                     <thead>
@@ -627,12 +681,13 @@
                         <th style="padding: 0.5rem;">ID / Código</th>
                         <th style="padding: 0.5rem;">Tipo</th>
                         <th style="padding: 0.5rem;">Valor</th>
+                        <th style="padding: 0.5rem;">Hora Desmonte</th>
                         <th style="text-align: center; padding: 0.5rem;">Ação</th>
                       </tr>
                     </thead>
                     <tbody id="desmontagemTableBody">
                       <tr>
-                        <td colspan="4" class="text-center text-muted" style="padding: 1rem; white-space: normal;">Nenhuma etiqueta lida ainda.</td>
+                        <td colspan="5" class="text-center text-muted" style="padding: 1rem; white-space: normal;">Nenhuma etiqueta lida ainda.</td>
                       </tr>
                     </tbody>
                   </table>
@@ -640,8 +695,8 @@
               </div>
 
             </div>
+          </div>
         </div>
-      </div>
       </div>
 
       <!-- View: Montagem -->
@@ -651,10 +706,10 @@
             <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
               <h2 style="margin: 0;">Módulo de Montagem</h2>
               <div style="display: flex; gap: 1rem; align-items: center;">
-                <div id="filterMontagemAguardando" onclick="montagem.toggleFilter('aguardando')" style="cursor: pointer; background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); transition: all 0.2s;">
+                <div style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color);">
                   <strong style="color: var(--warning-color);">Aguardando:</strong> <span id="montagemAguardandoCount" style="font-weight: bold;">0</span>
                 </div>
-                <div id="filterMontagemConcluido" onclick="montagem.toggleFilter('concluido')" style="cursor: pointer; background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); transition: all 0.2s;">
+                <div style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color);">
                   <strong style="color: var(--success-color);">Montados:</strong> <span id="montagemMontadosCount" style="font-weight: bold;">0</span>
                 </div>
               </div>
@@ -675,7 +730,6 @@
                   <span id="montagemHeaderPrevistoContainer" class="hidden" style="margin-left: 1rem;">
                     <strong>Previsto:</strong> <span id="montagemHeaderPrevistoValue" style="font-size: 1.1rem; font-weight: bold; color: var(--text-muted);">R$ 0,00</span>
                   </span>
-                  <button class="btn btn-primary btn-sm" style="margin-left: 1rem; padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="montagem.openNovaEtiquetaModal()">+ Nova Etiqueta</button>
                 </div>
               </div>
             </div>
@@ -705,16 +759,15 @@
                   <option value="semana">Esta Semana (Qua-Ter)</option>
                   <option value="mes">Este Mês</option>
                   <option value="todos">Todos</option>
-                  <option value="personalizado">Personalizado</option>
                 </select>
               </div>
               <div class="input-group">
                 <label>Data Inicial</label>
-                <input type="date" id="montagemFilterStartDate" onchange="document.getElementById('montagemFilterPreset').value='personalizado'; montagem.loadAssemblies()">
+                <input type="date" id="montagemFilterStartDate" onchange="montagem.loadAssemblies()">
               </div>
               <div class="input-group">
                 <label>Data Final</label>
-                <input type="date" id="montagemFilterEndDate" onchange="document.getElementById('montagemFilterPreset').value='personalizado'; montagem.loadAssemblies()">
+                <input type="date" id="montagemFilterEndDate" onchange="montagem.loadAssemblies()">
               </div>
             </div>
 
@@ -762,6 +815,7 @@
                   </div>
                   <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                     <button class="btn btn-error" style="flex: 1; min-width: 80px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.stop()">🛑 Parar</button>
+                    <button class="btn btn-primary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.openNovaEtiquetaModal()">🏷️ Nova Etiqueta</button>
                     <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.fecharCaixa()">📦 Fechar Caixa</button>
                     <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem; border: 1px solid var(--warning-color); color: var(--warning-color);" onclick="montagem.abrirCaixa()">📦 Reabrir Caixa</button>
                     <button class="btn btn-success" style="flex: 1.5; min-width: 120px; padding: 0.6rem; font-size: 0.85rem; font-weight: bold;" onclick="montagem.concluirMontagem()">📦 Concluir Troco</button>
@@ -817,10 +871,7 @@
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
             <h2>Módulo de Blocagem</h2>
             <div style="display: flex; align-items: center; gap: 0.5rem;">
-              <button type="button" id="btnBlocagemMonth" class="btn btn-secondary" onclick="blocagem.openMonthModal()" style="padding: 0.4rem 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); font-weight: 600; cursor: pointer; color: var(--text-primary); background-color: var(--bg-surface); display: flex; align-items: center; gap: 0.5rem;" title="Selecionar Mês">
-                📅 <span id="blocagemMonthDisplay">Mês</span>
-              </button>
-              <input type="hidden" id="blocagemMonth" onchange="blocagem.load()">
+              <input type="month" id="blocagemMonth" class="form-control" onchange="blocagem.load()" style="padding: 0.4rem 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); font-weight: 600; cursor: pointer; color: var(--text-primary); background-color: var(--bg-surface);" title="Selecionar Mês">
               <button class="btn btn-secondary" onclick="blocagem.downloadTemplate()" title="Baixar modelo em Excel">📥 Baixar Modelo</button>
               <button class="btn btn-primary" onclick="blocagem.openUpload()" title="Importar previsão via Excel">📤 Importar Previsão</button>
               <button class="btn btn-secondary" onclick="blocagem.load()" title="Atualizar">🔄</button>
@@ -855,37 +906,6 @@
               <tfoot id="blocagemTableFoot">
               </tfoot>
             </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Modal Seleção de Mês -->
-      <div id="blocagemMonthModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
-        <div style="background: var(--bg-card); border-radius: 12px; padding: 1.5rem; width: 320px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-            <h3 style="margin: 0;">Selecionar Mês</h3>
-            <button onclick="document.getElementById('blocagemMonthModal').style.display='none'" style="background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--text-color);">✕</button>
-          </div>
-          
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-            <button class="btn btn-secondary" onclick="blocagem.changeModalYear(-1)" style="padding: 0.2rem 0.6rem;">◀</button>
-            <span id="blocagemModalYearDisplay" style="font-size: 1.2rem; font-weight: bold;">2026</span>
-            <button class="btn btn-secondary" onclick="blocagem.changeModalYear(1)" style="padding: 0.2rem 0.6rem;">▶</button>
-          </div>
-
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem;">
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(1)">Jan</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(2)">Fev</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(3)">Mar</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(4)">Abr</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(5)">Mai</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(6)">Jun</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(7)">Jul</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(8)">Ago</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(9)">Set</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(10)">Out</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(11)">Nov</button>
-            <button class="btn btn-secondary" onclick="blocagem.selectModalMonth(12)">Dez</button>
           </div>
         </div>
       </div>
@@ -931,12 +951,8 @@
               <div id="fluxoTotalDesmontado" style="font-size: 1.8rem; font-weight: 700; color: var(--success-color);">R$ 0,00</div>
             </div>
             <div id="fluxoCardSaldo" style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; color: white; transition: background 0.3s;">
-              <div style="font-size: 0.85rem; opacity: 0.85; font-weight: 600; text-transform: uppercase;">Diferença Geral</div>
+              <div style="font-size: 0.85rem; opacity: 0.85; font-weight: 600; text-transform: uppercase;">Diferença</div>
               <div id="fluxoTotalSaldo" style="font-size: 1.8rem; font-weight: 700;">R$ 0,00</div>
-            </div>
-            <div id="fluxoCardCaixa" onclick="fluxo.openLedgerModal()" style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid #8e44ad; cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
-              <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; display: flex; justify-content: space-between;">Saldo em Caixa <span>↗</span></div>
-              <div id="fluxoSaldoCaixa" style="font-size: 1.8rem; font-weight: 700; color: #8e44ad;">R$ 0,00</div>
             </div>
           </div>
 
@@ -958,170 +974,6 @@
                 </tr>
               </tbody>
             </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- View: Calendário de Provisionamento -->
-      <div id="calendarioView" class="view-content hidden">
-        <div class="card">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-            <h2 style="margin: 0;">📅 Calendário de Provisionamento</h2>
-            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-              <button class="btn btn-primary" onclick="calendario.openCreateModal()" style="display: inline-flex; align-items: center; gap: 0.3rem;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                Nova Provisão
-              </button>
-              <button class="btn btn-secondary" onclick="calendario.openImportModal()" style="display: inline-flex; align-items: center; gap: 0.3rem;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                Importar Excel
-              </button>
-              <button class="btn btn-secondary" onclick="calendario.exportData()" style="display: inline-flex; align-items: center; gap: 0.3rem;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                Exportar
-              </button>
-              <button class="btn btn-info" onclick="calendario.downloadTemplate()" style="display: inline-flex; align-items: center; gap: 0.3rem;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-                Baixar Modelo
-              </button>
-            </div>
-          </div>
-
-          <div id="calendarioError" class="error-message hidden" style="margin-bottom: 1rem;"></div>
-
-          <!-- Resumo -->
-          <div id="calendarioSummary" style="margin-bottom: 1.5rem;"></div>
-
-          <!-- Navegação do Calendário -->
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-            <button class="btn btn-secondary" onclick="calendario.prevMonth()" style="padding: 0.3rem 0.8rem;">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-            </button>
-            <div style="display: flex; align-items: center; gap: 1rem;">
-              <h3 id="calendarioMonthLabel" style="margin: 0; font-weight: 700;"></h3>
-              <button class="btn btn-secondary" onclick="calendario.goToToday()" style="padding: 0.2rem 0.6rem; font-size: 0.8rem;">Hoje</button>
-            </div>
-            <button class="btn btn-secondary" onclick="calendario.nextMonth()" style="padding: 0.3rem 0.8rem;">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-            </button>
-          </div>
-
-          <!-- Filtro de status -->
-          <div class="filters" style="margin-bottom: 1rem;">
-            <div class="input-group" style="flex: unset; width: auto;">
-              <label>Status</label>
-              <select id="calendarioFilterStatus" onchange="calendario.loadData()">
-                <option value="todos">Todos</option>
-                <option value="pendente">Pendente</option>
-                <option value="provisionado">Provisionado</option>
-                <option value="sacado">Sacado</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Grade do Calendário -->
-          <div id="calendarioGrid" style="margin-bottom: 2rem;"></div>
-
-          <!-- Tabela de Provisões -->
-          <h3 style="margin-bottom: 0.8rem; font-size: 1rem; color: var(--text-muted);">📋 Lista de Provisões</h3>
-          <style>
-            #calendarioTable th, #calendarioTable td {
-              text-align: center;
-              vertical-align: middle;
-              padding: 0.4rem 0.5rem;
-            }
-          </style>
-          <div style="overflow-x: auto;">
-            <table id="calendarioTable">
-              <thead>
-                <tr>
-                  <th style="text-align: center;">Data Provisionamento</th>
-                  <th style="text-align: center;">Data Saque</th>
-                  <th style="text-align: center;">Descrição</th>
-                  <th style="text-align: center;">Status</th>
-                  <th style="text-align: center;">Criado por</th>
-                  <th style="text-align: center;">Ações</th>
-                </tr>
-              </thead>
-              <tbody id="calendarioTableBody">
-                <tr><td colspan="6" class="text-center text-muted">Carregando...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Modal: Criar/Editar Provisão -->
-      <div id="calendarioModal" class="modal">
-        <div class="modal-content" style="max-width: 600px;">
-          <div class="modal-header">
-            <h3 id="calendarioModalTitle">Nova Provisão</h3>
-            <button class="modal-close" onclick="calendario.closeModal()">&times;</button>
-          </div>
-          <div class="modal-body">
-            <div class="input-group" style="margin-bottom: 1rem;">
-              <label>Data Provisionamento *</label>
-              <input type="date" id="calendarioModalDate" class="form-control" required>
-            </div>
-            <div class="input-group" style="margin-bottom: 1rem;">
-              <label>Data Saque</label>
-              <input type="date" id="calendarioModalWithdrawalDate" class="form-control">
-            </div>
-            <div class="input-group" style="margin-bottom: 1rem;">
-              <label>Descrição</label>
-              <input type="text" id="calendarioModalDescription" class="form-control" placeholder="Ex: Evento Arena Cataguases">
-            </div>
-            <div style="margin-bottom: 1rem;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                <label style="font-weight: 600;">Itens (Tipos e Quantidades)</label>
-                <button class="btn btn-secondary" onclick="calendario.addItemRow()" style="padding: 0.2rem 0.5rem; font-size: 0.8rem;">+ Tipo</button>
-              </div>
-              <div id="calendarioModalItems"></div>
-              <div style="text-align: right; margin-top: 0.5rem; padding: 0.5rem; background: var(--bg-surface); border-radius: 6px;">
-                <span style="color: var(--text-muted);">Total:</span>
-                <strong id="calendarioModalTotal" style="font-size: 1.2rem; color: var(--primary); margin-left: 0.5rem;">R$ 0,00</strong>
-              </div>
-            </div>
-            <div class="input-group" style="margin-bottom: 1rem;">
-              <label>Observações</label>
-              <textarea id="calendarioModalNotes" class="form-control" rows="2" placeholder="Notas adicionais (opcional)"></textarea>
-            </div>
-          </div>
-          <div class="modal-footer" style="display: flex; gap: 0.5rem; justify-content: flex-end;">
-            <button class="btn btn-secondary" onclick="calendario.closeModal()">Cancelar</button>
-            <button class="btn btn-secondary" onclick="calendario.copyBankRequest()" id="calendarioBtnCopyBank" style="background-color: #f39c12; color: white; border-color: #e67e22; margin-right: auto;" title="Copiar texto padrão para solicitar o troco ao banco"><i class="fas fa-copy"></i> Copiar Solicitação</button>
-            <button class="btn btn-primary" onclick="calendario.save()">Salvar</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Modal: Importar Excel -->
-      <div id="calendarioImportModal" class="modal">
-        <div class="modal-content" style="max-width: 700px;">
-          <div class="modal-header">
-            <h3>📥 Importar Provisões via Excel</h3>
-            <button class="modal-close" onclick="calendario.closeImportModal()">&times;</button>
-          </div>
-          <div class="modal-body">
-            <div style="margin-bottom: 1rem; padding: 1rem; background: var(--bg-surface); border-radius: 8px; border: 1px dashed var(--border-color);">
-              <p style="margin-bottom: 0.5rem; font-weight: 600;">Formato esperado:</p>
-              <ul style="font-size: 0.85rem; color: var(--text-muted); margin: 0; padding-left: 1.5rem;">
-                <li>Colunas: <code>Data Provisionamento | Data Saque</code></li>
-                <li>Datas no formato <code>DD/MM/AAAA</code></li>
-                <li>Use o botão <strong>"Baixar Modelo"</strong> para obter um exemplo pronto</li>
-              </ul>
-            </div>
-            <div class="input-group" style="margin-bottom: 1rem;">
-              <label>Arquivo Excel (.xlsx, .xls)</label>
-              <input type="file" id="calendarioImportFile" accept=".xlsx,.xls" class="form-control" onchange="calendario.processExcelFile(this)">
-            </div>
-            <div id="calendarioImportPreview" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 1rem; background: var(--bg-card);">
-              <p class="text-muted text-center" style="padding: 2rem;">Selecione um arquivo Excel para visualizar os dados</p>
-            </div>
-          </div>
-          <div class="modal-footer" style="display: flex; gap: 0.5rem; justify-content: flex-end;">
-            <button class="btn btn-secondary" onclick="calendario.closeImportModal()">Cancelar</button>
-            <button class="btn btn-primary" id="calendarioImportBtn" disabled onclick="calendario.importConfirm()">Importar</button>
           </div>
         </div>
       </div>
@@ -1287,8 +1139,8 @@
         </div>
 
         <div class="input-group hidden" id="eventNameGroup">
-          <label for="eventName">Nome do Evento (Opcional)</label>
-          <input type="text" id="eventName" placeholder="Ex: Evento XYZ" maxlength="40">
+          <label>Nome do Evento *</label>
+          <input type="text" id="eventName" placeholder="Ex: Evento XYZ" maxlength="18">
         </div>
 
         <div class="input-group hidden" id="labelStatusGroup">
@@ -1361,8 +1213,8 @@
         <button class="close-btn" onclick="montagem.closeModal()">&times;</button>
       </div>
       <div class="input-group">
-        <label>Nome do Evento</label>
-        <input type="text" id="montagemEventInput" placeholder="Ex: Casamento João e Maria" required autocomplete="off" maxlength="40">
+        <label>Qual o nome do evento? *</label>
+        <input type="text" id="montagemEventInput" placeholder="Ex: Casamento João e Maria" required autocomplete="off" maxlength="18">
       </div>
       <div id="montagemEventError" class="alert alert-error hidden"></div>
       <div style="display: flex; gap: 1rem; margin-top: 1rem;">
@@ -1471,7 +1323,7 @@
 
   <!-- Modal: Histórico da Etiqueta -->
   <div id="labelHistoryModal" class="modal">
-    <div class="modal-content" style="max-width: 900px; width: 95%;">
+    <div class="modal-content" style="max-width: 600px;">
       <div class="modal-header">
         <h2 id="labelHistoryModalTitle">Histórico da Etiqueta</h2>
         <button class="close-btn" onclick="etiquetaModule.closeHistoryModal()">&times;</button>
@@ -1481,13 +1333,12 @@
           <thead>
             <tr style="background: var(--bg-surface); border-bottom: 1px solid var(--border-color);">
               <th style="padding: 0.5rem; text-align: left;">Ação / Código</th>
-              <th style="padding: 0.5rem; text-align: left;">Evento</th>
               <th style="padding: 0.5rem; text-align: left;">Data/Hora</th>
               <th style="padding: 0.5rem; text-align: left;">Usuário</th>
             </tr>
           </thead>
           <tbody id="labelHistoryTableBody">
-            <tr><td colspan="4" class="text-center">Carregando...</td></tr>
+            <tr><td colspan="3" class="text-center">Carregando...</td></tr>
           </tbody>
         </table>
       </div>
@@ -1503,24 +1354,24 @@
 
 
 
-  <script src="/js/app.js?v=129"></script>
-  <script src="/js/utils.js?v=114"></script>
+  <script src="/js/app.js?v=131"></script>
+  <script src="/js/utils.js?v=115"></script>
   <script src="/js/components/login.js?v=113"></script>
   <script src="/js/components/dashboard.js?v=114"></script>
-  <script src="/js/components/labelEditor.js?v=114"></script>
+  <script src="/js/components/labelEditor.js?v=113"></script>
   <script src="/js/components/userManagement.js?v=113"></script>
   <script src="/js/components/auditLogs.js?v=113"></script>
   <script src="/js/components/calculator.js?v=124"></script>
-  <script src="/js/components/blocagem.js?v=129"></script>
-  <script src="/js/components/desmontagem.js?v=162"></script>
-  <script src="/js/components/montagem.js?v=162"></script>
-  <script src="/js/components/etiqueta.js?v=126"></script>
-  <script src="/js/components/fluxo.js?v=130"></script>
-  <script src="/js/components/fluxoData.js?v=114"></script>
-  <script src="/js/components/calculoTroco.js?v=161"></script>
-  <script src="/js/components/clientes.js?v=130"></script>
-  <script src="/js/components/calendario.js?v=1"></script>
+  <script src="/js/components/blocagem.js?v=125"></script>
+  <script src="/js/components/desmontagem.js?v=126"></script>
+  <script src="/js/components/montagem.js?v=126"></script>
+  <script src="/js/components/etiqueta.js?v=124"></script>
+  <script src="/js/components/mainDashboard.js?v=102"></script>  <script src="/js/components/fluxo.js?v=114"></script>
+  <script src="/js/components/fluxoData.js?v=113"></script>
+  <script src="/js/components/calculoTroco.js?v=163"></script>
+  <script src="/js/components/clientes.js?v=113"></script>
   <script src="/js/components/b2b.js?v=113"></script>
 </body>
 
+</html>
 

@@ -420,6 +420,7 @@ const calculoTrocoModule = {
 
   reloadClientsDropdown(selectedId = null) {
     app.apiRequest('/api/clients').then(res => res.json()).then(clients => {
+      this._clientsList = clients; // Atualiza a lista global para o autocomplete da tela principal
       const select = document.getElementById('ct-modalClientSelect');
       if (select) {
         // preserve current value if selectedId is not provided
@@ -434,6 +435,14 @@ const calculoTrocoModule = {
         if (currentVal !== null && currentVal !== undefined) {
             select.value = currentVal;
         }
+      }
+
+      // Auto-seleciona na tela principal se acabamos de criar um novo
+      if (selectedId) {
+          const c = clients.find(x => x.id == selectedId);
+          if (c) {
+              this._selectPartner(c.name, true);
+          }
       }
     }).catch(err => {
       console.error('Erro ao carregar clientes:', err);
