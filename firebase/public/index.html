@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles/main.css?v=113">
+  <link rel="stylesheet" href="/styles/main.css?v=114">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels"></script>
@@ -155,8 +155,8 @@
             <h2 style="margin: 0;">Visão Geral da Operação</h2>
             <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
               <select id="dashDateFilter" class="form-control" style="width: auto; min-width: 150px;" onchange="mainDashboard.handleFilterChange()">
-                <option value="hoje" selected>Hoje</option>
-                <option value="semana">Esta Semana</option>
+                <option value="hoje">Hoje</option>
+                <option value="semana" selected>Esta Semana</option>
                 <option value="7dias">Últimos 7 Dias</option>
                 <option value="15dias">Últimos 15 Dias</option>
                 <option value="mes">Este Mês</option>
@@ -813,11 +813,12 @@
                   <div style="border: 2px dashed var(--primary); border-radius: 8px; background: var(--bg-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1rem; text-align: center;">
                     <input type="text" id="montagemScannerInput" class="form-control" placeholder="Clique e bipe..." style="width: 100%; text-align: center; font-size: 1.1rem; padding: 0.6rem; border-color: var(--primary); font-weight: bold;" autocomplete="off">
                   </div>
-                  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                  <div id="montagemActionButtons" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                     <button class="btn btn-error" style="flex: 1; min-width: 80px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.stop()">🛑 Parar</button>
                     <button class="btn btn-primary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.openNovaEtiquetaModal()">🏷️ Nova Etiqueta</button>
                     <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.fecharCaixa()">📦 Fechar Caixa</button>
                     <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem; border: 1px solid var(--warning-color); color: var(--warning-color);" onclick="montagem.abrirCaixa()">📦 Reabrir Caixa</button>
+                    <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem; border: 1px solid var(--error-color); color: var(--error-color);" onclick="montagem.excluirCaixa()">🗑️ Excluir Caixa</button>
                     <button class="btn btn-success" style="flex: 1.5; min-width: 120px; padding: 0.6rem; font-size: 0.85rem; font-weight: bold;" onclick="montagem.concluirMontagem()">📦 Concluir Troco</button>
                   </div>
                 </div>
@@ -1354,21 +1355,21 @@
 
 
 
-  <script src="/js/app.js?v=131"></script>
-  <script src="/js/utils.js?v=115"></script>
+  <script src="/js/app.js?v=124"></script>
+  <script src="/js/utils.js?v=114"></script>
   <script src="/js/components/login.js?v=113"></script>
-  <script src="/js/components/dashboard.js?v=114"></script>
+  <script src="/js/components/dashboard.js?v=108"></script>
   <script src="/js/components/labelEditor.js?v=113"></script>
   <script src="/js/components/userManagement.js?v=113"></script>
   <script src="/js/components/auditLogs.js?v=113"></script>
   <script src="/js/components/calculator.js?v=124"></script>
-  <script src="/js/components/blocagem.js?v=125"></script>
+  <script src="/js/components/blocagem.js?v=108"></script>
   <script src="/js/components/desmontagem.js?v=126"></script>
-  <script src="/js/components/montagem.js?v=126"></script>
+  <script src="/js/components/montagem.js?v=124"></script>
   <script src="/js/components/etiqueta.js?v=124"></script>
-  <script src="/js/components/mainDashboard.js?v=102"></script>  <script src="/js/components/fluxo.js?v=114"></script>
+  <script src="/js/components/mainDashboard.js?v=109"></script>  <script src="/js/components/fluxo.js?v=114"></script>
   <script src="/js/components/fluxoData.js?v=113"></script>
-  <script src="/js/components/calculoTroco.js?v=163"></script>
+  <script src="/js/components/calculoTroco.js?v=114"></script>
   <script src="/js/components/clientes.js?v=113"></script>
   <script src="/js/components/b2b.js?v=113"></script>
 </body>

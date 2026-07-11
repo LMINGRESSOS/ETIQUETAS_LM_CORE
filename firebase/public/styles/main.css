@@ -436,6 +436,36 @@ tr:hover {
   color: var(--primary-light);
 }
 
+.radio-option input[type="radio"][value="2"]:checked+label {
+  background: rgba(52, 152, 219, 0.2);
+  border-color: #3498db;
+  color: #3498db;
+}
+
+.radio-option input[type="radio"][value="5"]:checked+label {
+  background: rgba(231, 76, 60, 0.2);
+  border-color: #e74c3c;
+  color: #e74c3c;
+}
+
+.radio-option input[type="radio"][value="10"]:checked+label {
+  background: rgba(46, 204, 113, 0.2);
+  border-color: #2ecc71;
+  color: #2ecc71;
+}
+
+.radio-option input[type="radio"][value="bloco"]:checked+label {
+  background: rgba(155, 89, 182, 0.2);
+  border-color: #9b59b6;
+  color: #9b59b6;
+}
+
+.radio-option input[type="radio"][value="moedas"]:checked+label {
+  background: rgba(241, 196, 15, 0.2);
+  border-color: #f1c40f;
+  color: #f1c40f;
+}
+
 .radio-option label:hover {
   border-color: var(--primary);
 }
@@ -537,6 +567,11 @@ tr:hover {
 
 .fade-in {
   animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 /* Filtros */
