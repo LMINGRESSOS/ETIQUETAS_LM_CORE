@@ -60,6 +60,28 @@ const app = {
     },
     // === Fim Inatividade ===
 
+    // === Loading Overlay ===
+    showLoading(msg) {
+        let overlay = document.getElementById('appLoadingOverlay');
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'appLoadingOverlay';
+            overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:99999;';
+            overlay.innerHTML = '<div style="background:var(--bg-card,#222);padding:1.5rem 2rem;border-radius:10px;text-align:center;color:#fff;font-size:1rem;box-shadow:0 4px 20px rgba(0,0,0,0.4);"><div style="margin-bottom:0.5rem;">⏳</div><span id="appLoadingMsg">' + (msg || 'Carregando...') + '</span></div>';
+            document.body.appendChild(overlay);
+        } else {
+            const msgEl = document.getElementById('appLoadingMsg');
+            if (msgEl) msgEl.textContent = msg || 'Carregando...';
+            overlay.style.display = 'flex';
+        }
+    },
+
+    hideLoading() {
+        const overlay = document.getElementById('appLoadingOverlay');
+        if (overlay) overlay.style.display = 'none';
+    },
+    // === Fim Loading ===
+
     // === Alerta Blocagem (a cada 1h) ===
     BLOCAGEM_CHECK_INTERVAL: 60 * 60 * 1000, // 1 hora
     _blocagemTimer: null,
@@ -159,7 +181,7 @@ const app = {
     // === Fim Alerta Blocagem ===
 
     init() {
-        const savedToken = sessionStorage.getItem('token');
+        const savedToken = localStorage.getItem('token');
         if (savedToken) {
             this.token = savedToken;
             this.verifyToken();
@@ -171,7 +193,7 @@ const app = {
     startSessionMonitor() {
         this.stopSessionMonitor();
         this.sessionMonitorInterval = setInterval(async () => {
-            const token = sessionStorage.getItem('token');
+            const token = localStorage.getItem('token');
             if (!token) { this.logout(); return; }
 
             try {
@@ -205,13 +227,13 @@ const app = {
 
             if (response.ok) {
                 const data = await response.json();
-                const savedSessionId = sessionStorage.getItem('serverSessionId');
+                const savedSessionId = localStorage.getItem('serverSessionId');
                 if (savedSessionId && savedSessionId !== data.serverSessionId) {
                     console.log('Servidor foi reiniciado - sessão invalidada');
                     this.logout();
                     return;
                 }
-                sessionStorage.setItem('serverSessionId', data.serverSessionId);
+                localStorage.setItem('serverSessionId', data.serverSessionId);
                 this.user = data.user;
                 this.showApp();
             } else {
@@ -226,8 +248,8 @@ const app = {
     setAuth(token, user, serverSessionId) {
         this.token = token;
         this.user = user;
-        sessionStorage.setItem('token', token);
-        sessionStorage.setItem('serverSessionId', serverSessionId);
+        localStorage.setItem('token', token);
+        localStorage.setItem('serverSessionId', serverSessionId);
         this.showApp();
     },
 
@@ -237,8 +259,8 @@ const app = {
         this.stopBlocagemAlert();
         this.token = null;
         this.user = null;
-        sessionStorage.removeItem('token');
-        sessionStorage.removeItem('serverSessionId');
+        localStorage.removeItem('token');
+        localStorage.removeItem('serverSessionId');
         this.showLogin();
     },
 
@@ -278,8 +300,8 @@ const app = {
             etiquetaModule.loadUsersForFilter();
         }
         
-        // Mudar para a aba Blocagem por padrão ao logar
-        this.switchTab('blocagem');
+        // Mudar para a aba Dashboard por padrão ao logar
+        this.switchTab('dashboard');
 
         // Iniciar alerta de blocagem
         this.startBlocagemAlert();
@@ -287,18 +309,13 @@ const app = {
 
     switchTab(viewName) {
         document.querySelectorAll('.nav-item').forEach(tab => tab.classList.remove('active'));
-        const activeTab = document.querySelector(`.nav-item[data-view="${viewName}"]`);
-        if (activeTab) {
-            activeTab.classList.add('active');
-            const tabText = activeTab.querySelector('.nav-item-text');
-            if (tabText) {
-                document.title = `${tabText.textContent.trim()} - LM Core`;
-            }
-        }
+        document.querySelector(`.nav-item[data-view="${viewName}"]`).classList.add('active');
         document.querySelectorAll('.view-content').forEach(view => view.classList.add('hidden'));
         document.getElementById(`${viewName}View`).classList.remove('hidden');
 
-        if (viewName === 'etiqueta') {
+        if (viewName === 'dashboard') {
+            if (typeof mainDashboard !== 'undefined') mainDashboard.loadData();
+        } else if (viewName === 'etiqueta') {
             etiquetaModule.loadLabels();
         } else if (viewName === 'labels') {
             desmontagem.init();
@@ -472,4 +489,42 @@ document.addEventListener('DOMContentLoaded', () => {
             sidebar.classList.remove('expanded');
         });
     }
+
+    // === Proteção Global contra Duplo Clique ===
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('button, .btn, [onclick]');
+        if (!btn) return;
+
+        // Ignorar elementos já desabilitados
+        if (btn.disabled || btn.classList.contains('btn-cooldown')) return;
+
+        // Ignorar inputs e selects
+        if (btn.tagName === 'INPUT' || btn.tagName === 'SELECT') return;
+
+        // Definir cooldown baseado no tipo de botão
+        let cooldown = 1500; // 1.5s padrão
+
+        // Botões de navegação/filtro: cooldown curto
+        if (btn.classList.contains('nav-item') || 
+            btn.classList.contains('etq-quick-date-btn') ||
+            btn.dataset.period) {
+            cooldown = 400;
+        }
+
+        // Botões de seleção/checkbox: sem cooldown
+        if (btn.type === 'checkbox' || btn.classList.contains('no-cooldown')) {
+            return;
+        }
+
+        // Aplicar cooldown visual
+        btn.classList.add('btn-cooldown');
+        btn.style.pointerEvents = 'none';
+        btn.style.opacity = '0.6';
+
+        setTimeout(() => {
+            btn.classList.remove('btn-cooldown');
+            btn.style.pointerEvents = '';
+            btn.style.opacity = '';
+        }, cooldown);
+    }, true); // 'true' = fase de captura, executa ANTES dos handlers
 });
