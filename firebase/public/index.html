@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles/main.css?v=114">
+  <link rel="stylesheet" href="/styles/main.css?v=133">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels"></script>
@@ -109,6 +109,11 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
           </span> <span class="nav-item-text">Fluxo Financeiro</span>
         </button>
+        <button class="nav-item" data-view="blacklist" onclick="app.switchTab('blacklist')">
+          <span class="nav-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+          </span> <span class="nav-item-text">Black List</span>
+        </button>
         <button class="nav-item" data-view="clientes" onclick="app.switchTab('clientes')">
           <span class="nav-icon">
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
@@ -148,8 +153,8 @@
 
       <div class="container">
       
-      <!-- View: Dashboard Principal -->
-      <div id="dashboardView" class="view-content hidden">
+      <!-- Nova View: Dashboard (Principal) -->
+      <div id="dashboardView" class="view-content">
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
             <h2 style="margin: 0;">Visão Geral da Operação</h2>
@@ -171,6 +176,15 @@
               <button class="btn btn-primary" onclick="mainDashboard.loadData()" title="Atualizar Dados">🔄 Atualizar</button>
             </div>
           </div>
+          <!-- Resumo do Calendário -->
+          <div id="dashCalendarSummaryContainer" style="margin-bottom: 2rem; display: none;">
+            <div style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+              <i class="fas fa-calendar-alt"></i> Próximas Provisões Pendentes
+            </div>
+            <div id="dashCalendarSummary" style="display: flex; gap: 1rem; overflow-x: auto; padding-bottom: 0.5rem;">
+               <!-- Mini cards renderizados via JS -->
+            </div>
+          </div>
           
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
             <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
@@ -189,14 +203,56 @@
                   <span>Progresso da Meta</span>
                   <span id="dashKpiBlocadosMetaText">0 / 0</span>
                 </div>
-                <div style="width: 100%; background: rgba(255,255,255,0.1); border-radius: 4px; height: 6px; overflow: hidden;">
+                <div style="width: 100%; background: rgba(255,255,255,0.1); border-radius: 4px; height: 6px; overflow: hidden; margin-bottom: 0.8rem;">
                   <div id="dashKpiBlocadosProgressBar" style="width: 0%; height: 100%; background: var(--warning-color); transition: width 0.3s ease;"></div>
                 </div>
+                <div id="dashKpiBlocadosCheckboxes" style="display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: space-between;"></div>
               </div>
             </div>
             <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--info);">
               <div id="titleKpiFluxos" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Fluxos Pendentes</div>
               <div id="dashKpiFluxos" style="font-size: 1.8rem; font-weight: 700; color: var(--info);">0</div>
+            </div>
+          </div>
+
+          <!-- Resumo de Status Montagem e Desmontagem -->
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+            <!-- Status de Montagem -->
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
+              <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; margin-bottom: 1rem;">Status de Montagem</div>
+              <div style="display: flex; justify-content: space-between; gap: 1rem;">
+                <div style="text-align: center; flex: 1;">
+                  <div style="font-size: 1.5rem; font-weight: 700; color: var(--text-primary);" id="dashMontagemAguardando">0</div>
+                  <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Aguardando</div>
+                </div>
+                <div style="text-align: center; flex: 1; border-left: 1px solid rgba(255,255,255,0.1); border-right: 1px solid rgba(255,255,255,0.1);">
+                  <div style="font-size: 1.5rem; font-weight: 700; color: var(--warning-color);" id="dashMontagemParcial">0</div>
+                  <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Parcial</div>
+                </div>
+                <div style="text-align: center; flex: 1;">
+                  <div style="font-size: 1.5rem; font-weight: 700; color: var(--success-color);" id="dashMontagemConcluida">0</div>
+                  <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Concluída</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Status de Desmontagem -->
+            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--danger);">
+              <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; margin-bottom: 1rem;">Status de Desmontagem</div>
+              <div style="display: flex; justify-content: space-between; gap: 1rem;">
+                <div style="text-align: center; flex: 1;">
+                  <div style="font-size: 1.5rem; font-weight: 700; color: var(--text-primary);" id="dashDesmontagemAguardando">0</div>
+                  <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Aguardando</div>
+                </div>
+                <div style="text-align: center; flex: 1; border-left: 1px solid rgba(255,255,255,0.1); border-right: 1px solid rgba(255,255,255,0.1);">
+                  <div style="font-size: 1.5rem; font-weight: 700; color: var(--warning-color);" id="dashDesmontagemParcial">0</div>
+                  <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Parcial</div>
+                </div>
+                <div style="text-align: center; flex: 1;">
+                  <div style="font-size: 1.5rem; font-weight: 700; color: var(--success-color);" id="dashDesmontagemConcluida">0</div>
+                  <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase;">Concluída</div>
+                </div>
+              </div>
             </div>
           </div>
           
@@ -265,7 +321,7 @@
       </div>
 
       <!-- View: Etiqueta (Módulo Etiqueta - mostra TODAS) -->
-      <div id="etiquetaView" class="view-content">
+      <div id="etiquetaView" class="view-content hidden">
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
             <h2>Módulo de Etiquetas</h2>
@@ -813,12 +869,10 @@
                   <div style="border: 2px dashed var(--primary); border-radius: 8px; background: var(--bg-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1rem; text-align: center;">
                     <input type="text" id="montagemScannerInput" class="form-control" placeholder="Clique e bipe..." style="width: 100%; text-align: center; font-size: 1.1rem; padding: 0.6rem; border-color: var(--primary); font-weight: bold;" autocomplete="off">
                   </div>
-                  <div id="montagemActionButtons" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                     <button class="btn btn-error" style="flex: 1; min-width: 80px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.stop()">🛑 Parar</button>
-                    <button class="btn btn-primary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.openNovaEtiquetaModal()">🏷️ Nova Etiqueta</button>
                     <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem;" onclick="montagem.fecharCaixa()">📦 Fechar Caixa</button>
                     <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem; border: 1px solid var(--warning-color); color: var(--warning-color);" onclick="montagem.abrirCaixa()">📦 Reabrir Caixa</button>
-                    <button class="btn btn-secondary" style="flex: 1; min-width: 100px; padding: 0.6rem; font-size: 0.85rem; border: 1px solid var(--error-color); color: var(--error-color);" onclick="montagem.excluirCaixa()">🗑️ Excluir Caixa</button>
                     <button class="btn btn-success" style="flex: 1.5; min-width: 120px; padding: 0.6rem; font-size: 0.85rem; font-weight: bold;" onclick="montagem.concluirMontagem()">📦 Concluir Troco</button>
                   </div>
                 </div>
@@ -938,6 +992,15 @@
             <div class="input-group">
               <label>Data Final</label>
               <input type="date" id="fluxoFilterEndDate" onchange="fluxo.load()">
+            </div>
+            <div class="input-group">
+              <label>Diferença</label>
+              <select id="fluxoFilterDiferenca" onchange="fluxo.render()">
+                  <option value="todos" selected>Todos</option>
+                  <option value="positivos">Sobras (+)</option>
+                  <option value="negativos">Quebras (-)</option>
+                  <option value="zero">Zerados (0)</option>
+              </select>
             </div>
           </div>
 
@@ -1063,7 +1126,90 @@
           </div>
         </div>
       </div>
-    </div>
+
+      <!-- Módulo Black List -->
+      <div id="blacklistView" class="view-content hidden fade-in">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+          <div>
+            <h2 class="section-title">Black List (Quebras e Reposições)</h2>
+            <p class="section-subtitle">Acompanhe as ocorrências de quebra de caixa e responsabilidades.</p>
+          </div>
+          <button class="btn btn-secondary" onclick="blacklist.openManagerModal()">
+            Gerenciar Gerentes
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nome do Gerente</th>
+                  <th style="text-align: center;">Qtd Quebras</th>
+                  <th style="text-align: right;">Valor Monetário (Quebra)</th>
+                  <th style="text-align: right;">Qtd Reposição (Valor)</th>
+                </tr>
+              </thead>
+              <tbody id="blacklistTableBody">
+                <!-- Conteúdo renderizado via JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modals Base (Desmontagem Quebra Manager Select, Add Manager) -->
+      <div id="managerModal" class="modal" style="z-index: 1001;">
+        <div class="modal-content card" style="max-width: 400px; padding: 2rem;">
+          <h3>Cadastrar Novo Gerente</h3>
+          <div class="input-group" style="margin-top: 1rem;">
+            <label>Nome do Gerente</label>
+            <input type="text" id="newManagerName" placeholder="Ex: João Silva">
+          </div>
+          <div class="form-actions" style="margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: 1rem;">
+            <button class="btn btn-secondary" onclick="blacklist.closeManagerModal()">Cancelar</button>
+            <button class="btn btn-primary" onclick="blacklist.saveManager()">Salvar</button>
+          </div>
+          
+          <h4 style="margin-top: 2rem;">Gerentes Ativos</h4>
+          <ul id="activeManagersList" style="list-style: none; padding: 0; max-height: 200px; overflow-y: auto;">
+          </ul>
+        </div>
+      </div>
+      
+      <!-- Modal Quebra/Falta na Desmontagem -->
+      <div id="breakageModal" class="modal" style="z-index: 1002;">
+        <div class="modal-content card" style="max-width: 500px; width: 100%; padding: 2rem;">
+          <h3 style="color: var(--error-color);">Quebra de Valor Detectada</h3>
+          <div id="breakageDetails" style="margin: 1rem 0; font-size: 0.9rem; line-height: 1.5; background: var(--bg-hover); padding: 1rem; border-radius: 8px;">
+          </div>
+          
+          <div class="input-group">
+            <label>Valor Total Transacionado (Dinheiro) R$</label>
+            <input type="number" id="transactedValue" step="0.01" min="0" placeholder="0.00" oninput="desmontagem.calculateTolerance()">
+            <small id="toleranceMsg" style="color: var(--text-secondary);"></small>
+          </div>
+          
+          <div class="input-group">
+            <label>Gerente(s) Responsável(is)</label>
+            <select id="breakageManagersSelect" multiple size="4" style="width: 100%; border: 1px solid var(--border-color); border-radius: 4px; padding: 0.5rem; background: var(--bg-input);">
+              <!-- Opções carregadas via JS -->
+            </select>
+            <small style="color: var(--text-secondary);">Segure CTRL ou CMD para selecionar vários.</small>
+          </div>
+
+          <div class="input-group">
+            <label>Justificativa Obrigatória</label>
+            <textarea id="breakageJustification" rows="3" placeholder="Explique o motivo da quebra..." style="width: 100%; resize: vertical; border: 1px solid var(--border-color); border-radius: 4px; padding: 0.5rem; background: var(--bg-input);"></textarea>
+          </div>
+
+          <div class="form-actions" style="margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: 1rem;">
+            <button class="btn btn-secondary" onclick="desmontagem.closeBreakageModal()">Cancelar</button>
+            <button class="btn btn-primary" onclick="desmontagem.confirmBreakage()">Confirmar e Concluir</button>
+          </div>
+        </div>
+      </div>
+
     </main>
   </div>
 
@@ -1353,25 +1499,24 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 
-
-
-  <script src="/js/app.js?v=115"></script>
-  <script src="/js/utils.js?v=114"></script>
-  <script src="/js/components/login.js?v=113"></script>
-  <script src="/js/components/dashboard.js?v=108"></script>
-  <script src="/js/components/labelEditor.js?v=113"></script>
-  <script src="/js/components/userManagement.js?v=113"></script>
-  <script src="/js/components/auditLogs.js?v=113"></script>
-  <script src="/js/components/calculator.js?v=124"></script>
-  <script src="/js/components/blocagem.js?v=108"></script>
-  <script src="/js/components/desmontagem.js?v=126"></script>
-  <script src="/js/components/montagem.js?v=124"></script>
-  <script src="/js/components/etiqueta.js?v=124"></script>
-  <script src="/js/components/mainDashboard.js?v=109"></script>  <script src="/js/components/fluxo.js?v=114"></script>
-  <script src="/js/components/fluxoData.js?v=113"></script>
-  <script src="/js/components/calculoTroco.js?v=114"></script>
-  <script src="/js/components/clientes.js?v=113"></script>
-  <script src="/js/components/b2b.js?v=113"></script>
+  <script src="/js/app.js?v=133"></script>
+  <script src="/js/utils.js?v=133"></script>
+  <script src="/js/components/login.js?v=133"></script>
+  <script src="/js/components/dashboard.js?v=133"></script>
+  <script src="/js/components/labelEditor.js?v=133"></script>
+  <script src="/js/components/userManagement.js?v=133"></script>
+  <script src="/js/components/auditLogs.js?v=133"></script>
+  <script src="/js/components/calculator.js?v=133"></script>
+  <script src="/js/components/blocagem.js?v=133"></script>
+  <script src="/js/components/desmontagem.js?v=133"></script>
+  <script src="/js/components/montagem.js?v=133"></script>
+  <script src="/js/components/etiqueta.js?v=133"></script>
+  <script src="/js/components/maindashboard.js?v=133"></script>  <script src="/js/components/fluxo.js?v=133"></script>
+  <script src="/js/components/fluxoData.js?v=133"></script>
+  <script src="/js/components/calculoTroco.js?v=164"></script>
+  <script src="/js/components/clientes.js?v=133"></script>
+  <script src="/js/components/b2b.js?v=133"></script>
+  <script src="/js/components/blacklist.js?v=133"></script>
 </body>
 
 </html>

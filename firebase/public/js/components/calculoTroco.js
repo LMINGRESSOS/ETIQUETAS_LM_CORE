@@ -913,16 +913,14 @@ const calculoTrocoModule = {
                   const items = await res.json();
                   this._cachedAssemblies = items;
                   
-                  // Filter for last 7 days
-                  const sevenDaysAgo = new Date();
-                  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-                  const recentItems = items.filter(a => new Date(a.created_at) >= sevenDaysAgo);
-                  
                   // Sort descending by created_at
-                  const sorted = recentItems.sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+                  const sorted = items.sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+                  
+                  // Take the top 100 most recent events
+                  const recentItems = sorted.slice(0, 100);
                   
                   // Formato do valor: "Nome do Evento (14/05/2026) - ID:123"
-                  datalist.innerHTML = sorted.map(a => `<option value="${a.event_name || 'Sem nome'} (${new Date(a.created_at).toLocaleDateString('pt-BR')}) - ID:${a.id}">`).join('');
+                  datalist.innerHTML = recentItems.map(a => `<option value="${a.event_name || 'Sem nome'} (${new Date(a.created_at).toLocaleDateString('pt-BR')}) - ID:${a.id}">`).join('');
               }
           } catch(e) {
               console.error(e);
