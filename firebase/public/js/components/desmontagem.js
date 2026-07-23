@@ -671,7 +671,7 @@ const desmontagem = {
         }
     },
 
-    confirmStart() {
+    async confirmStart() {
         const select = document.getElementById('desmontagemEventSelect');
         const input = select ? select.value : '';
         const err = document.getElementById('desmontagemEventError');
@@ -700,26 +700,32 @@ const desmontagem = {
         }
 
         // --- PREVENIR TROCO DUPLICADO ---
-        app.showLoading('Iniciando desmontagem...');
-        const existingDisassembly = (this.historyData || []).find(d => 
-            !d.is_pending && 
-            d.event_name && 
-            d.event_name.trim().toLowerCase() === actualEventName.trim().toLowerCase() &&
-            ((!d.event_id && !this.eventId) || (String(d.event_id) === String(this.eventId)))
-        );
+        try {
+            app.showLoading('Iniciando desmontagem...');
+            const existingDisassembly = (this.historyData || []).find(d => 
+                !d.is_pending && 
+                d.event_name && 
+                d.event_name.trim().toLowerCase() === actualEventName.trim().toLowerCase() &&
+                ((!d.event_id && !this.eventId) || (String(d.event_id) === String(this.eventId)))
+            );
 
-        if (existingDisassembly) {
+            if (existingDisassembly) {
+                this.activeManagerIds = selectedManagerIds;
+                this.closeModal();
+                app.hideLoading();
+                utils.showToast('Retomando desmontagem existente...', 'info');
+                return this.editDisassembly(existingDisassembly.id);
+            }
+            // --------------------------------
+
             this.activeManagerIds = selectedManagerIds;
             this.closeModal();
+            await this.startSpecific(actualEventName, this.eventId);
+        } catch (error) {
+            console.error('Erro ao iniciar desmontagem:', error);
             app.hideLoading();
-            utils.showToast('Retomando desmontagem existente...', 'info');
-            return this.editDisassembly(existingDisassembly.id);
+            utils.showToast('Erro ao iniciar desmontagem: ' + error.message, 'error');
         }
-        // --------------------------------
-
-        this.activeManagerIds = selectedManagerIds;
-        this.closeModal();
-        this.startSpecific(actualEventName, this.eventId);
     },
 
     async startSpecific(eventName, eventId) {
