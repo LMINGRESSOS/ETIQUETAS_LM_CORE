@@ -337,11 +337,21 @@ const app = {
             } else {
                 clientesModule.loadClients();
             }
+        } else if (viewName === 'blacklist') {
+            if (typeof blacklist !== 'undefined') blacklist.load();
+        } else if (viewName === 'calendario') {
+            if (typeof calendario !== 'undefined') calendario.init();
         } else if (viewName === 'users') {
             userManagement.loadUsers();
         } else if (viewName === 'logs') {
             auditLogs.loadLogs();
         }
+    },
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text || '';
+        return div.innerHTML;
     },
 
     toggleSidebar() {

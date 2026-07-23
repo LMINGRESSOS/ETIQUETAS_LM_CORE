@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles/main.css?v=133">
+  <link rel="stylesheet" href="/styles/main.css?v=150">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels"></script>
@@ -637,6 +637,10 @@
                   <label style="margin: 0; font-size: 0.85rem;"><strong>Montado:</strong></label>
                   <span id="desmontagemMontadoTotal" style="font-size: 1rem; font-weight: bold; color: var(--text-color);">R$ 0,00</span>
                 </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem; background: var(--bg-card); padding: 0.2rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);" title="Diferença entre Montado e Desmontado">
+                  <label style="margin: 0; font-size: 0.85rem;"><strong>Diferença:</strong></label>
+                  <span id="desmontagemDiferencaTotal" style="font-size: 1rem; font-weight: bold; color: var(--text-color);">R$ 0,00</span>
+                </div>
               </div>
             </div>
             <button id="btnStartDesmontagem" class="btn btn-primary" onclick="desmontagem.start()">▶ Iniciar Desmontagem</button>
@@ -1150,6 +1154,7 @@
               <thead>
                 <tr>
                   <th>Nome do Gerente</th>
+                  <th style="text-align: center;">Trocos Vinculados</th>
                   <th style="text-align: center;">Qtd Quebras</th>
                   <th style="text-align: right;">Valor Monetário (Quebra)</th>
                   <th style="text-align: right;">Qtd Reposição (Valor)</th>
@@ -1159,6 +1164,109 @@
                 <!-- Conteúdo renderizado via JS -->
               </tbody>
             </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Módulo Calendário -->
+      <div id="calendarioView" class="view-content hidden fade-in">
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+            <h2 style="margin: 0;">Calendário de Provisões</h2>
+            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+              <select id="calendarioFilterStatus" class="form-control" style="width: auto;" onchange="calendario.loadData()">
+                <option value="todos">Todos</option>
+                <option value="pendente">Pendentes</option>
+                <option value="provisionado">Provisionados</option>
+                <option value="sacado">Sacados</option>
+              </select>
+              <button class="btn btn-primary" onclick="calendario.openCreateModal()">+ Nova Provisão</button>
+              <button class="btn btn-secondary" onclick="calendario.openImportModal()" title="Importar Excel">📥 Importar</button>
+              <button class="btn btn-secondary" onclick="calendario.exportData()" title="Exportar para Excel">📤 Exportar</button>
+              <button class="btn btn-secondary" onclick="calendario.downloadTemplate()" title="Baixar Modelo">📋 Modelo</button>
+            </div>
+          </div>
+          <div id="calendarioError" class="alert alert-error hidden"></div>
+          <div id="calendarioSummary" style="margin-bottom: 1.5rem;"></div>
+          <div style="margin-bottom: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+              <button class="btn btn-secondary" onclick="calendario.prevMonth()" style="padding: 0.3rem 0.8rem;">◀</button>
+              <div style="display: flex; align-items: center; gap: 1rem;">
+                <h3 id="calendarioMonthLabel" style="margin: 0;"></h3>
+                <button class="btn btn-secondary" onclick="calendario.goToToday()" style="padding: 0.2rem 0.6rem; font-size: 0.8rem;">Hoje</button>
+              </div>
+              <button class="btn btn-secondary" onclick="calendario.nextMonth()" style="padding: 0.3rem 0.8rem;">▶</button>
+            </div>
+            <div id="calendarioGrid"></div>
+          </div>
+          <div class="table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Descrição</th>
+                  <th style="text-align: center;">Itens</th>
+                  <th style="text-align: right;">Total</th>
+                  <th style="text-align: center;">Status</th>
+                  <th style="text-align: center;">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="calendarioTableBody">
+                <tr><td colspan="6" class="text-center text-muted">Carregando...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Calendário Criar/Editar -->
+      <div id="calendarioModal" class="modal" style="z-index: 1001;">
+        <div class="modal-content card" style="max-width: 550px; width: 100%; padding: 2rem;">
+          <h3 id="calendarioModalTitle">Nova Provisão</h3>
+          <div class="input-group">
+            <label>Data da Provisão *</label>
+            <input type="date" id="calendarioModalDate" required>
+          </div>
+          <div class="input-group">
+            <label>Data de Retirada (Saque)</label>
+            <input type="date" id="calendarioModalWithdrawalDate">
+          </div>
+          <div class="input-group">
+            <label>Descrição / Evento</label>
+            <input type="text" id="calendarioModalDescription" placeholder="Ex: Troco Casamento João" maxlength="80">
+          </div>
+          <div class="input-group">
+            <label>Itens</label>
+            <div id="calendarioModalItems"></div>
+            <button type="button" class="btn btn-secondary" onclick="calendario.addItemRow()" style="margin-top: 0.5rem; padding: 0.3rem 0.8rem; font-size: 0.85rem;">+ Adicionar Item</button>
+          </div>
+          <div style="margin-top: 0.5rem; font-size: 1rem; font-weight: 700;">
+            Total: <span id="calendarioModalTotal" style="color: var(--success-color);">R$ 0,00</span>
+          </div>
+          <div class="input-group" style="margin-top: 0.5rem;">
+            <label>Observações</label>
+            <textarea id="calendarioModalNotes" rows="2" placeholder="Observações..." style="width: 100%; resize: vertical; border: 1px solid var(--border-color); border-radius: 4px; padding: 0.5rem; background: var(--bg-input);"></textarea>
+          </div>
+          <div class="form-actions" style="margin-top: 1rem; display: flex; justify-content: flex-end; gap: 1rem;">
+            <button class="btn btn-secondary" onclick="calendario.closeModal()">Cancelar</button>
+            <button class="btn btn-primary" onclick="calendario.saveEntry()">Salvar</button>
+            <button class="btn btn-success" onclick="calendario.copyBankRequest()" title="Copiar solicitação bancária">📋 Copiar Solicitação</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Calendário Importar -->
+      <div id="calendarioImportModal" class="modal" style="z-index: 1001;">
+        <div class="modal-content card" style="max-width: 600px; width: 100%; padding: 2rem;">
+          <h3>Importar Provisões (Excel)</h3>
+          <div class="input-group">
+            <label>Selecione um arquivo .xlsx</label>
+            <input type="file" id="calendarioImportFile" accept=".xlsx,.xls" onchange="calendario.processExcelFile(this)">
+          </div>
+          <div id="calendarioImportPreview" style="margin-top: 1rem;"></div>
+          <div class="form-actions" style="margin-top: 1rem; display: flex; justify-content: flex-end; gap: 1rem;">
+            <button class="btn btn-secondary" onclick="calendario.closeImportModal()">Cancelar</button>
+            <button class="btn btn-primary" id="calendarioImportBtn" onclick="calendario.confirmImport()" disabled>Importar</button>
           </div>
         </div>
       </div>
@@ -1504,24 +1612,26 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 
-  <script src="/js/app.js?v=133"></script>
-  <script src="/js/utils.js?v=133"></script>
-  <script src="/js/components/login.js?v=133"></script>
-  <script src="/js/components/dashboard.js?v=133"></script>
-  <script src="/js/components/labelEditor.js?v=133"></script>
-  <script src="/js/components/userManagement.js?v=133"></script>
-  <script src="/js/components/auditLogs.js?v=133"></script>
-  <script src="/js/components/calculator.js?v=133"></script>
-  <script src="/js/components/blocagem.js?v=133"></script>
-  <script src="/js/components/desmontagem.js?v=133"></script>
-  <script src="/js/components/montagem.js?v=133"></script>
-  <script src="/js/components/etiqueta.js?v=133"></script>
-  <script src="/js/components/maindashboard.js?v=133"></script>  <script src="/js/components/fluxo.js?v=133"></script>
-  <script src="/js/components/fluxoData.js?v=133"></script>
-  <script src="/js/components/calculoTroco.js?v=164"></script>
-  <script src="/js/components/clientes.js?v=133"></script>
-  <script src="/js/components/b2b.js?v=133"></script>
-  <script src="/js/components/blacklist.js?v=133"></script>
+  <script src="/js/app.js?v=150"></script>
+  <script src="/js/utils.js?v=150"></script>
+  <script src="/js/components/login.js?v=150"></script>
+  <script src="/js/components/dashboard.js?v=150"></script>
+  <script src="/js/components/labelEditor.js?v=150"></script>
+  <script src="/js/components/userManagement.js?v=150"></script>
+  <script src="/js/components/auditLogs.js?v=150"></script>
+  <script src="/js/components/calculator.js?v=150"></script>
+  <script src="/js/components/blocagem.js?v=150"></script>
+  <script src="/js/components/desmontagem.js?v=150"></script>
+  <script src="/js/components/montagem.js?v=150"></script>
+  <script src="/js/components/etiqueta.js?v=150"></script>
+  <script src="/js/components/mainDashboard.js?v=150"></script>
+  <script src="/js/components/fluxo.js?v=150"></script>
+  <script src="/js/components/fluxoData.js?v=150"></script>
+  <script src="/js/components/calculoTroco.js?v=150"></script>
+  <script src="/js/components/clientes.js?v=150"></script>
+  <script src="/js/components/b2b.js?v=150"></script>
+  <script src="/js/components/blacklist.js?v=150"></script>
+  <script src="/js/components/calendario.js?v=150"></script>
 </body>
 
 </html>
