@@ -10,6 +10,7 @@ const desmontagem = {
     fluxoData: null,
     initialized: false,
     expandedDisassemblies: new Set(),
+    assemblyTypeFilter: {},
     historyData: [],
     totalPreviousLooseChange: 0,
     looseChangeEntries: [],
@@ -460,9 +461,6 @@ const desmontagem = {
     },
 
     toggleDisassemblyExpand(event, id) {
-        if (event.target.tagName.toLowerCase() === 'button' || event.target.closest('button')) {
-            return;
-        }
         if (this.expandedDisassemblies.has(id)) {
             this.expandedDisassemblies.delete(id);
             this.renderHistory();
@@ -550,6 +548,16 @@ const desmontagem = {
         });
 
         return html;
+    },
+
+    filterByType(assemblyId, typeKey) {
+        if (!this.assemblyTypeFilter) this.assemblyTypeFilter = {};
+        if (this.assemblyTypeFilter[assemblyId] === typeKey) {
+            delete this.assemblyTypeFilter[assemblyId];
+        } else {
+            this.assemblyTypeFilter[assemblyId] = typeKey;
+        }
+        this.renderHistory();
     },
 
     async start() {
@@ -706,6 +714,7 @@ const desmontagem = {
         );
 
         if (existingDisassembly) {
+            this.activeManagerIds = selectedManagerIds;
             this.closeModal();
             app.hideLoading();
             utils.showToast('Retomando desmontagem existente...', 'info');
@@ -847,6 +856,7 @@ const desmontagem = {
         this.editingOriginalValue = 0;
         this.totalPreviousLooseChange = 0;
         this.looseChangeEntries = [];
+        this.activeManagerIds = [];
         this._lcNextId = 1;
         this.promptedConclusionTotal = 0;
         this.eventId = null;
@@ -1613,7 +1623,8 @@ const desmontagem = {
                 loose_change: loose_change,
                 scanned_labels: labelsToSave,
                 justification: justification ? justification.trim() : null,
-                is_total: isTotal
+                is_total: isTotal,
+                manager_ids: this.activeManagerIds || []
             };
 
             const url = this.editingId ? `/api/disassemblies/${this.editingId}` : '/api/disassemblies';

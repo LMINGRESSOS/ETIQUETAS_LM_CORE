@@ -744,7 +744,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                   <h3 style="margin-top: 0; margin-bottom: 0; font-size: 1.1rem;">Etiquetas Desmontadas (<span id="desmontagemCount">0</span>)</h3>
                   <div style="display: flex; gap: 0.5rem; align-items: center;">
-                    <input type="text" id="desmontagemSearchLidas" placeholder="Buscar etiqueta..." oninput="desmontagem.renderScannedLabels()" style="padding: 0.3rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-color); font-size: 0.85rem; width: 140px;">
+                    <input type="text" id="desmontagemSearchLidas" placeholder="Buscar etiqueta..." oninput="desmontagem.updateTable()" style="padding: 0.3rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-color); font-size: 0.85rem; width: 140px;">
                     <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.openSearchModal()" title="Buscar etiqueta">🔍</button>
                   </div>
                 </div>
@@ -1258,7 +1258,7 @@
           </div>
           <div class="form-actions" style="margin-top: 1rem; display: flex; justify-content: flex-end; gap: 1rem;">
             <button class="btn btn-secondary" onclick="calendario.closeModal()">Cancelar</button>
-            <button class="btn btn-primary" onclick="calendario.saveEntry()">Salvar</button>
+            <button class="btn btn-primary" onclick="calendario.save()">Salvar</button>
             <button class="btn btn-success" onclick="calendario.copyBankRequest()" title="Copiar solicitação bancária">📋 Copiar Solicitação</button>
           </div>
         </div>
@@ -1275,7 +1275,7 @@
           <div id="calendarioImportPreview" style="margin-top: 1rem;"></div>
           <div class="form-actions" style="margin-top: 1rem; display: flex; justify-content: flex-end; gap: 1rem;">
             <button class="btn btn-secondary" onclick="calendario.closeImportModal()">Cancelar</button>
-            <button class="btn btn-primary" id="calendarioImportBtn" onclick="calendario.confirmImport()" disabled>Importar</button>
+            <button class="btn btn-primary" id="calendarioImportBtn" onclick="calendario.importConfirm()" disabled>Importar</button>
           </div>
         </div>
       </div>
@@ -1470,8 +1470,6 @@
         <button class="btn btn-secondary" onclick="etiquetaModule.closeDeleteModal()">Cancelar</button>
       </div>
     </div>
-  </div>
-
   </div>
 
   <!-- Modal: Montagem Evento -->

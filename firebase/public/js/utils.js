@@ -213,11 +213,12 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
                     addBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
                     
                     try {
-                        const res = await app.apiRequest('/api/blacklist/managers', {
+                        const response = await app.apiRequest('/api/blacklist/managers', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ name: exactTerm })
                         });
+                        const res = await response.json();
                         
                         if (res && res.id) {
                             if (typeof blacklist !== 'undefined' && typeof blacklist.loadManagers === 'function') {
