@@ -227,13 +227,7 @@ const app = {
 
             if (response.ok) {
                 const data = await response.json();
-                const savedSessionId = localStorage.getItem('serverSessionId');
-                if (savedSessionId && savedSessionId !== data.serverSessionId) {
-                    console.log('Servidor foi reiniciado - sessão invalidada');
-                    this.logout();
-                    return;
-                }
-                localStorage.setItem('serverSessionId', data.serverSessionId);
+                // Removed serverSessionId check that was causing logouts in serverless env
                 this.user = data.user;
                 this.showApp();
             } else {
