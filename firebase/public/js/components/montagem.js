@@ -735,6 +735,7 @@ const montagem = {
                 
                 document.getElementById('btnNoPhoto').onclick = () => {
                     document.body.removeChild(overlay);
+                    this.loadHistory();
                 };
                 
                 document.getElementById('btnYesPhoto').onclick = () => {
