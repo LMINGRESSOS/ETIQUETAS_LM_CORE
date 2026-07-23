@@ -352,6 +352,67 @@ const desmontagem = {
                 const labelDataArray = d.scanned_labels_data || [];
                 const allItems = this._buildLabelList(labelIds, labelDataArray, allLabels);
 
+                // --- 📊 Detalhamento de Desmontagem ---
+                const fluxoMatch = this.fluxoData ? this.fluxoData.find(f => f.event_name === d.event_name || (f.event_id && f.event_id === d.event_id)) : null;
+                const totalMontadoHistorico = fluxoMatch ? (parseFloat(fluxoMatch.total_montado) || parseFloat(fluxoMatch.total_value) || 0) : (parseFloat(d.total_value) || 0);
+                const divisor = totalMontadoHistorico > 0 ? totalMontadoHistorico : 1;
+
+                let sumLidas = 0, sumNovas = 0, sumConsumidas = 0;
+                const sumAvulso = parseFloat(d.loose_change) || 0;
+                allItems.forEach(item => {
+                    const val = (typeof dashboard.getLabelValue === 'function') ? dashboard.getLabelValue(item.noteType) : 0;
+                    const st = (item.status || '').toLowerCase().trim();
+                    if (st === 'aguardando' || st === 'aguardando montagem') {
+                        sumNovas += val;
+                    } else if (st === 'consumida') {
+                        sumConsumidas += val;
+                    } else {
+                        sumLidas += val;
+                    }
+                });
+                const totalRetornado = sumLidas + sumAvulso + sumNovas + sumConsumidas;
+                const pctLidas = ((sumLidas / divisor) * 100).toFixed(1);
+                const pctAvulso = ((sumAvulso / divisor) * 100).toFixed(1);
+                const pctNovas = ((sumNovas / divisor) * 100).toFixed(1);
+                const pctConsumidas = ((sumConsumidas / divisor) * 100).toFixed(1);
+                const pctTotal = ((totalRetornado / divisor) * 100).toFixed(1);
+                const fc = (v) => { try { return dashboard.formatCurrency(v || 0); } catch(e) { return 'R$ 0,00'; } };
+
+                html += `
+                    <tr class="row-sub-item" style="background-color: var(--bg-surface);">
+                        <td colspan="7" style="padding: 0.5rem 1rem;">
+                            <div style="background: var(--bg-card); border-radius: 6px; padding: 0.5rem 1rem; border: 1px solid var(--border-color); margin-bottom: 0.8rem;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.3rem;">
+                                    <strong>📊 Detalhamento de Desmontagem</strong>
+                                    <span style="font-size: 0.85rem;">Enviado: <strong>${fc(totalMontadoHistorico)}</strong></span>
+                                </div>
+                                <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; font-size: 0.85rem;">
+                                    <div style="flex:1; min-width:90px; background:var(--bg-secondary); padding:0.4rem; border-radius:4px; text-align:center;">
+                                        <span style="color:var(--text-muted); display:block; margin-bottom:2px;">Etiquetas Lidas</span>
+                                        <strong>${fc(sumLidas)}</strong><br><span style="color:var(--primary); font-weight:bold;">${pctLidas}%</span>
+                                    </div>
+                                    <div style="flex:1; min-width:90px; background:var(--bg-secondary); padding:0.4rem; border-radius:4px; text-align:center;">
+                                        <span style="color:var(--text-muted); display:block; margin-bottom:2px;">Troco Avulso</span>
+                                        <strong>${fc(sumAvulso)}</strong><br><span style="color:var(--warning-color); font-weight:bold;">${pctAvulso}%</span>
+                                    </div>
+                                    <div style="flex:1; min-width:90px; background:var(--bg-secondary); padding:0.4rem; border-radius:4px; text-align:center;">
+                                        <span style="color:var(--text-muted); display:block; margin-bottom:2px;">Novas Etiquetas</span>
+                                        <strong>${fc(sumNovas)}</strong><br><span style="color:var(--info-color, var(--primary)); font-weight:bold;">${pctNovas}%</span>
+                                    </div>
+                                    <div style="flex:1; min-width:90px; background:var(--bg-secondary); padding:0.4rem; border-radius:4px; text-align:center;">
+                                        <span style="color:var(--text-muted); display:block; margin-bottom:2px;">Consumidas</span>
+                                        <strong>${fc(sumConsumidas)}</strong><br><span style="color:var(--error-color); font-weight:bold;">${pctConsumidas}%</span>
+                                    </div>
+                                    <div style="flex:1; min-width:90px; background:var(--bg-tertiary); padding:0.4rem; border-radius:4px; text-align:center; border:1px solid var(--border-color);">
+                                        <span style="color:var(--text-color); display:block; margin-bottom:2px;">Total Retornado</span>
+                                        <strong>${fc(totalRetornado)}</strong><br><span style="color:${totalRetornado >= totalMontadoHistorico ? 'var(--success-color)' : 'var(--error-color)'}; font-weight:bold;">${pctTotal}%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+
                 const activeTypeFilter = this.assemblyTypeFilter[d.id] || null;
                 const typeSummaryHtml = this._renderTypeSummary(allItems, d.id, activeTypeFilter);
                 if (typeSummaryHtml) {
@@ -575,6 +636,34 @@ const desmontagem = {
         document.getElementById('desmontagemEventModal').classList.remove('active');
     },
 
+    populateManagersSelect(selectId, selectedIds = []) {
+        if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
+            utils.renderManagerSelector(selectId, selectedIds, (ids) => {
+                if (selectId === 'desmontagemActiveManagers') {
+                    this.activeManagerIds = ids.map(id => String(id));
+                }
+            });
+        } else {
+            // Fallback: show selected managers as text
+            const el = document.getElementById(selectId);
+            if (el && window._activeManagers) {
+                const names = window._activeManagers
+                    .filter(m => selectedIds.includes(String(m.id)))
+                    .map(m => m.name);
+                el.textContent = names.length > 0 ? names.join(', ') : 'Nenhum selecionado';
+                el.style.color = names.length > 0 ? 'var(--text-color)' : 'var(--text-muted)';
+                el.style.fontSize = '0.85rem';
+            }
+        }
+    },
+
+    updateActiveManagers() {
+        const managerSelect = document.getElementById('desmontagemActiveManagers');
+        if (managerSelect && typeof managerSelect.getSelectedIds === 'function') {
+            this.activeManagerIds = managerSelect.getSelectedIds().map(id => String(id));
+        }
+    },
+
     confirmStart() {
         const select = document.getElementById('desmontagemEventSelect');
         const input = select ? select.value : '';
@@ -648,6 +737,7 @@ const desmontagem = {
         const historyContainer = document.getElementById('desmontagemHistoryContainer');
         if (historyContainer) historyContainer.classList.add('hidden');
         document.getElementById('desmontagemEventName').textContent = this.eventName;
+        this.populateManagersSelect('desmontagemActiveManagers', this.activeManagerIds || []);
 
         this.updateTable();
         this.loadAssembliesAndInitScanner();
