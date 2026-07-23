@@ -75,20 +75,17 @@ const desmontagem = {
         const tbody = document.getElementById('desmontagemHistoryTableBody');
         if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 2rem;"><div style="display: inline-block; width: 24px; height: 24px; border: 3px solid var(--border-color); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite;"></div><br><span style="color: var(--text-muted); font-size: 0.9rem;">Carregando desmontagens...</span></td></tr>';
         try {
-            // Auto-close partials mais antigas que 14 dias
-            try {
-                const autoCloseRes = await app.apiRequest('/api/disassemblies/auto-close-partials', { method: 'POST' });
-                if (autoCloseRes.ok) {
-                    const autoCloseData = await autoCloseRes.json();
-                    if (autoCloseData.closedCount > 0) {
-                        if (typeof app.showToast === 'function') {
-                            app.showToast(`${autoCloseData.closedCount} desmontagem(ns) parcial(is) antiga(s) foi/foram concluída(s) automaticamente.`, 'info');
+            // Auto-close partials: fire-and-forget (não bloqueia o carregamento)
+            app.apiRequest('/api/disassemblies/auto-close-partials', { method: 'POST' }).then(async res => {
+                if (res.ok) {
+                    try {
+                        const data = await res.json();
+                        if (data.closedCount > 0) {
+                            utils.showToast(`${data.closedCount} desmontagem(ns) parcial(is) antiga(s) concluída(s) automaticamente.`, 'info');
                         }
-                    }
+                    } catch(e) {}
                 }
-            } catch (e) {
-                console.error('Erro ao auto-fechar parciais:', e);
-            }
+            }).catch(e => console.warn('auto-close-partials falhou:', e));
 
             let url = '/api/disassemblies?';
             const params = new URLSearchParams();
@@ -118,9 +115,7 @@ const desmontagem = {
             let disassemblies = [];
             if (response.ok) disassemblies = await response.json();
             let assemblies = [];
-            if (assemRes.ok) {
-                assemblies = await assemRes.json();
-            }
+            if (assemRes.ok) assemblies = await assemRes.json();
 
             // Identificar montagens que ainda não tem NENHUMA desmontagem
             const disEvents = new Set(disassemblies.map(d => d.event_name ? d.event_name.toLowerCase().trim() : ''));
@@ -129,14 +124,11 @@ const desmontagem = {
             const validAssemblies = assemblies.filter(a => {
                 if (a.total_value <= 0 || !a.event_name) return false;
                 if (a.is_disassembled) return false;
-                // Check if this assembly already has a disassembly linked to it
                 if (a.event_id && disEventIds.has(a.event_id)) return false;
-                // Fallback: check by event_name only if assembly has no event_id
                 if (!a.event_id && disEvents.has(a.event_name.toLowerCase().trim())) return false;
                 return true;
             });
 
-            // Adicionar as "pendentes" no array sem agrupamento, pois cada montagem é única
             const pendingRows = validAssemblies.map(a => ({
                 id: 'pendente_' + a.id,
                 is_pending: true,
@@ -148,7 +140,6 @@ const desmontagem = {
                 total_value_to_disassemble: a.total_value
             }));
 
-            // Adicionar client_name às desmontagens concluídas
             disassemblies.forEach(d => {
                 let fullMatch = null;
                 if (d.event_id) {
@@ -162,13 +153,13 @@ const desmontagem = {
             });
 
             const finalHistory = [...pendingRows, ...disassemblies];
-
             finalHistory.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
             
             this.renderHistory(finalHistory);
             this._populateEventFilter();
         } catch (error) {
             console.error('Erro na requisição de histórico:', error);
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 2rem; color: var(--error-color);">Erro ao carregar histórico. Tente novamente.</td></tr>';
             this.renderHistory([]);
         }
     },
