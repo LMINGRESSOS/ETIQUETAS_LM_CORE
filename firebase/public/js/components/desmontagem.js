@@ -1822,6 +1822,10 @@ const desmontagem = {
                 if (historyContainer) historyContainer.classList.add('hidden');
                 document.getElementById('desmontagemEventName').textContent = this.eventName;
                 
+                // Carregar gerentes salvos
+                this.activeManagerIds = d.manager_ids || [];
+                this.populateManagersSelect('desmontagemActiveManagers', this.activeManagerIds);
+
                 this.loadAssembliesAndInitScanner();
 
                 utils.showToast('Desmontagem carregada para edição', 'info');
