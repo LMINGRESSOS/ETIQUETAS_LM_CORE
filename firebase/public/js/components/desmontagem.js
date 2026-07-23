@@ -1850,7 +1850,7 @@ const desmontagem = {
             }
         } catch (error) {
             console.error('Erro ao excluir:', error);
-            alert('Falha: ' + (error.message || 'Erro de comunicação.')');
+            alert('Falha: ' + (error.message || 'Erro de comunicação.'));
         }
     },
 
