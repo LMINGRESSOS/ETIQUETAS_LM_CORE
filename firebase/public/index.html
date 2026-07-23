@@ -351,13 +351,23 @@
                 <option value="moedas">Moedas</option>
               </select>
             </div>
+            <div class="input-group" style="flex: unset; width: auto;">
+              <label>Período Rápido</label>
+              <select id="etq-filterPreset" onchange="etiquetaModule.applyPresetFilter()">
+                <option value="semana_atual" selected>Semana Atual (Seg-Dom)</option>
+                <option value="semana_passada">Semana Passada</option>
+                <option value="mes">Este Mês</option>
+                <option value="todos">Todos</option>
+                <option value="custom">Personalizado</option>
+              </select>
+            </div>
             <div class="input-group">
               <label>Data Inicial</label>
-              <input type="date" id="etq-filterStartDate" onchange="etiquetaModule.applyFilters()">
+              <input type="date" id="etq-filterStartDate" onchange="document.getElementById('etq-filterPreset').value='custom'; etiquetaModule.applyFilters()">
             </div>
             <div class="input-group">
               <label>Data Final</label>
-              <input type="date" id="etq-filterEndDate" onchange="etiquetaModule.applyFilters()">
+              <input type="date" id="etq-filterEndDate" onchange="document.getElementById('etq-filterPreset').value='custom'; etiquetaModule.applyFilters()">
             </div>
             <div class="input-group hidden" id="etq-filterUserContainer">
               <label>Usuário</label>

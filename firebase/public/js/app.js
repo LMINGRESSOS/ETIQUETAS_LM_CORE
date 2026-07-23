@@ -321,7 +321,7 @@ const app = {
         if (viewName === 'dashboard') {
             if (typeof mainDashboard !== 'undefined') mainDashboard.loadData();
         } else if (viewName === 'etiqueta') {
-            etiquetaModule.loadLabels();
+            etiquetaModule.applyPresetFilter();
         } else if (viewName === 'labels') {
             desmontagem.init();
         } else if (viewName === 'montagem') {

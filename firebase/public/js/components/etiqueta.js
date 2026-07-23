@@ -441,6 +441,50 @@ const etiquetaModule = {
         if (selectAll) selectAll.checked = false;
     },
 
+    applyPresetFilter() {
+        const preset = document.getElementById('etq-filterPreset');
+        if (!preset) return;
+        const value = preset.value;
+        const startEl = document.getElementById('etq-filterStartDate');
+        const endEl = document.getElementById('etq-filterEndDate');
+        const now = new Date();
+
+        if (value === 'semana_atual') {
+            // Segunda a Domingo da semana atual
+            const day = now.getDay();
+            const diffToMonday = (day === 0) ? -6 : 1 - day;
+            const monday = new Date(now);
+            monday.setDate(now.getDate() + diffToMonday);
+            const sunday = new Date(monday);
+            sunday.setDate(monday.getDate() + 6);
+            startEl.value = monday.toISOString().split('T')[0];
+            endEl.value = sunday.toISOString().split('T')[0];
+        } else if (value === 'semana_passada') {
+            const day = now.getDay();
+            const diffToMonday = (day === 0) ? -6 : 1 - day;
+            const thisMonday = new Date(now);
+            thisMonday.setDate(now.getDate() + diffToMonday);
+            const lastMonday = new Date(thisMonday);
+            lastMonday.setDate(thisMonday.getDate() - 7);
+            const lastSunday = new Date(lastMonday);
+            lastSunday.setDate(lastMonday.getDate() + 6);
+            startEl.value = lastMonday.toISOString().split('T')[0];
+            endEl.value = lastSunday.toISOString().split('T')[0];
+        } else if (value === 'mes') {
+            const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+            const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+            startEl.value = firstDay.toISOString().split('T')[0];
+            endEl.value = lastDay.toISOString().split('T')[0];
+        } else if (value === 'todos') {
+            startEl.value = '';
+            endEl.value = '';
+        }
+        // 'custom' não altera as datas
+        if (value !== 'custom') {
+            this.applyFilters();
+        }
+    },
+
     applyFilters() {
         if (this.filterTimeout) clearTimeout(this.filterTimeout);
         this.filterTimeout = setTimeout(() => { this.loadLabels(); }, 300);
