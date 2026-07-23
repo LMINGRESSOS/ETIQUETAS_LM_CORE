@@ -296,17 +296,26 @@ const app = {
         }
 
         if (this.user.role === 'master') {
-            dashboard.loadUsersForFilter();
-            etiquetaModule.loadUsersForFilter();
+            // Fetch users once and populate both filters (eliminates duplicate API call)
+            this.apiRequest('/api/users').then(async res => {
+                if (res.ok) {
+                    const users = await res.json();
+                    [document.getElementById('filterUser'), document.getElementById('etq-filterUser')].forEach(sel => {
+                        if (!sel) return;
+                        sel.innerHTML = '<option value="">Todos</option>';
+                        users.forEach(u => {
+                            sel.innerHTML += `<option value="${u.id}">${app.escapeHtml(u.username)}</option>`;
+                        });
+                    });
+                    const etqContainer = document.getElementById('etq-filterUserContainer');
+                    if (etqContainer) etqContainer.classList.remove('hidden');
+                }
+            }).catch(e => console.error('Erro ao carregar usuários:', e));
         }
         
-        // Mudar para a aba Dashboard por padrão ao logar
+        // Carregar dashboard e managers em paralelo
         this.switchTab('dashboard');
-
-        // Iniciar alerta de blocagem
         this.startBlocagemAlert();
-
-        // Carregar lista de gerentes para o seletor de desmontagem/montagem
         if (typeof blacklist !== 'undefined' && typeof blacklist.loadManagers === 'function') {
             blacklist.loadManagers();
         }

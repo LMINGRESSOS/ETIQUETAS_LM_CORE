@@ -103,25 +103,20 @@ const desmontagem = {
             if (endDate && endDate.value) params.append('end_date', endDate.value);
             params.append('date_type', dateType);
 
-            const response = await app.apiRequest(url + params.toString());
-            let disassemblies = [];
-            if (response.ok) {
-                disassemblies = await response.json();
-            }
-
-            // Buscar montagens também para mostrar os que ainda não foram desmontados
-            // Não repassar date_type para montagens — queremos montagens do período original
+            // Buscar montagens e desmontagens em paralelo
             const assemParams = new URLSearchParams();
             if (startDate && startDate.value) assemParams.append('start_date', startDate.value);
             if (endDate && endDate.value) assemParams.append('end_date', endDate.value);
-            
-            // WORKAROUND: Bypass backend filter bug by forcing a start_date
-            if (!assemParams.has('start_date')) {
-                assemParams.append('start_date', '2000-01-01');
-            }
-            
+            if (!assemParams.has('start_date')) assemParams.append('start_date', '2000-01-01');
             assemParams.append('_t', Date.now());
-            const assemRes = await app.apiRequest('/api/assemblies?' + assemParams.toString());
+
+            const [response, assemRes] = await Promise.all([
+                app.apiRequest(url + params.toString()),
+                app.apiRequest('/api/assemblies?' + assemParams.toString())
+            ]);
+
+            let disassemblies = [];
+            if (response.ok) disassemblies = await response.json();
             let assemblies = [];
             if (assemRes.ok) {
                 assemblies = await assemRes.json();
