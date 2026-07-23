@@ -1204,7 +1204,7 @@ const calculoTrocoModule = {
       }
     } catch (error) {
       console.error('Erro ao criar previsão de troco:', error);
-      errorEl.textContent = 'Falha na comunicação com o servidor.';
+      errorEl.textContent = 'Falha: ' + (error.message || 'Erro de comunicação com o servidor.')';
       errorEl.style.display = 'block';
     }
   }

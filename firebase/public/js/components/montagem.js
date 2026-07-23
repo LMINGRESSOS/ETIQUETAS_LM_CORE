@@ -773,7 +773,7 @@ const montagem = {
             }
         } catch (error) {
             console.error('Erro ao enviar foto:', error);
-            alert('Falha ao enviar a foto.');
+            alert('Falha ao enviar a foto: ' + (error.message || 'Erro desconhecido'));
         }
     },
 
@@ -863,7 +863,7 @@ const montagem = {
             }
         } catch (error) {
             console.error('Erro:', error);
-            alert('Falha ao tentar excluir.');
+            alert('Falha ao tentar excluir: ' + (error.message || 'Erro desconhecido'));
         }
     },
 

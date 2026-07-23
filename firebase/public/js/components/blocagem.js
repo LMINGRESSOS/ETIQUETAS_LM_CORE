@@ -308,7 +308,7 @@ const blocagem = {
             }
         } catch (error) {
             console.error('Erro ao salvar previsão:', error);
-            alert('Falha ao salvar previsão.');
+            alert('Falha ao salvar previsão: ' + (error.message || 'Erro desconhecido'));
         }
     }
 };

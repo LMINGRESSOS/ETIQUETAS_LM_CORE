@@ -1647,7 +1647,7 @@ const desmontagem = {
             }
         } catch (error) {
             console.error('Erro ao salvar:', error);
-            alert('Falha ao comunicar com o servidor.');
+            alert('Falha: ' + (error.message || 'Erro de comunicação.')');
             
             const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]'); btns.forEach(b => { b.disabled = false; b.innerHTML = b.dataset.originalHtml || 'Tentar Novamente'; });
         }
@@ -1849,7 +1849,7 @@ const desmontagem = {
             }
         } catch (error) {
             console.error('Erro ao excluir:', error);
-            alert('Falha ao comunicar com o servidor.');
+            alert('Falha: ' + (error.message || 'Erro de comunicação.')');
         }
     },
 

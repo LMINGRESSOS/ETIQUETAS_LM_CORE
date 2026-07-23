@@ -390,12 +390,33 @@ const app = {
             headers: { ...defaultOptions.headers, ...options.headers }
         };
 
-        const response = await fetch(url, mergedOptions);
+        let response;
+        try {
+            response = await fetch(url, mergedOptions);
+        } catch (error) {
+            console.error('Fetch exception:', error);
+            throw new Error(`Sem conexão. Verifique sua rede. Detalhes: ${error.message}`);
+        }
 
         if (response.status === 401) {
             this.logout();
             throw new Error('Sessão expirada');
         }
+
+        // Intercepta e protege response.json() contra respostas não-JSON (como erros 500/502 em HTML)
+        response.json = async () => {
+            try {
+                const text = await response.text();
+                try {
+                    return JSON.parse(text);
+                } catch (e) {
+                    console.error(`Falha ao processar JSON (HTTP ${response.status}):`, text.substring(0, 200));
+                    return { error: `Erro Interno (${response.status})` };
+                }
+            } catch (e) {
+                return { error: 'Falha ao ler a resposta do servidor.' };
+            }
+        };
 
         return response;
     },
