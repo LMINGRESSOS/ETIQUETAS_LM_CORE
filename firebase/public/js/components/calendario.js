@@ -64,7 +64,7 @@ Grato pela atenção`;
 
         try {
             await navigator.clipboard.writeText(template);
-            app.showToast('Solicitação copiada para a área de transferência!', 'success');
+            utils.showToast('Solicitação copiada para a área de transferência!', 'success');
         } catch (err) {
             console.error('Falha ao copiar:', err);
             // Fallback usando textarea
@@ -74,9 +74,9 @@ Grato pela atenção`;
             textArea.select();
             try {
                 document.execCommand('copy');
-                app.showToast('Solicitação copiada para a área de transferência!', 'success');
+                utils.showToast('Solicitação copiada para a área de transferência!', 'success');
             } catch (err2) {
-                app.showToast('Erro ao copiar o texto. O navegador pode estar bloqueando.', 'error');
+                utils.showToast('Erro ao copiar o texto. O navegador pode estar bloqueando.', 'error');
             }
             document.body.removeChild(textArea);
         }
@@ -438,7 +438,7 @@ Grato pela atenção`;
     },
 
     openEditModal(id) {
-        const entry = this.data.find(d => d.id === id);
+        const entry = this.data.find(d => String(d.id) === String(id));
         if (!entry) return;
 
         this.editingId = id;
@@ -528,7 +528,7 @@ Grato pela atenção`;
         const notes = document.getElementById('calendarioModalNotes').value;
 
         if (!date) {
-            app.showToast('Data de provisionamento é obrigatória', 'error');
+            utils.showToast('Data de provisionamento é obrigatória', 'error');
             return;
         }
 
@@ -555,17 +555,17 @@ Grato pela atenção`;
             });
 
             if (response.ok) {
-                app.showToast(this.editingId ? 'Provisão atualizada!' : 'Provisão criada!', 'success');
+                utils.showToast(this.editingId ? 'Provisão atualizada!' : 'Provisão criada!', 'success');
                 this.closeModal();
                 this.loadData();
             } else {
                 const err = await response.json();
-                app.showToast(err.error || 'Erro ao salvar', 'error');
+                utils.showToast(err.error || 'Erro ao salvar', 'error');
             }
         } catch (error) {
             console.error('Erro ao salvar:', error);
             alert('ERRO JS AO SALVAR (conexão): ' + error.message);
-            app.showToast('Erro de conexão', 'error');
+            utils.showToast('Erro de conexão', 'error');
         }
         } catch (fatalError) {
             alert('FATAL JS ERRO: ' + (fatalError.stack || fatalError.message));
@@ -582,15 +582,15 @@ Grato pela atenção`;
 
             if (response.ok) {
                 const statusLabels = { pendente: 'Pendente', provisionado: 'Provisionado', sacado: 'Sacado' };
-                app.showToast(`Status atualizado para ${statusLabels[newStatus]}`, 'success');
+                utils.showToast(`Status atualizado para ${statusLabels[newStatus]}`, 'success');
                 this.loadData();
             } else {
                 const err = await response.json();
-                app.showToast(err.error || 'Erro ao atualizar status', 'error');
+                utils.showToast(err.error || 'Erro ao atualizar status', 'error');
             }
         } catch (error) {
             console.error('Erro ao atualizar status:', error);
-            app.showToast('Erro de conexão', 'error');
+            utils.showToast('Erro de conexão', 'error');
         }
     },
 
@@ -600,21 +600,21 @@ Grato pela atenção`;
         try {
             const response = await app.apiRequest(`/api/calendario/${id}`, { method: 'DELETE' });
             if (response.ok) {
-                app.showToast('Provisão excluída', 'success');
+                utils.showToast('Provisão excluída', 'success');
                 this.loadData();
             } else {
                 const err = await response.json();
-                app.showToast(err.error || 'Erro ao excluir', 'error');
+                utils.showToast(err.error || 'Erro ao excluir', 'error');
             }
         } catch (error) {
             console.error('Erro ao excluir provisão:', error);
-            app.showToast('Erro de conexão', 'error');
+            utils.showToast('Erro de conexão', 'error');
         }
     },
 
     // === Geração de Texto de Solicitação ===
     copySolicitation(id) {
-        const p = this.data.find(d => d.id === id);
+        const p = this.data.find(d => String(d.id) === String(id));
         if (!p) return;
 
         let itemsText = '';
@@ -710,7 +710,7 @@ Grato pela atenção`;
                 console.log('[Calendario Import] Total de linhas:', jsonData.length);
 
                 if (jsonData.length === 0) {
-                    app.showToast('Planilha vazia', 'error');
+                    utils.showToast('Planilha vazia', 'error');
                     return;
                 }
 
@@ -719,7 +719,7 @@ Grato pela atenção`;
 
                 if (entries.length === 0) {
                     const cols = Object.keys(jsonData[0] || {}).join(', ');
-                    app.showToast(`Nenhuma data válida encontrada. Colunas: ${cols}`, 'error');
+                    utils.showToast(`Nenhuma data válida encontrada. Colunas: ${cols}`, 'error');
                     document.getElementById('calendarioImportPreview').innerHTML = `
                         <div style="padding: 1rem; color: var(--error-color);">
                             <p><strong>Nenhuma entrada válida encontrada.</strong></p>
@@ -733,7 +733,7 @@ Grato pela atenção`;
                 document.getElementById('calendarioImportBtn').disabled = entries.length === 0;
             } catch (error) {
                 console.error('Erro ao processar Excel:', error);
-                app.showToast('Erro ao ler o arquivo: ' + error.message, 'error');
+                utils.showToast('Erro ao ler o arquivo: ' + error.message, 'error');
             }
         };
         reader.readAsArrayBuffer(file);
@@ -992,13 +992,13 @@ Grato pela atenção`;
         XLSX.utils.book_append_sheet(wb, wsInstr, 'Instruções');
 
         XLSX.writeFile(wb, 'modelo_calendario.xlsx');
-        app.showToast('Modelo baixado com sucesso!', 'success');
+        utils.showToast('Modelo baixado com sucesso!', 'success');
     },
 
     // === Exportar dados atuais ===
     exportData() {
         if (this.data.length === 0) {
-            app.showToast('Nenhum dado para exportar', 'error');
+            utils.showToast('Nenhum dado para exportar', 'error');
             return;
         }
 
@@ -1022,7 +1022,7 @@ Grato pela atenção`;
         const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
         XLSX.utils.book_append_sheet(wb, ws, 'Calendário');
         XLSX.writeFile(wb, `calendario_${monthNames[this.currentMonth]}_${this.currentYear}.xlsx`);
-        app.showToast('Dados exportados com sucesso!', 'success');
+        utils.showToast('Dados exportados com sucesso!', 'success');
     },
 
     // === Sistema de Alertas ===
