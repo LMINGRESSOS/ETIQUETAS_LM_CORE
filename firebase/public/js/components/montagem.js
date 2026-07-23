@@ -1192,7 +1192,7 @@ const montagem = {
             // Evitar multiplas requisições para o mesmo código rápido demais
             if (this.scannedLabels.some(l => String(l.code).toLowerCase() === code.toLowerCase() || String(l.id) === code)) {
                 if (rawCodes.length === 1) {
-                    this.playErrorBeep();
+                    this.playWarningBeep();
                     this.showErrorPopup(`A etiqueta já foi lida!`);
                 }
                 continue;
@@ -1214,12 +1214,12 @@ const montagem = {
                     if (matchedLabel) {
                         if (this.scannedLabels.some(l => String(l.id) === String(matchedLabel.id))) {
                             if (rawCodes.length === 1) {
-                                this.playErrorBeep();
+                                this.playWarningBeep();
                                 this.showErrorPopup(`A etiqueta #${matchedLabel.id} já foi adicionada!`);
                             }
                         } else if (matchedLabel.status === 'montada') {
                             if (rawCodes.length === 1) {
-                                this.playErrorBeep();
+                                this.playWarningBeep();
                                 this.showErrorPopup(`Etiqueta #${matchedLabel.id} já montada em outro troco!`);
                             }
                         } else {
@@ -1470,6 +1470,36 @@ const montagem = {
             window.speechSynthesis.speak(utterance);
         } catch (e) {
             this.playBeep();
+        }
+    },
+
+    playWarningBeep() {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            const ctx = new AudioContext();
+            
+            const playTone = (time, freq, duration) => {
+                const osc = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, time);
+                
+                gainNode.gain.setValueAtTime(0.1, time);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, time + duration);
+                
+                osc.connect(gainNode);
+                gainNode.connect(ctx.destination);
+                
+                osc.start(time);
+                osc.stop(time + duration);
+            };
+
+            const now = ctx.currentTime;
+            playTone(now, 400, 0.1);
+            playTone(now + 0.15, 300, 0.2);
+        } catch (e) {
+            // fallback
         }
     },
 
