@@ -572,14 +572,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // === Proteção Global contra Duplo Clique ===
     document.addEventListener('click', function(e) {
-        const btn = e.target.closest('button, .btn, [onclick]');
+        const btn = e.target.closest('button.btn, button[onclick]');
         if (!btn) return;
 
         // Ignorar elementos já desabilitados
         if (btn.disabled || btn.classList.contains('btn-cooldown')) return;
 
-        // Ignorar inputs e selects
+        // Ignorar inputs, selects, close/cancel buttons
         if (btn.tagName === 'INPUT' || btn.tagName === 'SELECT') return;
+        if (btn.classList.contains('close-btn') || btn.classList.contains('modal-close')) return;
+
+        // Botões de seleção/checkbox: sem cooldown
+        if (btn.type === 'checkbox' || btn.classList.contains('no-cooldown')) return;
 
         // Definir cooldown baseado no tipo de botão
         let cooldown = 1500; // 1.5s padrão
@@ -591,9 +595,9 @@ document.addEventListener('DOMContentLoaded', () => {
             cooldown = 400;
         }
 
-        // Botões de seleção/checkbox: sem cooldown
-        if (btn.type === 'checkbox' || btn.classList.contains('no-cooldown')) {
-            return;
+        // Botões secundários (editar, copiar, etc): cooldown curto
+        if (btn.classList.contains('btn-secondary') || btn.classList.contains('btn-info')) {
+            cooldown = 500;
         }
 
         // Aplicar cooldown visual
