@@ -575,6 +575,9 @@ const desmontagem = {
         const check = document.getElementById('desmontagemShowFinalized');
         if (check) check.checked = false;
         
+        // Inicializar seletor de gerentes no modal
+        this.populateManagersSelect('desmontagemEventManagers', []);
+        
         setTimeout(() => { if(select) select.focus(); }, 100);
     },
 
@@ -669,6 +672,10 @@ const desmontagem = {
         const select = document.getElementById('desmontagemEventSelect');
         const input = select ? select.value : '';
         const err = document.getElementById('desmontagemEventError');
+        const managerSelect = document.getElementById('desmontagemEventManagers');
+        const selectedManagerIds = managerSelect && typeof managerSelect.getSelectedIds === 'function' 
+            ? managerSelect.getSelectedIds().map(id => String(id)) 
+            : [];
         
         if (!input) {
             err.textContent = 'Selecione um evento para iniciar a desmontagem.';
@@ -706,6 +713,7 @@ const desmontagem = {
         }
         // --------------------------------
 
+        this.activeManagerIds = selectedManagerIds;
         this.closeModal();
         this.startSpecific(actualEventName, this.eventId);
     },

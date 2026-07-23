@@ -305,6 +305,11 @@ const app = {
 
         // Iniciar alerta de blocagem
         this.startBlocagemAlert();
+
+        // Carregar lista de gerentes para o seletor de desmontagem/montagem
+        if (typeof blacklist !== 'undefined' && typeof blacklist.loadManagers === 'function') {
+            blacklist.loadManagers();
+        }
     },
 
     switchTab(viewName) {
