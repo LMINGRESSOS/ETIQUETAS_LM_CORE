@@ -13,6 +13,8 @@ const disassembliesRoutes = require('./routes/disassemblies.routes');
 const blocagemRoutes = require('./routes/blocagem.routes');
 const fluxoRoutes = require('./routes/fluxo.routes');
 const clientsRoutes = require('./routes/clients.routes');
+const blacklistRoutes = require('./routes/blacklist.routes');
+const calendarioRoutes = require('./routes/calendario.routes');
 
 const app = express();
 
@@ -31,6 +33,8 @@ app.use('/api/disassemblies', disassembliesRoutes);
 app.use('/api/blocagem', blocagemRoutes);
 app.use('/api/fluxo', fluxoRoutes);
 app.use('/api/clients', clientsRoutes);
+app.use('/api/blacklist', blacklistRoutes);
+app.use('/api/calendario', calendarioRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

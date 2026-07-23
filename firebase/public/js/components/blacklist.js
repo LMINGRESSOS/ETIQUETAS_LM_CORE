@@ -56,6 +56,10 @@ const blacklist = {
         const modal = document.getElementById('managerModal');
         modal.style.display = 'flex';
         this.loadManagersList();
+        // Enter para salvar
+        const input = document.getElementById('newManagerName');
+        input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); this.saveManager(); } };
+        setTimeout(() => input.focus(), 100);
     },
 
     closeManagerModal() {
@@ -77,11 +81,16 @@ const blacklist = {
                 return;
             }
             listEl.innerHTML = managers.map(m => `
-                <li style="display: flex; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid var(--border-color);">
-                    <span>${app.escapeHtml(m.name)}</span>
-                    <button class="btn btn-icon" style="color: var(--error-color);" onclick="blacklist.deleteManager(${m.id})" title="Remover">
-                        <i class="fas fa-trash"></i>
-                    </button>
+                <li id="mgr-row-${m.id}" style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem; border-bottom: 1px solid var(--border-color);">
+                    <span id="mgr-name-${m.id}" style="flex: 1; cursor: pointer;" ondblclick="blacklist.editManager('${m.id}', '${app.escapeHtml(m.name).replace(/'/g, "\\'")}')" title="Duplo clique para editar">${app.escapeHtml(m.name)}</span>
+                    <div style="display: flex; gap: 4px;">
+                        <button class="btn btn-icon" style="color: var(--primary-color); font-size: 0.8rem;" onclick="blacklist.editManager('${m.id}', '${app.escapeHtml(m.name).replace(/'/g, "\\'")}')" title="Editar nome">
+                            <i class="fas fa-pen"></i>
+                        </button>
+                        <button class="btn btn-icon" style="color: var(--error-color);" onclick="blacklist.deleteManager('${m.id}')" title="Remover">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
                 </li>
             `).join('');
         } catch(e) {
@@ -89,7 +98,7 @@ const blacklist = {
         }
     },
 
-    async saveManager() {
+    async saveManager(force = false) {
         const nameInput = document.getElementById('newManagerName');
         const name = nameInput.value.trim();
         if (!name) {
@@ -97,25 +106,40 @@ const blacklist = {
             return;
         }
 
+        const btn = document.querySelector('#managerModal .btn-primary');
+        const originalText = btn.innerHTML;
         try {
-            const btn = document.querySelector('#managerModal .btn-primary');
-            const originalText = btn.innerHTML;
             btn.disabled = true;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
 
-            await app.apiRequest('/api/blacklist/managers', {
+            const response = await app.apiRequest('/api/blacklist/managers', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name })
+                body: JSON.stringify({ name, force })
             });
+
+            if (!response.ok) {
+                const errData = await response.json();
+                if (errData.error === 'similar') {
+                    btn.disabled = false;
+                    btn.innerHTML = originalText;
+                    if (confirm(errData.message)) {
+                        return this.saveManager(true);
+                    }
+                    return;
+                }
+                throw new Error(errData.error || 'Erro ao salvar');
+            }
 
             nameInput.value = '';
             this.loadManagersList();
-            this.loadManagers(); // update dropdown in desmontagem
+            this.loadManagers();
             
             btn.disabled = false;
             btn.innerHTML = originalText;
         } catch(e) {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
             alert('Erro ao salvar gerente: ' + e.message);
         }
     },
@@ -128,6 +152,37 @@ const blacklist = {
             this.loadManagers(); // update dropdown
         } catch(e) {
             alert('Erro ao remover gerente.');
+        }
+    },
+
+    editManager(id, currentName) {
+        const nameSpan = document.getElementById('mgr-name-' + id);
+        if (!nameSpan) return;
+        nameSpan.innerHTML = `
+            <input type="text" id="mgr-edit-${id}" value="${currentName}" 
+                style="width: 100%; padding: 2px 6px; border: 1px solid var(--primary-color); border-radius: 4px; background: var(--bg-input, #171717); color: var(--text-primary); font-size: 0.9rem;"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();blacklist.updateManager('${id}');}if(event.key==='Escape'){blacklist.loadManagersList();}">
+        `;
+        const input = document.getElementById('mgr-edit-' + id);
+        input.focus();
+        input.select();
+    },
+
+    async updateManager(id) {
+        const input = document.getElementById('mgr-edit-' + id);
+        if (!input) return;
+        const newName = input.value.trim();
+        if (!newName) { alert('Nome não pode ser vazio.'); return; }
+        try {
+            await app.apiRequest('/api/blacklist/managers/' + id, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: newName })
+            });
+            this.loadManagersList();
+            this.loadManagers();
+        } catch(e) {
+            alert('Erro ao atualizar nome.');
         }
     },
 

@@ -313,12 +313,25 @@ const app = {
             }).catch(e => console.error('Erro ao carregar usuários:', e));
         }
         
-        // Carregar dashboard e managers em paralelo
-        this.switchTab('dashboard');
+        // Carregar aba pela URL ou dashboard por padrão
+        const pathView = window.location.pathname.replace('/', '').replace('.html', '') || 'dashboard';
+        const validViews = ['dashboard','etiqueta','labels','montagem','blocagem','fluxo','calculoTroco','clientes','blacklist','calendario','users','logs'];
+        const initialView = validViews.includes(pathView) ? pathView : 'dashboard';
+        this.switchTab(initialView);
         this.startBlocagemAlert();
         if (typeof blacklist !== 'undefined' && typeof blacklist.loadManagers === 'function') {
             blacklist.loadManagers();
         }
+
+        // Back/forward do navegador
+        window.onpopstate = (e) => {
+            if (e.state && e.state.view) {
+                this.switchTab(e.state.view);
+            } else {
+                const pv = window.location.pathname.replace('/', '') || 'dashboard';
+                if (validViews.includes(pv)) this.switchTab(pv);
+            }
+        };
     },
 
     switchTab(viewName) {
@@ -326,6 +339,28 @@ const app = {
         document.querySelector(`.nav-item[data-view="${viewName}"]`).classList.add('active');
         document.querySelectorAll('.view-content').forEach(view => view.classList.add('hidden'));
         document.getElementById(`${viewName}View`).classList.remove('hidden');
+
+        // Atualizar título da guia e URL
+        const tabTitles = {
+            dashboard: 'Dashboard',
+            etiqueta: 'Etiquetas',
+            labels: 'Desmontagem',
+            montagem: 'Montagem',
+            blocagem: 'Blocagem',
+            fluxo: 'Fluxo',
+            calculoTroco: 'Cálculo de Troco',
+            clientes: 'Clientes',
+            blacklist: 'Black List',
+            calendario: 'Calendário',
+            users: 'Usuários',
+            logs: 'Logs'
+        };
+        const title = tabTitles[viewName] || viewName;
+        document.title = `${title} | Etiqueta LM Core`;
+        const newUrl = `/${viewName === 'dashboard' ? '' : viewName}`;
+        if (window.location.pathname !== newUrl) {
+            history.pushState({ view: viewName }, title, newUrl);
+        }
 
         if (viewName === 'dashboard') {
             if (typeof mainDashboard !== 'undefined') mainDashboard.loadData();

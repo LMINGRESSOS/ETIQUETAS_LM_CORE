@@ -1647,7 +1647,7 @@ const desmontagem = {
             }
         } catch (error) {
             console.error('Erro ao salvar:', error);
-            alert('Falha: ' + (error.message || 'Erro de comunicação.')');
+            alert('Falha: ' + (error.message || 'Erro de comunicação.'));
             
             const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]'); btns.forEach(b => { b.disabled = false; b.innerHTML = b.dataset.originalHtml || 'Tentar Novamente'; });
         }

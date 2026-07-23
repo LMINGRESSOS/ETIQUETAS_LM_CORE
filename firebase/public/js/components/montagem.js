@@ -911,7 +911,21 @@ const montagem = {
                 const savedLooseChange = parseFloat(a.loose_change) || 0;
                 this.looseChangeEntries = [];
                 this._lcNextId = 1;
-                if (savedLooseChange > 0) {
+
+                let loadedLooseChange = false;
+                if (a.event_parameters) {
+                    try {
+                        const ep = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                        if (ep.looseChangeEntries && ep.looseChangeEntries.length > 0) {
+                            ep.looseChangeEntries.forEach(e => {
+                                this.looseChangeEntries.push({ id: this._lcNextId++, value: e.value, box: e.box, isLoaded: false });
+                            });
+                            loadedLooseChange = true;
+                        }
+                    } catch(e) {}
+                }
+
+                if (!loadedLooseChange && savedLooseChange > 0) {
                     this.looseChangeEntries.push({ id: this._lcNextId++, value: savedLooseChange, isLoaded: false });
                 }
 
@@ -926,6 +940,15 @@ const montagem = {
                             this.previsaoMeta = parsedBoxData;
                         }
                     } catch (e) {}
+                }
+
+                if (a.event_parameters) {
+                    try {
+                        const ep = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                        if (ep.previsaoMeta) {
+                            this.previsaoMeta = ep.previsaoMeta;
+                        }
+                    } catch(e) {}
                 }
                 
                 if (this.previsaoMeta) {
@@ -2348,8 +2371,18 @@ const montagem = {
         if (this.editingEventParameters) {
             try {
                 payload.event_parameters = typeof this.editingEventParameters === 'string' ? JSON.parse(this.editingEventParameters) : this.editingEventParameters;
-            } catch(e) {}
+            } catch(e) {
+                payload.event_parameters = {};
+            }
+        } else {
+            payload.event_parameters = {};
         }
+
+        if (this.previsaoMeta) {
+            payload.event_parameters.previsaoMeta = this.previsaoMeta;
+        }
+
+        payload.event_parameters.looseChangeEntries = this.looseChangeEntries.map(e => ({ value: e.value, box: e.box }));
 
         const url = this.editingId ? `/api/assemblies/${this.editingId}` : '/api/assemblies';
         const method = this.editingId ? 'PUT' : 'POST';
