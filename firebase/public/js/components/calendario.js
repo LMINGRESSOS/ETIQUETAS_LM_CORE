@@ -519,6 +519,55 @@ Grato pela atenção`;
         this.generateBankRequestText();
     },
 
+    generateBankRequestText() {
+        const withdrawalDateVal = document.getElementById('calendarioModalWithdrawalDate').value;
+        let withdrawalDateStr = '(Sem data de saque definida)';
+        if (withdrawalDateVal) {
+            const [y, m, d] = withdrawalDateVal.split('-');
+            withdrawalDateStr = `${d}/${m}/${y}`;
+        }
+
+        let itemsText = '';
+        let total = 0;
+        const container = document.getElementById('calendarioModalItems');
+        const TYPE_VALUES = { '2': 200, '5': 300, '10': 300, 'bloco': 250, 'moedas': 50 };
+
+        const rows = container.querySelectorAll('div[id^="calItemRow_"]');
+        if (rows.length > 0) {
+            rows.forEach(row => {
+                const typeSelect = row.querySelector('.cal-item-type');
+                const qtyInput = row.querySelector('.cal-item-qty');
+                const type = typeSelect ? typeSelect.value : '';
+                const qty = qtyInput ? parseInt(qtyInput.value) || 0 : 0;
+                
+                if (type && qty > 0) {
+                    const labelStr = this.TYPE_LABELS[type] || type;
+                    const noteName = labelStr.split(' (')[0];
+                    const itemTotal = (TYPE_VALUES[type] || 0) * qty;
+                    total += itemTotal;
+                    itemsText += `${noteName} = ${this.formatCurrency(itemTotal)}\n`;
+                }
+            });
+        }
+        
+        if (!itemsText) {
+            itemsText = 'Nenhuma nota especificada.\n';
+        }
+
+        const text = `Bom dia pessoal, peço por gentileza que essa solicitação seja encaminhada por vocês para agência 3139-9 (Halfred- JF)\n\n` +
+                     `Prezado (a), venho por meio deste solicitar troco a quantia total será de ${this.formatCurrency(total)}. Sendo dividido da seguinte forma:\n\n` +
+                     `${itemsText.trim()}\n\n` +
+                     `-> A retirada do troco seria para ${withdrawalDateStr}\n\n` +
+                     `Dados bancários\n` +
+                     `BANCO: 001\n` +
+                     `AGÊNCIA: 3139-9\n` +
+                     `C/C: 110667-2\n` +
+                     `TITULAR: HALFRED`;
+
+        const textarea = document.getElementById('calendarioModalBankRequestText');
+        if (textarea) textarea.value = text;
+    },
+
     async save() {
         try {
             alert('Botão Salvar Clicado!');
@@ -1164,3 +1213,5 @@ Grato pela atenção`;
         modal.classList.add('active');
     }
 };
+
+window.calendario = calendario;
