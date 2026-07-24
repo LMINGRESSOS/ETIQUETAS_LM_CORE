@@ -42,5 +42,5 @@ app.get('/api/health', (req, res) => {
 });
 
 // Exportar como Cloud Function (acesso público - autenticação gerenciada pelo app)
-exports.api = onRequest({ region: 'southamerica-east1', invoker: 'public' }, app);
+exports.api = onRequest({ region: 'southamerica-east1', invoker: 'public', memory: '1GiB' }, app);
 // bump
