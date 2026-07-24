@@ -992,31 +992,45 @@ const desmontagem = {
                         // Validar se foi montada no evento selecionado
                         let foiMontada = false;
                         const normalizedTargetName = this.eventName.trim().toLowerCase();
-                        let eventAssemblies;
+                        
+                        let eventAssemblies = [];
                         if (this.eventId) {
                             eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId);
                         }
-                        if (!eventAssemblies || eventAssemblies.length === 0) {
+                        if (eventAssemblies.length === 0) {
                             eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
                         }
 
-                        for (const assembly of eventAssemblies) {
-                            try {
-                                const labelsStr = assembly.scanned_labels ? String(assembly.scanned_labels) : '[]';
-                                const parsedLabels = JSON.parse(labelsStr === '' ? '[]' : labelsStr);
-                                if (parsedLabels.some(l => {
-                                    if (typeof l === 'object') {
-                                        return String(l.id) === String(matchedLabel.id) || 
-                                            (l.code && matchedLabel.code && String(l.code).toLowerCase() === String(matchedLabel.code).toLowerCase());
+                        const checkLabelInAssemblies = (assembliesList) => {
+                            for (const assembly of assembliesList) {
+                                try {
+                                    const labelsStr = assembly.scanned_labels ? String(assembly.scanned_labels) : '[]';
+                                    const parsedLabels = JSON.parse(labelsStr === '' ? '[]' : labelsStr);
+                                    if (parsedLabels.some(l => {
+                                        if (typeof l === 'object') {
+                                            return String(l.id) === String(matchedLabel.id) || 
+                                                (l.code && matchedLabel.code && String(l.code).toLowerCase() === String(matchedLabel.code).toLowerCase());
+                                        }
+                                        return String(l) === String(matchedLabel.id) || 
+                                            (matchedLabel.code && String(l).toLowerCase() === String(matchedLabel.code).toLowerCase());
+                                    })) {
+                                        return true;
                                     }
-                                    return String(l) === String(matchedLabel.id) || 
-                                        (matchedLabel.code && String(l).toLowerCase() === String(matchedLabel.code).toLowerCase());
-                                })) {
-                                    foiMontada = true;
-                                    break;
-                                }
-                            } catch(e) {
-                                console.error('Erro ao processar labels da montagem:', e);
+                                } catch(e) {}
+                            }
+                            return false;
+                        };
+
+                        foiMontada = checkLabelInAssemblies(eventAssemblies);
+
+                        // Se não encontrou no eventId específico, procura em OUTRAS montagens com o mesmo NOME de evento
+                        if (!foiMontada && this.eventId) {
+                            const otherAssemblies = this.loadedAssemblies.filter(a => 
+                                a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName && 
+                                (!a.event_id || a.event_id !== this.eventId)
+                            );
+                            if (checkLabelInAssemblies(otherAssemblies)) {
+                                foiMontada = true;
                             }
                         }
 
