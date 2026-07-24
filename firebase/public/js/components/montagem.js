@@ -381,7 +381,7 @@ const montagem = {
 
         filteredData.forEach(a => {
             const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
-            const labelCount = labelIds.length;
+            const labelCount = a.label_count !== undefined ? a.label_count : labelIds.length;
             
             const isParcial = a.status === 'parcial';
             // Se tiver labels e não for parcial, é concluído. Mantém retrocompatibilidade pra quem não tem status.
@@ -2090,49 +2090,76 @@ const montagem = {
         let evtName = (eventName || "Evento Não Definido").replace(/[\r\n]+/g, ' ').trim();
         const maxWidth = widthPx - 10;
         
+        // Se couber em 1 linha com 20px
         if (ctx.measureText(evtName).width <= maxWidth) {
             ctx.fillText(evtName, widthPx / 2, defaultY);
-        } else {
-            fontSize = 16;
-            ctx.font = `bold ${fontSize}px Arial`;
-            if (ctx.measureText(evtName).width <= maxWidth) {
-                ctx.fillText(evtName, widthPx / 2, defaultY);
+            return;
+        }
+
+        // Tenta com 16px
+        fontSize = 16;
+        ctx.font = `bold ${fontSize}px Arial`;
+        if (ctx.measureText(evtName).width <= maxWidth) {
+            ctx.fillText(evtName, widthPx / 2, defaultY);
+            return;
+        }
+
+        // Se ainda não couber, quebra em múltiplas linhas com 16px
+        const words = evtName.split(' ');
+        let lines = [];
+        let currentLine = words[0] || '';
+
+        for (let i = 1; i < words.length; i++) {
+            let word = words[i];
+            let width = ctx.measureText(currentLine + " " + word).width;
+            if (width <= maxWidth) {
+                currentLine += " " + word;
             } else {
-                const words = evtName.split(' ');
-                let line1 = '';
-                let line2 = '';
-                let i = 0;
-                
-                while (i < words.length && ctx.measureText(line1 + words[i] + ' ').width <= maxWidth) {
-                    line1 += words[i] + ' ';
-                    i++;
-                }
-                
-                if (i === 0 && words.length > 0) {
-                    line1 = words[0] + ' ';
-                    i++;
-                }
-                
-                while (i < words.length) {
-                    line2 += words[i] + ' ';
-                    i++;
-                }
-                
-                line1 = line1.trim();
-                line2 = line2.trim();
-                
-                if (ctx.measureText(line2).width > maxWidth) {
-                    while (line2.length > 0 && ctx.measureText(line2 + '...').width > maxWidth) {
-                        line2 = line2.slice(0, -1);
-                    }
-                    line2 += '...';
-                }
-                
-                const yOffset = heightPx * 0.05; 
-                ctx.fillText(line1, widthPx / 2, defaultY - yOffset);
-                ctx.fillText(line2, widthPx / 2, defaultY + yOffset);
+                lines.push(currentLine);
+                currentLine = word;
             }
         }
+        if (currentLine) {
+            lines.push(currentLine);
+        }
+
+        // Se tiver mais de 3 linhas, reduz fonte para 14px e recalcula
+        if (lines.length > 3) {
+            fontSize = 14;
+            ctx.font = `bold ${fontSize}px Arial`;
+            lines = [];
+            currentLine = words[0] || '';
+            for (let i = 1; i < words.length; i++) {
+                let word = words[i];
+                let width = ctx.measureText(currentLine + " " + word).width;
+                if (width <= maxWidth) {
+                    currentLine += " " + word;
+                } else {
+                    lines.push(currentLine);
+                    currentLine = word;
+                }
+            }
+            if (currentLine) {
+                lines.push(currentLine);
+            }
+        }
+
+        // Desenhar as linhas centralizadas verticalmente em torno do defaultY
+        const lineHeight = fontSize + 4;
+        const totalHeight = lines.length * lineHeight;
+        let startY = defaultY - (totalHeight / 2) + (lineHeight / 2);
+
+        lines.forEach((line, index) => {
+            // Última proteção contra overflow de uma única palavra muito grande
+            let textToDraw = line;
+            if (ctx.measureText(textToDraw).width > maxWidth) {
+                while (textToDraw.length > 0 && ctx.measureText(textToDraw + '...').width > maxWidth) {
+                    textToDraw = textToDraw.slice(0, -1);
+                }
+                textToDraw = textToDraw.trim() + '...';
+            }
+            ctx.fillText(textToDraw, widthPx / 2, startY + (index * lineHeight));
+        });
     },
 
 

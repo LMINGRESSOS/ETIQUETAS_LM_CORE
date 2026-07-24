@@ -57,14 +57,9 @@ async function printLabel(labelsData) {
         
         let typeStr = String(labelData.note_type);
         if (typeStr.toLowerCase() === 'moedas') {
-            ctx.font = 'bold 20px Arial';
             typeStr = 'Moedas';
-        } else if (typeStr.toLowerCase() === 'bloco') {
-            ctx.font = 'bold 22px Arial';
-            typeStr = 'Bloco';
-        } else {
-            ctx.font = 'bold 24px Arial';
         }
+        ctx.font = 'bold 26px Arial';
         
         ctx.fillText(`Tipo: ${typeStr}`, 0, 0);
         ctx.restore();
@@ -79,10 +74,8 @@ async function printLabel(labelsData) {
         // QR Code positioning (shared variables)
         const qrSizePx = mmToPx(32);
         const qrY = heightPx * 0.04;
-        const isMoeda = typeStr.toLowerCase() === 'moedas';
-
-        // Generate QR Code if NOT moedas
-        if (displayCode && !isMoeda) {
+        // Generate QR Code
+        if (displayCode) {
             try {
                 const qrDataUrl = await QRCode.toDataURL(displayCode, {
                     width: qrSizePx,
@@ -111,33 +104,24 @@ async function printLabel(labelsData) {
         const secs = String(timeObj.getSeconds()).padStart(2, '0');
         let line2 = `${day}${month}${year}${hours}${minutes}${secs}`;
 
-        if (isMoeda) {
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.font = 'bold 30px Arial';
-            ctx.fillText(line1, 35 + ((widthPx - 35) / 2), heightPx * 0.35);
-            ctx.font = 'bold 20px Arial';
-            ctx.fillText(line2, 35 + ((widthPx - 35) / 2), heightPx * 0.55);
-        } else {
-            ctx.textAlign = 'left';
-            ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
 
-            // Line 1: ID + User ID (closer to QR)
-            ctx.save();
-            ctx.translate(widthPx - 32, qrY);
-            ctx.rotate(Math.PI / 2);
-            ctx.font = 'bold 30px Arial';
-            ctx.fillText(line1, 0, 0);
-            ctx.restore();
+        // Line 1: ID + User ID (closer to QR)
+        ctx.save();
+        ctx.translate(widthPx - 32, qrY);
+        ctx.rotate(Math.PI / 2);
+        ctx.font = 'bold 30px Arial';
+        ctx.fillText(line1, 0, 0);
+        ctx.restore();
 
-            // Line 2: Date + Time + Seconds (near right edge)
-            ctx.save();
-            ctx.translate(widthPx - 10, qrY);
-            ctx.rotate(Math.PI / 2);
-            ctx.font = 'bold 20px Arial';
-            ctx.fillText(line2, 0, 0);
-            ctx.restore();
-        }
+        // Line 2: Date + Time + Seconds (near right edge)
+        ctx.save();
+        ctx.translate(widthPx - 10, qrY);
+        ctx.rotate(Math.PI / 2);
+        ctx.font = 'bold 20px Arial';
+        ctx.fillText(line2, 0, 0);
+        ctx.restore();
         
         ctx.restore();
         ctx.fillStyle = '#000000';

@@ -187,7 +187,7 @@ router.get('/', async (req, res) => {
         
         const assemblies = await db.all(sql, params);
         
-        // OPTIMIZATION: Do not send huge JSON blobs when listing assemblies
+        // OPTIMIZATION: Calculate label_count but keep scanned_labels for frontend logic
         if (!req.query.id) {
             for (let a of assemblies) {
                 if (a.scanned_labels) {
@@ -196,7 +196,6 @@ router.get('/', async (req, res) => {
                     } catch (e) {
                         a.label_count = 0;
                     }
-                    delete a.scanned_labels;
                 }
             }
         }
@@ -212,55 +211,58 @@ router.get('/', async (req, res) => {
             a.photo_count = photoCounts[a.id] || 0;
         });
 
-        // Buscar informaÃ§Ãµes bÃ¡sicas APENAS das etiquetas usadas para enriquecer o histÃ³rico
-        const labelIds = new Set();
-        assemblies.forEach(a => {
-            if (a.scanned_labels) {
-                try {
-                    const parsed = JSON.parse(a.scanned_labels);
-                    parsed.forEach(lbl => {
-                        const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
-                        if (id && String(id).trim() !== '') {
-                            labelIds.add(id);
-                        }
-                    });
-                } catch(e) {}
-            }
-        });
+        // OPTIMIZATION: Fetch full label data only when viewing a specific assembly
+        if (req.query.id) {
+            // Buscar informaÃ§Ãµes bÃ¡sicas APENAS das etiquetas usadas para enriquecer o histÃ³rico
+            const labelIds = new Set();
+            assemblies.forEach(a => {
+                if (a.scanned_labels) {
+                    try {
+                        const parsed = JSON.parse(a.scanned_labels);
+                        parsed.forEach(lbl => {
+                            const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
+                            if (id && String(id).trim() !== '') {
+                                labelIds.add(id);
+                            }
+                        });
+                    } catch(e) {}
+                }
+            });
 
-        const labelMap = {};
-        const idArray = Array.from(labelIds);
-        
-        // Buscar as etiquetas em lotes de 30 (limite nativo do Firestore IN)
-        const chunkSize = 30;
-        for (let i = 0; i < idArray.length; i += chunkSize) {
-            const chunk = idArray.slice(i, i + chunkSize);
-            const placeholders = chunk.map(() => '?').join(',');
-            const fetchedLabels = await db.all(`SELECT id, code, note_type, status FROM labels WHERE id IN (${placeholders})`, chunk);
-            fetchedLabels.forEach(l => {
-                if (l) labelMap[l.id] = l;
+            const labelMap = {};
+            const idArray = Array.from(labelIds);
+            
+            // Buscar as etiquetas em lotes de 30 (limite nativo do Firestore IN)
+            const chunkSize = 30;
+            for (let i = 0; i < idArray.length; i += chunkSize) {
+                const chunk = idArray.slice(i, i + chunkSize);
+                const placeholders = chunk.map(() => '?').join(',');
+                const fetchedLabels = await db.all(`SELECT id, code, note_type, status FROM labels WHERE id IN (${placeholders})`, chunk);
+                fetchedLabels.forEach(l => {
+                    if (l) labelMap[l.id] = l;
+                });
+            }
+
+            assemblies.forEach(a => {
+                if (a.scanned_labels) {
+                    try {
+                        const parsed = JSON.parse(a.scanned_labels);
+                        a.scanned_labels_data = parsed.map(lbl => {
+                            const id = typeof lbl === 'object' ? lbl.id : lbl;
+                            const box = typeof lbl === 'object' ? (lbl.box || 1) : 1;
+                            const labelInfo = labelMap[id] || {};
+                            return {
+                                id: id,
+                                box: box,
+                                code: labelInfo.code || '-',
+                                note_type: labelInfo.note_type || 'Desconhecido',
+                                status: labelInfo.status || 'desconhecido'
+                            };
+                        });
+                    } catch(e) {}
+                }
             });
         }
-
-        assemblies.forEach(a => {
-            if (a.scanned_labels) {
-                try {
-                    const parsed = JSON.parse(a.scanned_labels);
-                    a.scanned_labels_data = parsed.map(lbl => {
-                        const id = typeof lbl === 'object' ? lbl.id : lbl;
-                        const box = typeof lbl === 'object' ? (lbl.box || 1) : 1;
-                        const labelInfo = labelMap[id] || {};
-                        return {
-                            id: id,
-                            box: box,
-                            code: labelInfo.code || '-',
-                            note_type: labelInfo.note_type || 'Desconhecido',
-                            status: labelInfo.status || 'desconhecido'
-                        };
-                    });
-                } catch(e) {}
-            }
-        });
 
         res.json(assemblies);
     } catch (error) {
