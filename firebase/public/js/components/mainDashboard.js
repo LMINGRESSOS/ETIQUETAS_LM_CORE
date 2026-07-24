@@ -291,6 +291,8 @@ const mainDashboard = {
         
         let reutilizadas = 0;
         let novas = 0;
+        let bReut = { 'Nota 2': 0, 'Nota 5': 0, 'Nota 10': 0, 'Bloco': 0, 'Moedas': 0 };
+        let bNovas = { 'Nota 2': 0, 'Nota 5': 0, 'Nota 10': 0, 'Bloco': 0, 'Moedas': 0 };
         
         let v2 = 0, v5 = 0, v10 = 0, vBloco = 0, vMoedas = 0;
         
@@ -300,11 +302,20 @@ const mainDashboard = {
             if (response.ok) {
                 const labels = await response.json();
                 labels.forEach(l => {
+                    const typeRaw = String(l.note_type).toLowerCase();
+                    const tDisp = typeRaw === '2' ? 'Nota 2' :
+                                  typeRaw === '5' ? 'Nota 5' :
+                                  typeRaw === '10' ? 'Nota 10' :
+                                  typeRaw === 'bloco' ? 'Bloco' :
+                                  typeRaw === 'moedas' ? 'Moedas' : 'Outros';
+
                     // Tally Reutilizacao
                     if (String(l.status).toLowerCase() === 'em reutilizacao') {
                         reutilizadas++;
+                        if (tDisp !== 'Outros') bReut[tDisp] = (bReut[tDisp] || 0) + 1;
                     } else {
                         novas++;
+                        if (tDisp !== 'Outros') bNovas[tDisp] = (bNovas[tDisp] || 0) + 1;
                     }
                     
                     // Tally Financeiro
@@ -337,19 +348,51 @@ const mainDashboard = {
                     maintainAspectRatio: false,
                     plugins: {
                         legend: { position: 'bottom' },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.label || '';
+                                    if (label) label += ': ';
+                                    let value = context.raw || 0;
+                                    
+                                    let dataArr = context.chart.data.datasets[0].data;
+                                    let sum = dataArr.reduce((a, b) => a + b, 0);
+                                    let pct = sum > 0 ? ((value * 100) / sum).toFixed(1) + '%' : '';
+                                    
+                                    let lines = [label + value + (pct ? ' (' + pct + ')' : '')];
+                                    
+                                    let breakdown = context.dataIndex === 0 ? bReut : bNovas;
+                                    for (const [t, count] of Object.entries(breakdown)) {
+                                        if (count > 0) {
+                                            let tPct = sum > 0 ? ((count * 100) / sum).toFixed(1) + '%' : '';
+                                            lines.push(`  • ${t}: ${count} (${tPct})`);
+                                        }
+                                    }
+                                    return lines;
+                                }
+                            }
+                        },
                         datalabels: {
                             color: (ctx) => {
                                 // Se for a fatia "Novas" (índice 1) que tem fundo cinza claro, usar cor escura.
                                 return ctx.dataIndex === 1 ? '#333333' : '#ffffff';
                             },
-                            font: { weight: 'bold', size: 14 },
+                            font: { weight: 'bold', size: 12 },
+                            display: function(context) {
+                                let dataArr = context.chart.data.datasets[0].data;
+                                let sum = dataArr.reduce((a, b) => a + b, 0);
+                                if (sum === 0) return false;
+                                let val = dataArr[context.dataIndex];
+                                let pct = (val * 100 / sum);
+                                return pct >= 5; // Oculta se for menor que 5% para evitar sobreposição
+                            },
                             formatter: (value, ctx) => {
                                 let sum = 0;
                                 let dataArr = ctx.chart.data.datasets[0].data;
                                 dataArr.forEach(data => { sum += data; });
                                 if (sum === 0) return '';
                                 let percentage = (value * 100 / sum).toFixed(1) + "%";
-                                return value > 0 ? percentage : '';
+                                return percentage;
                             }
                         }
                     }
@@ -375,18 +418,42 @@ const mainDashboard = {
                     maintainAspectRatio: false,
                     plugins: {
                         legend: { position: 'bottom' },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.label || '';
+                                    if (label) label += ': ';
+                                    let value = context.raw || 0;
+                                    
+                                    let dataArr = context.chart.data.datasets[0].data;
+                                    let sum = dataArr.reduce((a, b) => a + b, 0);
+                                    let pct = sum > 0 ? ((value * 100) / sum).toFixed(1) + '%' : '';
+                                    
+                                    let valueStr = value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                                    return label + valueStr + (pct ? ' (' + pct + ')' : '');
+                                }
+                            }
+                        },
                         datalabels: {
                             color: (ctx) => {
                                 return ctx.dataIndex === 1 ? '#333333' : '#ffffff';
                             },
-                            font: { weight: 'bold', size: 14 },
+                            font: { weight: 'bold', size: 12 },
+                            display: function(context) {
+                                let dataArr = context.chart.data.datasets[0].data;
+                                let sum = dataArr.reduce((a, b) => a + b, 0);
+                                if (sum === 0) return false;
+                                let val = dataArr[context.dataIndex];
+                                let pct = (val * 100 / sum);
+                                return pct >= 5; // Oculta se for menor que 5%
+                            },
                             formatter: (value, ctx) => {
                                 let sum = 0;
                                 let dataArr = ctx.chart.data.datasets[0].data;
                                 dataArr.forEach(data => { sum += data; });
                                 if (sum === 0) return '';
                                 let percentage = (value * 100 / sum).toFixed(1) + "%";
-                                return value > 0 ? percentage : '';
+                                return percentage;
                             }
                         }
                     }
@@ -452,6 +519,34 @@ const mainDashboard = {
                         </tr>`;
                     });
                     tbDesmontagem.innerHTML = html || '<tr><td colspan="2" class="text-center text-muted">Nenhum evento encontrado</td></tr>';
+                }
+            }
+
+            // Tabela Blacklist
+            const tbBlacklist = document.getElementById('dashBlacklistTableBody');
+            if (tbBlacklist) {
+                const resBlack = await app.apiRequest(`/api/blacklist/stats`);
+                if (resBlack.ok) {
+                    const stats = await resBlack.json();
+                    
+                    // Sort by replacement_count (descending)
+                    stats.sort((a, b) => {
+                        const countDiff = (b.replacement_count || 0) - (a.replacement_count || 0);
+                        if (countDiff !== 0) return countDiff;
+                        return (b.total_replacement_value || 0) - (a.total_replacement_value || 0);
+                    });
+                    
+                    let html = '';
+                    stats.slice(0, 5).forEach(s => {
+                        const count = s.replacement_count || 0;
+                        const val = s.total_replacement_value || 0;
+                        let text = count > 0 ? `${count}x (R$ ${val.toFixed(2)})` : '-';
+                        html += `<tr>
+                            <td><strong>${s.manager_name || 'Desconhecido'}</strong></td>
+                            <td>${text}</td>
+                        </tr>`;
+                    });
+                    tbBlacklist.innerHTML = html || '<tr><td colspan="2" class="text-center text-muted">Nenhum registro encontrado</td></tr>';
                 }
             }
         } catch (error) {

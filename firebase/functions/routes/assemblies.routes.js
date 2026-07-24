@@ -174,6 +174,11 @@ router.get('/', async (req, res) => {
             params.push(String(req.query.client_id));
         }
 
+        if (req.query.id) {
+            conditions.push(`a.id = ?`);
+            params.push(String(req.query.id));
+        }
+
         if (conditions.length > 0) {
             sql += ` WHERE ` + conditions.join(' AND ');
         }

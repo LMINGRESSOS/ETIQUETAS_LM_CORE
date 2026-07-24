@@ -871,7 +871,7 @@ const montagem = {
     async editAssembly(id) {
         app.showLoading('Carregando montagem...');
         try {
-            const response = await app.apiRequest('/api/assemblies');
+            const response = await app.apiRequest(`/api/assemblies?id=${id}`);
             if (response.ok) {
                 const assemblies = await response.json();
                 const a = assemblies.find(x => String(x.id) === String(id));
@@ -892,10 +892,17 @@ const montagem = {
                 this.scannedLabels = [];
                 this.totalValue = 0;
 
-                const labelsRes = await app.apiRequest('/api/labels');
-                if (labelsRes.ok) {
-                    const allLabels = await labelsRes.json();
-                    for (const lid of labelIds) {
+                let actualIds = labelIds.map(lid => typeof lid === 'object' ? lid.id : lid).filter(id => id > 0);
+                let allLabels = [];
+                
+                if (actualIds.length > 0) {
+                    const labelsRes = await app.apiRequest(`/api/labels?ids=${actualIds.join(',')}`);
+                    if (labelsRes.ok) {
+                        allLabels = await labelsRes.json();
+                    }
+                }
+                
+                for (const lid of labelIds) {
                         const actualId = typeof lid === 'object' ? lid.id : lid;
                         const boxId = typeof lid === 'object' ? (lid.box || 1) : 1;
                         
@@ -906,8 +913,6 @@ const montagem = {
                             this.totalValue += dashboard.getLabelValue(lbl.note_type);
                         }
                     }
-                }
-
                 // Carregar troco avulso como entradas
                 const savedLooseChange = parseFloat(a.loose_change) || 0;
                 this.looseChangeEntries = [];

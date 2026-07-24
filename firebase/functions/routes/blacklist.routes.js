@@ -69,13 +69,26 @@ router.get('/debug-breakages', async (req, res) => {
     try {
         const breakages = await db.all('SELECT * FROM manager_breakages');
         const disassemblies = await db.all('SELECT * FROM disassemblies');
+        const assemblies = await db.all('SELECT * FROM assemblies');
         const disWithManagers = disassemblies.filter(d => d.manager_ids && d.manager_ids !== '[]').map(d => ({
             id: d.id,
             event_name: d.event_name,
+            event_id: d.event_id,
             manager_ids: d.manager_ids,
+            total_value: d.total_value,
+            loose_change: d.loose_change,
             created_at: d.created_at
         }));
-        res.json({ breakages, disassemblies_with_managers: disWithManagers });
+        const asmSummary = assemblies.map(a => ({
+            id: a.id,
+            event_name: a.event_name,
+            event_id: a.event_id,
+            manager_ids: a.manager_ids,
+            total_value: a.total_value,
+            loose_change: a.loose_change,
+            created_at: a.created_at
+        }));
+        res.json({ breakages, disassemblies_with_managers: disWithManagers, assemblies: asmSummary });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -180,13 +193,21 @@ router.delete('/managers/:id', async (req, res) => {
     }
 });
 
-// Obter dados da Black List agregados
+// Obter dados da Black List agregados com detalhes por evento
 router.get('/stats', async (req, res) => {
     try {
         const managers = await db.all("SELECT * FROM managers WHERE status = 'active'");
         const breakages = await db.all('SELECT * FROM manager_breakages');
         const assemblies = await db.all('SELECT * FROM assemblies');
         const disassemblies = await db.all('SELECT * FROM disassemblies');
+
+        // Build event lookup by event_id
+        const assemblyByEvent = {};
+        assemblies.forEach(a => {
+            const eid = a.event_id || a.event_name;
+            if (!assemblyByEvent[eid]) assemblyByEvent[eid] = [];
+            assemblyByEvent[eid].push(a);
+        });
 
         const statsMap = {};
         managers.forEach(m => {
@@ -197,42 +218,98 @@ router.get('/stats', async (req, res) => {
                 breakages_count: 0,
                 total_breakage_value: 0,
                 replacement_count: 0,
-                total_replacement_value: 0
+                total_replacement_value: 0,
+                events: []
             };
         });
 
-        // Count linked trocos from assemblies and disassemblies
-        const allTrocos = [...assemblies, ...disassemblies];
-        for (const troco of allTrocos) {
-            if (!troco.manager_ids) continue;
-            try {
-                const ids = JSON.parse(troco.manager_ids);
-                if (!Array.isArray(ids)) continue;
-                for (const mid of ids) {
-                    const key = String(mid);
-                    const stat = statsMap[key];
-                    if (stat) stat.linked_trocos++;
+        // Track which events each manager already has (by event_id or disassembly_id)
+        const managerEventKeys = {}; // { managerId: Set of eventKeys }
+
+        // Process disassemblies (main source of event data)
+        for (const d of disassemblies) {
+            if (!d.manager_ids) continue;
+            let mIds;
+            try { mIds = JSON.parse(d.manager_ids); } catch(e) { continue; }
+            if (!Array.isArray(mIds) || mIds.length === 0) continue;
+
+            // Find matching assembly for this event using event_id
+            const eventId = d.event_id || d.event_name;
+            const matchingAssemblies = assemblyByEvent[eventId] || [];
+            const assemblyTotal = matchingAssemblies.reduce((sum, a) => sum + (a.total_value || 0) + (a.loose_change || 0), 0);
+            const desmontadoTotal = (d.total_value || 0) + (d.loose_change || 0);
+
+            // Quebra = total enviado - total desmontado (positivo = perda)
+            const breakageValue = assemblyTotal > 0 ? Math.max(0, assemblyTotal - desmontadoTotal) : 0;
+
+            for (const mid of mIds) {
+                const key = String(mid);
+                const stat = statsMap[key];
+                if (!stat) continue;
+
+                // Dedup: skip if already processed this event for this manager
+                if (!managerEventKeys[key]) managerEventKeys[key] = new Set();
+                const eventKey = `dis_${d.id}_${eventId}`;
+                if (managerEventKeys[key].has(eventKey)) continue;
+                managerEventKeys[key].add(eventKey);
+
+                stat.linked_trocos++;
+
+                if (breakageValue > 0) {
+                    stat.breakages_count++;
+                    stat.total_breakage_value += breakageValue;
                 }
-            } catch(e) { /* ignore parse errors */ }
+
+                stat.events.push({
+                    event_name: d.event_name || 'Sem nome',
+                    total_enviado: assemblyTotal,
+                    total_desmontado: desmontadoTotal,
+                    breakage_value: breakageValue,
+                    date: d.created_at
+                });
+            }
         }
 
-        // Count breakages
-        breakages.forEach(b => {
-            const key = String(b.manager_id);
-            const stat = statsMap[key];
-            if (stat) {
-                if ((b.breakage_value || 0) > 0) {
-                    stat.breakages_count++;
-                    stat.total_breakage_value += (b.breakage_value || 0);
-                    if (b.replacement_needed || b.replacement_needed === 1 || b.replacement_needed === '1') {
-                        stat.replacement_count++;
-                        stat.total_replacement_value += (b.breakage_value || 0);
-                    }
-                }
+        // Also count assemblies that have manager_ids but no matching disassembly
+        for (const a of assemblies) {
+            if (!a.manager_ids) continue;
+            let mIds;
+            try { mIds = JSON.parse(a.manager_ids); } catch(e) { continue; }
+            if (!Array.isArray(mIds) || mIds.length === 0) continue;
+
+            const aEventId = a.event_id || a.event_name;
+
+            for (const mid of mIds) {
+                const key = String(mid);
+                const stat = statsMap[key];
+                if (!stat) continue;
+                if (!managerEventKeys[key]) managerEventKeys[key] = new Set();
+                
+                // Skip if already counted this event from disassembly
+                const alreadyCounted = stat.events.some(e => e.event_name === a.event_name);
+                if (alreadyCounted) continue;
+                
+                const eventKey = `asm_${a.id}_${aEventId}`;
+                if (managerEventKeys[key].has(eventKey)) continue;
+                managerEventKeys[key].add(eventKey);
+
+                stat.linked_trocos++;
+                stat.events.push({
+                    event_name: a.event_name || 'Sem nome',
+                    total_enviado: (a.total_value || 0) + (a.loose_change || 0),
+                    total_desmontado: 0,
+                    breakage_value: 0,
+                    date: a.created_at
+                });
             }
+        }
+
+        // Sort events by date desc within each manager
+        Object.values(statsMap).forEach(s => {
+            s.events.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
         });
 
-        // Sort: most linked first, then by breakage value, then alphabetically
+        // Sort managers
         const statsArray = Object.values(statsMap);
         statsArray.sort((a, b) => {
             if (b.linked_trocos !== a.linked_trocos) return b.linked_trocos - a.linked_trocos;

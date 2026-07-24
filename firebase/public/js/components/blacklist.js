@@ -1,4 +1,6 @@
 const blacklist = {
+    _stats: [],
+
     init() {
         this.loadManagers();
     },
@@ -10,45 +12,112 @@ const blacklist = {
             const response = await app.apiRequest('/api/blacklist/stats');
             if (!response.ok) {
                 const errText = await response.text();
-                console.error('Blacklist stats error:', response.status, errText);
                 if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="padding: 2rem; text-align: center; color: var(--error-color);">Erro ${response.status}: ${errText}</td></tr>`;
                 return;
             }
-            const stats = await response.json();
-            console.log('Blacklist stats loaded:', stats.length, 'managers');
-            this.renderTable(stats);
+            this._stats = await response.json();
+            this.renderTable(this._stats);
         } catch (error) {
             console.error('Erro ao carregar black list:', error);
             if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="padding: 2rem; text-align: center; color: var(--error-color);">Erro: ${error.message}</td></tr>`;
         }
     },
 
-    renderTable(stats) {
+    filterTable() {
+        const query = (document.getElementById('blacklistSearch') || {}).value || '';
+        const q = query.trim().toLowerCase();
+        if (!q) { this.renderTable(this._stats); return; }
+        const filtered = this._stats.filter(s => {
+            if ((s.manager_name || '').toLowerCase().includes(q)) return true;
+            if (s.events && s.events.some(e => (e.event_name || '').toLowerCase().includes(q))) return true;
+            return false;
+        });
+        this.renderTable(filtered, q);
+    },
+
+    renderTable(stats, searchQuery) {
         const tbody = document.getElementById('blacklistTableBody');
         if (!tbody) return;
 
         if (!stats || stats.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding: 2rem;">Nenhum gerente cadastrado.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding: 2rem;">Nenhum resultado encontrado.</td></tr>';
             return;
         }
 
-        tbody.innerHTML = stats.map(s => {
+        tbody.innerHTML = stats.map((s, idx) => {
             const hasBreakages = s.breakages_count > 0;
             const hasTrocos = (s.linked_trocos || 0) > 0;
             const rowStyle = (hasBreakages || hasTrocos) ? '' : 'opacity: 0.5;';
             const replacementText = s.replacement_count > 0 
                 ? `${s.replacement_count}x (R$ ${(s.total_replacement_value || 0).toFixed(2)})` 
                 : '-';
-            return `
-                <tr style="${rowStyle}">
-                    <td style="font-weight: 600;">${app.escapeHtml(s.manager_name)}</td>
+            const hasEvents = s.events && s.events.length > 0;
+            const expandIcon = hasEvents ? '<i class="fas fa-chevron-right" style="font-size: 0.7rem; margin-right: 6px; transition: transform 0.2s;"></i>' : '<span style="width: 18px; display: inline-block;"></span>';
+            
+            // Auto-expand if search matched an event name
+            const shouldExpand = searchQuery && hasEvents && s.events.some(e => (e.event_name || '').toLowerCase().includes(searchQuery));
+
+            let html = `
+                <tr class="bl-row" data-idx="${idx}" style="${rowStyle} ${hasEvents ? 'cursor: pointer;' : ''}" ${hasEvents ? `onclick="blacklist.toggleRow(${idx})"` : ''}>
+                    <td style="font-weight: 600;">${expandIcon}${app.escapeHtml(s.manager_name)}</td>
                     <td style="text-align: center; font-weight: 600; color: ${hasTrocos ? 'var(--primary-color)' : 'var(--text-muted)'};">${hasTrocos ? s.linked_trocos : '-'}</td>
                     <td style="text-align: center;">${hasBreakages ? s.breakages_count : '-'}</td>
                     <td style="text-align: right; color: ${hasBreakages ? 'var(--error-color)' : 'var(--text-muted)'};">${hasBreakages ? 'R$ ' + (s.total_breakage_value || 0).toFixed(2) : '-'}</td>
                     <td style="text-align: right;">${replacementText}</td>
                 </tr>
             `;
+
+            if (hasEvents) {
+                html += `<tr class="bl-detail" data-idx="${idx}" style="display: ${shouldExpand ? 'table-row' : 'none'};">
+                    <td colspan="5" style="padding: 0; border-top: none;">
+                        <div style="background: var(--bg-secondary, #1a1a1a); padding: 0.5rem 1rem; border-left: 3px solid var(--primary-color);">
+                            <table style="width: 100%; font-size: 0.85rem;">
+                                <thead>
+                                    <tr style="color: var(--text-secondary); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px;">
+                                        <th style="padding: 4px 8px; text-align: left;">Evento</th>
+                                        <th style="padding: 4px 8px; text-align: right;">Enviado</th>
+                                        <th style="padding: 4px 8px; text-align: right;">Desmontado</th>
+                                        <th style="padding: 4px 8px; text-align: right;">Quebra</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${s.events.map(e => {
+                                        const isMatch = searchQuery && (e.event_name || '').toLowerCase().includes(searchQuery);
+                                        return `<tr style="${isMatch ? 'background: rgba(var(--primary-rgb, 99,102,241), 0.1);' : ''}">
+                                            <td style="padding: 4px 8px;">${app.escapeHtml(e.event_name)}</td>
+                                            <td style="padding: 4px 8px; text-align: right;">R$ ${(e.total_enviado || 0).toFixed(2)}</td>
+                                            <td style="padding: 4px 8px; text-align: right;">R$ ${(e.total_desmontado || 0).toFixed(2)}</td>
+                                            <td style="padding: 4px 8px; text-align: right; color: ${e.breakage_value > 0 ? 'var(--error-color)' : 'var(--text-muted)'}; font-weight: ${e.breakage_value > 0 ? '600' : '400'};">
+                                                ${e.breakage_value > 0 ? 'R$ ' + e.breakage_value.toFixed(2) : '-'}
+                                            </td>
+                                        </tr>`;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </td>
+                </tr>`;
+            }
+            return html;
         }).join('');
+
+        // Auto-expand searched rows
+        if (searchQuery) {
+            document.querySelectorAll('.bl-detail[style*="table-row"]').forEach(row => {
+                const idx = row.dataset.idx;
+                const icon = document.querySelector(`.bl-row[data-idx="${idx}"] .fa-chevron-right`);
+                if (icon) icon.style.transform = 'rotate(90deg)';
+            });
+        }
+    },
+
+    toggleRow(idx) {
+        const detail = document.querySelector(`.bl-detail[data-idx="${idx}"]`);
+        const icon = document.querySelector(`.bl-row[data-idx="${idx}"] .fa-chevron-right`);
+        if (!detail) return;
+        const isVisible = detail.style.display !== 'none';
+        detail.style.display = isVisible ? 'none' : 'table-row';
+        if (icon) icon.style.transform = isVisible ? '' : 'rotate(90deg)';
     },
 
     // === Gestão de Gerentes ===

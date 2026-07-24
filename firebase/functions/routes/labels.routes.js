@@ -45,6 +45,15 @@ router.get('/', async (req, res) => {
             params.push(note_type);
         }
 
+        if (req.query.ids) {
+            const idsList = req.query.ids.split(',').filter(id => !isNaN(parseInt(id, 10)));
+            if (idsList.length > 0) {
+                const placeholders = idsList.map(() => '?').join(',');
+                sql += ` AND l.id IN (${placeholders})`;
+                params.push(...idsList);
+            }
+        }
+
         if (start_date) {
             sql += ' AND DATE(l.generation_datetime) >= DATE(?)';
             params.push(start_date);

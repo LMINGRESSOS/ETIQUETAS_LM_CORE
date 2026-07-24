@@ -11,7 +11,8 @@ const calendario = {
         '5': 300,
         '10': 300,
         'bloco': 250,
-        'moedas': 50
+        'moedas': 50,
+        'moedas_miudas': 15
     },
 
     async copyBankRequest() {
@@ -83,11 +84,21 @@ Grato pela atenção`;
     },
 
     TYPE_LABELS: {
-        '2': 'Tipo 2 (R$ 200)',
-        '5': 'Tipo 5 (R$ 300)',
-        '10': 'Tipo 10 (R$ 300)',
+        '2': 'Nota 2 reais (R$ 200)',
+        '5': 'Nota 5 reais (R$ 300)',
+        '10': 'Nota 10 reais (R$ 300)',
         'bloco': 'Bloco (R$ 250)',
-        'moedas': 'Moedas (R$ 50)'
+        'moedas': 'Moedas ( 1 ou 0,50 centavos) (R$ 50)',
+        'moedas_miudas': 'Moedas ( 10 ou 0,05 centavos) (R$ 15)'
+    },
+
+    TEXT_MAPPING: {
+        '2': 'Nota 2 reais',
+        '5': 'Nota 5 reais',
+        '10': 'Nota 10 reais',
+        'bloco': 'Bloco',
+        'moedas': 'Moedas ( 1 ou 0,50 centavos)',
+        'moedas_miudas': 'Moedas ( 10 ou 0,05 centavos)'
     },
 
     init() {
@@ -495,16 +506,16 @@ Grato pela atenção`;
 
     updateModalTotal() {
         const container = document.getElementById('calendarioModalItems');
-        const rows = container.querySelectorAll('[id^="calItemRow_"]');
         let total = 0;
 
-        rows.forEach(row => {
+        container.querySelectorAll('div[id^="calItemRow_"]').forEach(row => {
             const typeSelect = row.querySelector('.cal-item-type');
             const qtyInput = row.querySelector('.cal-item-qty');
             const subtotalSpan = row.querySelector('.cal-item-subtotal');
 
             const type = typeSelect ? typeSelect.value : '';
             const qty = qtyInput ? parseInt(qtyInput.value) || 0 : 0;
+            
             const unitValue = this.TYPE_VALUES[type] || 0;
             const subtotal = unitValue * qty;
             total += subtotal;
@@ -530,7 +541,6 @@ Grato pela atenção`;
         let itemsText = '';
         let total = 0;
         const container = document.getElementById('calendarioModalItems');
-        const TYPE_VALUES = { '2': 200, '5': 300, '10': 300, 'bloco': 250, 'moedas': 50 };
 
         const rows = container.querySelectorAll('div[id^="calItemRow_"]');
         if (rows.length > 0) {
@@ -541,9 +551,8 @@ Grato pela atenção`;
                 const qty = qtyInput ? parseInt(qtyInput.value) || 0 : 0;
                 
                 if (type && qty > 0) {
-                    const labelStr = this.TYPE_LABELS[type] || type;
-                    const noteName = labelStr.split(' (')[0];
-                    const itemTotal = (TYPE_VALUES[type] || 0) * qty;
+                    const noteName = this.TEXT_MAPPING[type] || this.TYPE_LABELS[type] || type;
+                    const itemTotal = (this.TYPE_VALUES[type] || 0) * qty;
                     total += itemTotal;
                     itemsText += `${noteName} = ${this.formatCurrency(itemTotal)}\n`;
                 }
@@ -668,11 +677,9 @@ Grato pela atenção`;
 
         let itemsText = '';
         if (p.items && p.items.length > 0) {
-            const TYPE_VALUES = { '2': 200, '5': 300, '10': 300, 'bloco': 250, 'moedas': 50 };
             p.items.forEach(item => {
-                const labelStr = this.TYPE_LABELS[item.type] || item.type;
-                const noteName = labelStr.split(' (')[0];
-                const itemTotal = (TYPE_VALUES[item.type] || 0) * (item.qty || 0);
+                const noteName = this.TEXT_MAPPING[item.type] || this.TYPE_LABELS[item.type] || item.type;
+                const itemTotal = (this.TYPE_VALUES[item.type] || 0) * (item.qty || 0);
                 itemsText += `${noteName} = ${this.formatCurrency(itemTotal)}\n`;
             });
         } else {
