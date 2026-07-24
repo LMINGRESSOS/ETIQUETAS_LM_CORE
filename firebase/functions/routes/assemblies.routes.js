@@ -187,6 +187,20 @@ router.get('/', async (req, res) => {
         
         const assemblies = await db.all(sql, params);
         
+        // OPTIMIZATION: Do not send huge JSON blobs when listing assemblies
+        if (!req.query.id) {
+            for (let a of assemblies) {
+                if (a.scanned_labels) {
+                    try {
+                        a.label_count = JSON.parse(a.scanned_labels).length;
+                    } catch (e) {
+                        a.label_count = 0;
+                    }
+                    delete a.scanned_labels;
+                }
+            }
+        }
+        
         // Count photos per assembly efficiently (in-memory since database.js lacks GROUP BY)
         const photoCountsRaw = await db.all('SELECT assembly_id FROM assembly_photos');
         const photoCounts = {};

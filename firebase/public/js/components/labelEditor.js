@@ -358,6 +358,17 @@ const labelEditor = {
     async handleSubmit(e) {
         e.preventDefault();
 
+        // === Proteção contra duplo clique ===
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        if (this._isSaving) return; // Já está salvando, ignorar
+        this._isSaving = true;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn._originalText = submitBtn.textContent;
+            submitBtn.textContent = '⏳ Gerando...';
+            submitBtn.style.opacity = '0.6';
+        }
+
         utils.hideError('labelFormError');
 
         const formData = new FormData(e.target);
@@ -493,6 +504,14 @@ const labelEditor = {
         } catch (error) {
             console.error('Erro ao salvar etiqueta:', error);
             utils.showError('labelFormError', 'Erro ao conectar com o servidor');
+        } finally {
+            // === Desbloquear botão ===
+            this._isSaving = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = submitBtn._originalText || 'Salvar Etiqueta';
+                submitBtn.style.opacity = '';
+            }
         }
     },
 

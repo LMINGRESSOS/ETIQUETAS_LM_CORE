@@ -71,13 +71,13 @@ const mainDashboard = {
 
     async loadCalendarSummary() {
         try {
-            const response = await app.apiRequest('/api/calendario?status=pendente');
+            const response = await app.apiRequest('/api/calendario');
             if (response.ok) {
                 const data = await response.json();
                 
                 const todayStr = new Date().toISOString().split('T')[0];
-                const upcomingProv = data.filter(p => p.date && p.date >= todayStr).sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
-                const upcomingSaque = data.filter(p => p.withdrawal_date && p.withdrawal_date >= todayStr).sort((a,b) => a.withdrawal_date.localeCompare(b.withdrawal_date)).slice(0, 5);
+                const upcomingProv = data.filter(p => p.date && p.date >= todayStr && p.status === 'pendente').sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
+                const upcomingSaque = data.filter(p => p.withdrawal_date && p.withdrawal_date >= todayStr && p.status !== 'sacado').sort((a,b) => a.withdrawal_date.localeCompare(b.withdrawal_date)).slice(0, 5);
                 
                 const containerProv = document.getElementById('dashCalendarSummaryContainer');
                 const summaryDivProv = document.getElementById('dashCalendarSummary');
@@ -268,7 +268,8 @@ const mainDashboard = {
                     let mAguardando = 0, mParcial = 0, mConcluida = 0;
                     asms.forEach(a => {
                         const labelObj = a.scanned_labels ? JSON.parse(a.scanned_labels) : {};
-                        const hasLabels = Array.isArray(labelObj) ? labelObj.length > 0 : Object.keys(labelObj).length > 0;
+                        const labelCount = a.label_count !== undefined ? a.label_count : (Array.isArray(labelObj) ? labelObj.length : Object.keys(labelObj).length);
+                        const hasLabels = labelCount > 0;
                         const isParcial = a.status === 'parcial';
                         const isConcluded = a.status !== 'parcial' && hasLabels;
                         if (isConcluded) mConcluida++; else if (isParcial) mParcial++; else mAguardando++;
@@ -502,8 +503,8 @@ const mainDashboard = {
                     let html = '';
                     // Mostrar os 10 mais recentes
                     assemblies.slice(0, 10).forEach(a => {
-                        const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
-                        const labelCount = labelIds.length;
+                        const labelObj = a.scanned_labels ? JSON.parse(a.scanned_labels) : {};
+                        const labelCount = a.label_count !== undefined ? a.label_count : Object.keys(labelObj).length;
                         const isParcial = a.status === 'parcial';
                         const isConcluded = !isParcial && labelCount > 0;
                         

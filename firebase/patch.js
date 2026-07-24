@@ -1,59 +1,63 @@
 const fs = require('fs');
-let c = fs.readFileSync('functions/routes/disassemblies.routes.js', 'utf8');
 
-const putCode = `
-// Editar uma desmontagem
-router.put('/:id', async (req, res) => {
-    try {
-        const id = req.params.id;
-        const { event_name, total_value, loose_change, scanned_labels } = req.body;
-
-        if (!event_name || total_value === undefined || !scanned_labels) {
-            return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
-        }
-
-        // --- Autorização ---
-        if (req.user.role !== 'master') {
-            const disassembly = await db.get('SELECT created_by FROM disassemblies WHERE id = ?', [id]);
-            if (!disassembly || disassembly.created_by !== req.user.id) {
-                return res.status(403).json({ error: 'Você não tem permissão para editar esta desmontagem.' });
+// 1. Backend patch
+const backendPath = 'functions/routes/assemblies.routes.js';
+let bCode = fs.readFileSync(backendPath, 'utf8');
+if (!bCode.includes('delete a.box_data;')) {
+    bCode = bCode.replace(
+        'const assemblies = await db.all(sql, params);',
+        `const assemblies = await db.all(sql, params);
+        
+        // OPTIMIZATION: Do not send huge JSON blobs when listing assemblies
+        if (!req.query.id) {
+            for (let a of assemblies) {
+                if (a.scanned_labels) {
+                    try {
+                        a.label_count = JSON.parse(a.scanned_labels).length;
+                    } catch (e) {
+                        a.label_count = 0;
+                    }
+                    delete a.scanned_labels;
+                }
+                if (a.box_data) delete a.box_data;
             }
-        }
+        }`
+    );
+    fs.writeFileSync(backendPath, bCode);
+    console.log('Backend patched!');
+}
 
-        const scannedLabelsJson = JSON.stringify(scanned_labels);
-        const looseChangeVal = parseFloat(loose_change) || 0;
-
-        await db.run(
-            \`UPDATE disassemblies 
-             SET event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ? 
-             WHERE id = ?\`,
-            [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, id]
-        );
-
-        // Registrar log de auditoria
-        await db.run(
-            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-            [req.user.id, 'update', 'disassembly', id, JSON.stringify({ action: 'updated', event_name, total_value })]
-        );
-
-        // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
-        try {
-            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' ? l.id : l)));
-            for (const labelId of disassembledIds) {
-                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', labelId]);
-            }
-        } catch (statusError) {
-            console.error('Erro ao atualizar status das etiquetas (não fatal):', statusError);
-        }
-
-        res.json({ success: true });
-    } catch (error) {
-        console.error('Erro ao atualizar desmontagem:', error);
-        res.status(500).json({ error: 'Erro ao atualizar desmontagem', details: error.message });
+// 2. Frontend patches
+const patchFrontend = (path) => {
+    let fCode = fs.readFileSync(path, 'utf8');
+    
+    // Replace scanned_labels length checks
+    fCode = fCode.replace(/const labelIds = a\.scanned_labels \? JSON\.parse\(a\.scanned_labels\) : \[\];/g, 
+        'const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];\n            const computedLabelCount = a.label_count !== undefined ? a.label_count : labelIds.length;');
+    
+    // In some places it uses labelIds.length. We should replace that logic safely.
+    if (path.includes('montagem.js')) {
+        fCode = fCode.replace(/const labelCount = labelIds\.length;/g, 'const labelCount = computedLabelCount;');
+        fCode = fCode.replace(/const labelCount = aLabels\.length;/g, 'const labelCount = a.label_count !== undefined ? a.label_count : aLabels.length;');
+        fCode = fCode.replace(/const labelCount = bLabels\.length;/g, 'const labelCount = b.label_count !== undefined ? b.label_count : bLabels.length;');
+        
+        // Change playWarningBeep (Higher pitched)
+        fCode = fCode.replace(/playTone\(now, 400, 0\.1\);\s*playTone\(now \+ 0\.15, 300, 0\.2\);/g, 
+            'playTone(now, 1200, 0.1);\n            playTone(now + 0.15, 1500, 0.15);');
     }
-});
-`;
+    
+    if (path.includes('desmontagem.js')) {
+        fCode = fCode.replace(/labelIds\.length \/ 2/g, 'computedLabelCount / 2');
+        fCode = fCode.replace(/`\$\{labelIds\.length\} etiquetas`/g, '`${computedLabelCount} etiquetas`');
+        
+        // Change playWarningBeep (Higher pitched)
+        fCode = fCode.replace(/playTone\(now, 400, 0\.1\);\s*playTone\(now \+ 0\.15, 300, 0\.2\);/g, 
+            'playTone(now, 1200, 0.1);\n            playTone(now + 0.15, 1500, 0.15);');
+    }
+    
+    fs.writeFileSync(path, fCode);
+    console.log(path + ' patched!');
+};
 
-c = c.replace(/module\.exports = router;/, putCode + '\nmodule.exports = router;');
-fs.writeFileSync('functions/routes/disassemblies.routes.js', c);
-console.log("Added PUT route!");
+patchFrontend('public/js/components/montagem.js');
+patchFrontend('public/js/components/desmontagem.js');

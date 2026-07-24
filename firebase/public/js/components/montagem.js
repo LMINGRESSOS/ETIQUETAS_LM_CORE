@@ -962,6 +962,16 @@ const montagem = {
                 } else {
                     if (metaContainer) metaContainer.classList.add('hidden');
                 }
+                
+                this.manager_ids = [];
+                if (a.event_parameters) {
+                    try {
+                        const ep = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                        if (ep.manager_ids) {
+                            this.manager_ids = ep.manager_ids;
+                        }
+                    } catch(e) {}
+                }
 
                 document.getElementById('btnStartMontagem').classList.add('hidden');
                 document.getElementById('montagemHistoryContainer').classList.add('hidden');
@@ -994,8 +1004,15 @@ const montagem = {
         this.looseChangeEntries = [];
         this._lcNextId = 1;
         this.boxCount = 0;
+        this.manager_ids = [];
         document.getElementById('montagemEventInput').value = '';
         document.getElementById('montagemEventError').classList.add('hidden');
+        
+        // Populate manager select in the start modal
+        if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
+            utils.renderManagerSelector('montagemEventManagers', []);
+        }
+
         document.getElementById('montagemEventModal').classList.add('active');
         setTimeout(() => document.getElementById('montagemEventInput').focus(), 100);
     },
@@ -1036,6 +1053,14 @@ const montagem = {
         this.eventName = input;
         this.totalValue = 0;
         this.scannedLabels = [];
+        
+        const managerSelect = document.getElementById('montagemEventManagers');
+        if (managerSelect && typeof managerSelect.getSelectedIds === 'function') {
+            this.manager_ids = managerSelect.getSelectedIds().map(id => String(id));
+        } else {
+            this.manager_ids = [];
+        }
+
         this.closeModal();
 
         this.looseChangeEntries = [];
@@ -2364,7 +2389,7 @@ const montagem = {
         const totalObtido = this.scannedLabels.reduce((sum, l) => sum + dashboard.getLabelValue(l.note_type), 0) + trocoAvulsoValor;
         const totalAtingido = (totalObtido >= totalPrevisto && totalPrevisto > 0);
         
-        this._isMetaFullyMet = hasAnyMeta && (allTypesMet || totalAtingido);
+        this._isMetaFullyMet = (hasAnyMeta && allTypesMet) || totalAtingido;
 
         if (this._isMetaFullyMet && !this._metaConclusionOffered && (this.scannedLabels.length > 0 || trocoAvulsoValor > 0)) {
             this._metaConclusionOffered = true;
@@ -2416,6 +2441,10 @@ const montagem = {
 
         if (this.previsaoMeta) {
             payload.event_parameters.previsaoMeta = this.previsaoMeta;
+        }
+
+        if (this.manager_ids && this.manager_ids.length > 0) {
+            payload.event_parameters.manager_ids = this.manager_ids;
         }
 
         payload.event_parameters.looseChangeEntries = this.looseChangeEntries.map(e => ({ value: e.value, box: e.box }));
@@ -2478,6 +2507,59 @@ const montagem = {
         }
 
         if (!confirm(msg)) return;
+
+        if (!this.manager_ids || this.manager_ids.length === 0) {
+            try {
+                const managersResult = await new Promise(resolve => {
+                    const overlay = document.createElement('div');
+                    overlay.className = 'modal active';
+                    overlay.style.zIndex = '10000'; // above everything
+                    overlay.innerHTML = `
+                        <div class="modal-content" style="max-width: 400px; text-align: center;">
+                            <div class="modal-header">
+                                <h2>Gerente(s) Responsável(is)</h2>
+                            </div>
+                            <div class="input-group" style="text-align: left; margin-bottom: 1rem;">
+                                <label>Por favor, informe quem é o gerente do evento:</label>
+                                <div id="tempManagerSelect" style="width: 100%; border-radius: 4px; background: var(--bg-input);"></div>
+                                <small style="color: var(--text-secondary);">Busque e clique para selecionar vários.</small>
+                            </div>
+                            <div style="display: flex; gap: 1rem;">
+                                <button id="btnTempManagerConfirm" class="btn btn-success" style="flex: 1;">Confirmar</button>
+                                <button id="btnTempManagerCancel" class="btn btn-secondary" style="flex: 1;">Cancelar</button>
+                            </div>
+                        </div>
+                    `;
+                    document.body.appendChild(overlay);
+
+                    let selected = [];
+                    if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
+                        utils.renderManagerSelector('tempManagerSelect', [], (ids) => {
+                            selected = ids;
+                        });
+                    }
+
+                    document.getElementById('btnTempManagerConfirm').onclick = () => {
+                        if (selected.length === 0) {
+                            alert('Por favor, selecione ao menos um gerente responsável.');
+                            return;
+                        }
+                        document.body.removeChild(overlay);
+                        resolve(selected.map(id => String(id)));
+                    };
+                    
+                    document.getElementById('btnTempManagerCancel').onclick = () => {
+                        document.body.removeChild(overlay);
+                        resolve(null);
+                    };
+                });
+                
+                if (!managersResult) return;
+                this.manager_ids = managersResult;
+            } catch (e) {
+                console.error("Erro ao selecionar gerente:", e);
+            }
+        }
 
         try {
             const { finalBoxCount: savedBoxCount, openBoxTotal: lastBoxTotal } = await this.salvarMontagem('concluido', true);

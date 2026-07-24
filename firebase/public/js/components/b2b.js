@@ -162,7 +162,8 @@ const b2b = {
 
         this.partnerAssemblies.forEach(a => {
             const labels = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
-            const isConcluded = labels.length > 0 || parseFloat(a.loose_change || 0) > 0;
+            const labelCount = a.label_count !== undefined ? a.label_count : labels.length;
+            const isConcluded = labelCount > 0 || parseFloat(a.loose_change || 0) > 0;
             
             if (a.event_parameters) {
                 try {
@@ -177,7 +178,7 @@ const b2b = {
             if (isConcluded) {
                 concludedCount++;
                 totalVolume += parseFloat(a.total_value || 0);
-                totalLabels += labels.length;
+                totalLabels += labelCount;
 
                 if (a.scanned_labels_data) {
                     a.scanned_labels_data.forEach(lbl => {
@@ -268,8 +269,10 @@ const b2b = {
 
         sorted.forEach(a => {
             const labels = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
+            const labelCount = a.label_count !== undefined ? a.label_count : labels.length;
             const labelDataArray = a.scanned_labels_data || [];
-            const isConcluded = labels.length > 0 || parseFloat(a.loose_change || 0) > 0;
+            
+            const isConcluded = labelCount > 0 || parseFloat(a.loose_change || 0) > 0;
             const isExpanded = this.expandedB2b.has(a.id);
             const looseChange = parseFloat(a.loose_change || 0);
             
