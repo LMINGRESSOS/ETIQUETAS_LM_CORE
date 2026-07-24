@@ -76,41 +76,68 @@ const mainDashboard = {
                 const data = await response.json();
                 
                 const todayStr = new Date().toISOString().split('T')[0];
-                const upcoming = data.filter(p => p.date >= todayStr).sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
+                const upcomingProv = data.filter(p => p.date && p.date >= todayStr).sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
+                const upcomingSaque = data.filter(p => p.withdrawal_date && p.withdrawal_date >= todayStr).sort((a,b) => a.withdrawal_date.localeCompare(b.withdrawal_date)).slice(0, 5);
                 
-                const container = document.getElementById('dashCalendarSummaryContainer');
-                const summaryDiv = document.getElementById('dashCalendarSummary');
+                const containerProv = document.getElementById('dashCalendarSummaryContainer');
+                const summaryDivProv = document.getElementById('dashCalendarSummary');
                 
-                if (!container || !summaryDiv) return;
-                
-                container.style.display = 'block';
-
-                if (upcoming.length === 0) {
-                    summaryDiv.innerHTML = '<div style="font-size: 0.85rem; color: var(--text-muted); font-style: italic; padding: 0.5rem 0;">Nenhuma provisão futura pendente.</div>';
-                    return;
+                if (containerProv && summaryDivProv) {
+                    containerProv.style.display = 'block';
+                    if (upcomingProv.length === 0) {
+                        summaryDivProv.innerHTML = '<div style="font-size: 0.85rem; color: var(--text-muted); font-style: italic; padding: 0.5rem 0;">Nenhuma provisão futura pendente.</div>';
+                    } else {
+                        let html = '';
+                        upcomingProv.forEach(prov => {
+                            const dateObj = new Date(prov.date + 'T12:00:00');
+                            const dateStr = dateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+                            const weekday = dateObj.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+                            
+                            const valueStr = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(prov.total_value || 0);
+                            
+                            html += `
+                                <div style="min-width: 140px; background: var(--bg-card); border-radius: 8px; border-left: 4px solid var(--info); padding: 0.75rem; border: 1px solid var(--border-color); flex-shrink: 0;">
+                                    <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">${weekday}, ${dateStr}</div>
+                                    <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">${valueStr}</div>
+                                    <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.3rem;">
+                                        ${prov.items ? prov.items.length : 0} tipo(s)
+                                    </div>
+                                </div>
+                            `;
+                        });
+                        summaryDivProv.innerHTML = html;
+                    }
                 }
                 
-                let html = '';
+                const containerSaque = document.getElementById('dashSaqueSummaryContainer');
+                const summaryDivSaque = document.getElementById('dashSaqueSummary');
                 
-                upcoming.forEach(prov => {
-                    const dateObj = new Date(prov.date + 'T12:00:00');
-                    const dateStr = dateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-                    const weekday = dateObj.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
-                    
-                    const valueStr = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(prov.total_value || 0);
-                    
-                    html += `
-                        <div style="min-width: 140px; background: var(--bg-card); border-radius: 8px; border-left: 4px solid var(--info); padding: 0.75rem; border: 1px solid var(--border-color); flex-shrink: 0;">
-                            <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">${weekday}, ${dateStr}</div>
-                            <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">${valueStr}</div>
-                            <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.3rem;">
-                                ${prov.items ? prov.items.length : 0} tipo(s)
-                            </div>
-                        </div>
-                    `;
-                });
-                
-                summaryDiv.innerHTML = html;
+                if (containerSaque && summaryDivSaque) {
+                    containerSaque.style.display = 'block';
+                    if (upcomingSaque.length === 0) {
+                        summaryDivSaque.innerHTML = '<div style="font-size: 0.85rem; color: var(--text-muted); font-style: italic; padding: 0.5rem 0;">Nenhum saque futuro pendente.</div>';
+                    } else {
+                        let html = '';
+                        upcomingSaque.forEach(saq => {
+                            const dateObj = new Date(saq.withdrawal_date + 'T12:00:00');
+                            const dateStr = dateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+                            const weekday = dateObj.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+                            
+                            const valueStr = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(saq.total_value || 0);
+                            
+                            html += `
+                                <div style="min-width: 140px; background: var(--bg-card); border-radius: 8px; border-left: 4px solid #9b59b6; padding: 0.75rem; border: 1px solid var(--border-color); flex-shrink: 0;">
+                                    <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">${weekday}, ${dateStr}</div>
+                                    <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">${valueStr}</div>
+                                    <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.3rem;">
+                                        ${saq.items ? saq.items.length : 0} tipo(s)
+                                    </div>
+                                </div>
+                            `;
+                        });
+                        summaryDivSaque.innerHTML = html;
+                    }
+                }
             }
         } catch (error) {
             console.error("Erro ao carregar resumo do calendário", error);

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles/main.css?v=1784917146257">
+  <link rel="stylesheet" href="/styles/main.css?v=1784919885216">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels"></script>
@@ -180,14 +180,25 @@
               </div>
               <button class="btn btn-primary" onclick="mainDashboard.loadData()" title="Atualizar Dados">🔄 Atualizar</button>
             </div>
-          </div>
-          <!-- Resumo do Calendário -->
-          <div id="dashCalendarSummaryContainer" style="margin-bottom: 2rem; display: none;">
-            <div style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
-              <i class="fas fa-calendar-alt"></i> Próximas Provisões Pendentes
-            </div>
-            <div id="dashCalendarSummary" style="display: flex; gap: 1rem; overflow-x: auto; padding-bottom: 0.5rem;">
-               <!-- Mini cards renderizados via JS -->
+            <!-- Resumo do Calendário -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+              <div id="dashCalendarSummaryContainer" style="display: none;">
+                <div style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                  <i class="fas fa-calendar-alt"></i> Próximas Provisões Pendentes
+                </div>
+                <div id="dashCalendarSummary" style="display: flex; gap: 1rem; overflow-x: auto; padding-bottom: 0.5rem;">
+                   <!-- Mini cards renderizados via JS -->
+                </div>
+              </div>
+
+              <div id="dashSaqueSummaryContainer" style="display: none;">
+                <div style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                  <i class="fas fa-money-bill-wave"></i> Próximos Saques Pendentes
+                </div>
+                <div id="dashSaqueSummary" style="display: flex; gap: 1rem; overflow-x: auto; padding-bottom: 0.5rem;">
+                   <!-- Mini cards renderizados via JS -->
+                </div>
+              </div>
             </div>
           </div>
           
@@ -1760,26 +1771,26 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 
-  <script src="/js/app.js?v=1784917146257"></script>
-  <script src="/js/utils.js?v=1784917146257"></script>
-  <script src="/js/components/login.js?v=1784917146257"></script>
-  <script src="/js/components/dashboard.js?v=1784917146257"></script>
-  <script src="/js/components/labelEditor.js?v=1784917146257"></script>
-  <script src="/js/components/userManagement.js?v=1784917146257"></script>
-  <script src="/js/components/auditLogs.js?v=1784917146257"></script>
-  <script src="/js/components/calculator.js?v=1784917146257"></script>
-  <script src="/js/components/blocagem.js?v=1784917146257"></script>
-  <script src="/js/components/desmontagem.js?v=1784917146257"></script>
-  <script src="/js/components/montagem.js?v=1784917146257"></script>
-  <script src="/js/components/etiqueta.js?v=1784917146257"></script>
-  <script src="/js/components/mainDashboard.js?v=1784917146257"></script>
-  <script src="/js/components/fluxo.js?v=1784917146257"></script>
-  <script src="/js/components/fluxoData.js?v=1784917146257"></script>
-  <script src="/js/components/calculoTroco.js?v=1784917146257"></script>
-  <script src="/js/components/clientes.js?v=1784917146257"></script>
-  <script src="/js/components/b2b.js?v=1784917146257"></script>
-  <script src="/js/components/blacklist.js?v=1784917146257"></script>
-  <script src="/js/components/calendario.js?v=1784917146257"></script>
+  <script src="/js/app.js?v=1784919885216"></script>
+  <script src="/js/utils.js?v=1784919885216"></script>
+  <script src="/js/components/login.js?v=1784919885216"></script>
+  <script src="/js/components/dashboard.js?v=1784919885216"></script>
+  <script src="/js/components/labelEditor.js?v=1784919885216"></script>
+  <script src="/js/components/userManagement.js?v=1784919885216"></script>
+  <script src="/js/components/auditLogs.js?v=1784919885216"></script>
+  <script src="/js/components/calculator.js?v=1784919885216"></script>
+  <script src="/js/components/blocagem.js?v=1784919885216"></script>
+  <script src="/js/components/desmontagem.js?v=1784919885216"></script>
+  <script src="/js/components/montagem.js?v=1784919885216"></script>
+  <script src="/js/components/etiqueta.js?v=1784919885216"></script>
+  <script src="/js/components/mainDashboard.js?v=1784919885216"></script>
+  <script src="/js/components/fluxo.js?v=1784919885216"></script>
+  <script src="/js/components/fluxoData.js?v=1784919885216"></script>
+  <script src="/js/components/calculoTroco.js?v=1784919885216"></script>
+  <script src="/js/components/clientes.js?v=1784919885216"></script>
+  <script src="/js/components/b2b.js?v=1784919885216"></script>
+  <script src="/js/components/blacklist.js?v=1784919885216"></script>
+  <script src="/js/components/calendario.js?v=1784919885216"></script>
 </body>
 
 </html>

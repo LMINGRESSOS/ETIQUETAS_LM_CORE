@@ -695,11 +695,8 @@ Grato pela atenção`;
                      `Dados bancários\n` +
                      `BANCO: 001\n` +
                      `AGÊNCIA: 3139-9\n` +
-                     `CONTA: 58314-6\n` +
-                     `CHAVE J: JG 146465\n` +
-                     `CNPJ : 28947845000108\n` +
-                     `NOME: LM INGRESSOS LTDA\n\n` +
-                     `Grato pela atenção`;
+                     `C/C: 110667-2\n` +
+                     `TITULAR: HALFRED`;
 
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(() => {
