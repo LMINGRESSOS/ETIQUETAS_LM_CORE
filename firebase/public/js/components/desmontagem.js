@@ -1023,17 +1023,6 @@ const desmontagem = {
 
                         foiMontada = checkLabelInAssemblies(eventAssemblies);
 
-                        // Se não encontrou no eventId específico, procura em OUTRAS montagens com o mesmo NOME de evento
-                        if (!foiMontada && this.eventId) {
-                            const otherAssemblies = this.loadedAssemblies.filter(a => 
-                                a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName && 
-                                (!a.event_id || a.event_id !== this.eventId)
-                            );
-                            if (checkLabelInAssemblies(otherAssemblies)) {
-                                foiMontada = true;
-                            }
-                        }
-
                         if (!foiMontada) {
                             if (rawCodes.length === 1) {
                                 this.playErrorBeep();
