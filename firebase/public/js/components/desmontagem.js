@@ -1037,18 +1037,7 @@ const desmontagem = {
                         if (!foiMontada) {
                             if (rawCodes.length === 1) {
                                 this.playErrorBeep();
-                                if (confirm(`A etiqueta #${matchedLabel.id} NÃO consta como montada para o evento "${this.eventName}".\n\nDeseja forçar a desmontagem dessa etiqueta mesmo assim?`)) {
-                                    this.playBeep();
-                                    matchedLabel.scanned_at = new Date();
-                                    matchedLabel.scannedByQR = isQR;
-                                    matchedLabel.forced = true;
-                                    this.scannedLabels.unshift(matchedLabel);
-                                    this.showBlockPopup(matchedLabel);
-                                    this.totalValue += dashboard.getLabelValue(matchedLabel.note_type);
-                                    this.updateTable();
-                                } else {
-                                    this.showErrorPopup(`Leitura da etiqueta #${matchedLabel.id} cancelada.`);
-                                }
+                                this.showErrorPopup(`A etiqueta #${matchedLabel.id} NÃO consta como montada para o evento "${this.eventName}". Verifique se é a etiqueta correta.`);
                             }
                         } else {
                             this.playBeep();

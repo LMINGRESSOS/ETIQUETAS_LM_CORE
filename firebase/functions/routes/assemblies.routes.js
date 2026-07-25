@@ -331,5 +331,23 @@ router.delete('/:id/photos/:photoId', async (req, res) => {
     }
 });
 
+router.get('/debug/3295', async (req, res) => {
+    try {
+        const assemblies = await db.all('SELECT * FROM assemblies');
+        const result = [];
+        assemblies.forEach(a => {
+            try {
+                const lbls = JSON.parse(a.scanned_labels || '[]');
+                if(lbls.find(l => (l.id == 3295 || l == 3295))) {
+                    result.push({ id: a.id, name: a.event_name, date: a.created_at });
+                }
+            } catch(e) {}
+        });
+        res.json({ found: result });
+    } catch(e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 module.exports = router;
 
