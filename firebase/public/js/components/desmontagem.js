@@ -1415,6 +1415,7 @@ const desmontagem = {
 
         document.getElementById('desmontagemCount').textContent = this.scannedLabels.length;
         
+        let goalReached = false;
         const desmontagemTotalEl = document.getElementById('desmontagemTotalValue');
         if (desmontagemTotalEl) {
             desmontagemTotalEl.textContent = dashboard.formatCurrency(finalTotal);
@@ -1430,6 +1431,171 @@ const desmontagem = {
                 // Dispara o prompt se atingir o montado e ainda não tiver perguntado para este valor exato
                 if (finalTotal >= montadoTotalValue && finalTotal !== this.promptedConclusionTotal) {
                     this.promptedConclusionTotal = finalTotal;
+                    goalReached = true;
+                    setTimeout(() => {
+                        if (confirm('O valor desmontado atingiu o total financeiro montado!\n\nDeseja concluir a desmontagem agora?')) {
+                            this.save(true);
+                        }
+                    }, 300);
+                }
+            } else {
+                desmontagemTotalEl.style.color = 'var(--text-color)'; // Padrão se não houver montagem
+            }
+        }
+
+        const montadoTotalEl = document.getElementById('desmontagemMontadoTotal');
+        if (montadoTotalEl) {
+            montadoTotalEl.textContent = dashboard.formatCurrency(montadoTotalValue);
+        }
+
+        const diferencaTotalEl = document.getElementById('desmontagemDiferencaTotal');
+        if (diferencaTotalEl) {
+            const diffValue = finalTotal - montadoTotalValue;
+            diferencaTotalEl.textContent = dashboard.formatCurrency(diffValue);
+            if (montadoTotalValue === 0 && finalTotal === 0) {
+                diferencaTotalEl.style.color = 'var(--text-color)';
+            } else if (diffValue < 0) {
+                diferencaTotalEl.style.color = 'var(--error-color)'; // Vermelho
+            } else if (diffValue > 0) {
+                diferencaTotalEl.style.color = 'var(--success-color)'; // Verde
+            } else {
+                diferencaTotalEl.style.color = 'var(--text-color)'; // Padrão
+            }
+        }
+        
+        return goalReached;
+    },
+
+    reprintLabel(id) {
+        const totalEtiquetasSpan = document.getElementById('desmontagemEtiquetasTotal');
+        if (totalEtiquetasSpan) {
+            totalEtiquetasSpan.textContent = dashboard.formatCurrency(this.totalValue);
+        }
+
+        const totalAvulsoSpan = document.getElementById('desmontagemTrocoAvulsoTotal');
+
+        const label = this.scannedLabels.find(l => String(l.id) === String(id));
+        if (label) {
+            labelEditor.printLabel(label);
+        }
+    },
+
+    async deleteLabelFromSystem(id) {
+        if (!confirm(`Tem certeza que deseja DELETAR a etiqueta #${id} do sistema permanentemente? Essa ação não pode ser desfeita.`)) return;
+
+        const reason = 'Deletada durante a desmontagem';
+
+        try {
+            const response = await app.apiRequest(`/api/labels/${id}`, {
+                method: 'DELETE',
+                body: JSON.stringify({ reason: reason }),
+                headers: { 'Content-Type': 'application/json' }
+            });
+
+            if (response.ok) {
+                utils.showToast(`Etiqueta #${id} deletada com sucesso.`, 'success');
+                this.removeLabel(id, true);
+            } else {
+                const err = await response.json();
+                alert(`Erro ao deletar: ${err.error || 'Sem permissão.'}`);
+            }
+        } catch (error) {
+            console.error(error);
+            alert('Erro de rede ao tentar deletar etiqueta.');
+        }
+    },
+
+    getLooseChangeTotal() {
+        return this.looseChangeEntries
+            .filter(e => !e.isLoaded || e.isLoadedFromCurrentEdit)
+            .reduce((sum, e) => sum + (parseFloat(e.value) || 0), 0);
+    },
+
+    addLooseChange() {
+        const input = document.getElementById('desmontagemTrocoAvulsoInput');
+        if (!input) return;
+        const value = parseFloat(input.value);
+        if (!value || value <= 0) {
+            alert('Digite um valor maior que zero.');
+            return;
+        }
+        this.looseChangeEntries.push({ id: this._lcNextId++, value: value, isLoaded: false });
+        input.value = '';
+        input.focus();
+        this.renderLooseChangeEntries();
+        this.updateTable();
+    },
+
+    removeLooseChange(entryId) {
+        const idx = this.looseChangeEntries.findIndex(e => e.id === entryId);
+        if (idx > -1) {
+            const entry = this.looseChangeEntries[idx];
+            if (entry.isLoaded && !entry.isLoadedFromCurrentEdit) {
+                alert('Este valor já foi salvo em outra desmontagem e não pode ser removido por aqui.');
+                return;
+            }
+            this.looseChangeEntries.splice(idx, 1);
+            this.renderLooseChangeEntries();
+            this.updateTable();
+        }
+    },
+
+    renderLooseChangeEntries() {
+        const container = document.getElementById('desmontagemLooseChangeList');
+        if (!container) return;
+        const newEntries = this.looseChangeEntries.filter(e => !e.isLoaded || e.isLoadedFromCurrentEdit);
+        if (newEntries.length === 0) {
+            container.innerHTML = '';
+            return;
+        }
+        let html = '';
+        newEntries.forEach(e => {
+            html += `<div style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.25rem 0.4rem; margin-top: 0.3rem; background: var(--bg-card); border-radius: 6px; border-left: 3px solid var(--warning-color); font-size: 0.85rem;">`;
+            html += `<span>💰 <strong>${dashboard.formatCurrency(e.value)}</strong></span>`;
+            html += `<button class="btn btn-error" style="padding: 0.15rem 0.4rem; font-size: 0.75rem; line-height: 1;" onclick="desmontagem.removeLooseChange(${e.id})" title="Remover">❌</button>`;
+            html += `</div>`;
+        });
+        container.innerHTML = html;
+
+    },
+
+
+    updateTable() {
+        const looseTotal = this.getLooseChangeTotal();
+        const finalTotal = this.totalValue + looseTotal;
+
+        let montadoTotalValue = 0;
+        if (this.eventName && this.loadedAssemblies) {
+            const normalizedTargetName = this.eventName.trim().toLowerCase();
+            let eventAssemblies;
+            if (this.eventId) {
+                eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId);
+            }
+            if (!eventAssemblies || eventAssemblies.length === 0) {
+                eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
+            }
+            montadoTotalValue = eventAssemblies.reduce((acc, a) => acc + (parseFloat(a.total_value) || 0), 0);
+        }
+
+        document.getElementById('desmontagemCount').textContent = this.scannedLabels.length;
+        
+        let goalReached = false;
+        const desmontagemTotalEl = document.getElementById('desmontagemTotalValue');
+        if (desmontagemTotalEl) {
+            desmontagemTotalEl.textContent = dashboard.formatCurrency(finalTotal);
+            if (montadoTotalValue > 0) {
+                if (finalTotal < montadoTotalValue) {
+                    desmontagemTotalEl.style.color = 'var(--error-color)'; // Vermelho (abaixo)
+                } else if (finalTotal === montadoTotalValue) {
+                    desmontagemTotalEl.style.color = 'var(--success-color)'; // Verde (igual)
+                } else {
+                    desmontagemTotalEl.style.color = 'var(--warning-color)'; // Amarelo (ultrapassou)
+                }
+                
+                // Dispara o prompt se atingir o montado e ainda não tiver perguntado para este valor exato
+                if (finalTotal >= montadoTotalValue && finalTotal !== this.promptedConclusionTotal) {
+                    this.promptedConclusionTotal = finalTotal;
+                    goalReached = true;
                     setTimeout(() => {
                         if (confirm('O valor desmontado atingiu o total financeiro montado!\n\nDeseja concluir a desmontagem agora?')) {
                             this.save(true);

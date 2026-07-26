@@ -465,6 +465,8 @@ const labelEditor = {
                 // Ler resposta do servidor
                 const responseData = await response.json();
 
+                let goalReached = false;
+
                 if (wasEditing) {
                     // Edição (PUT) — não reimprimir etiqueta ao editar (mudança de status, etc.)
                     // Para reimprimir, o usuário pode usar o botão de impressão dedicado
@@ -482,7 +484,7 @@ const labelEditor = {
                                 }
                             });
                             desmontagem.playBeep();
-                            desmontagem.updateTable();
+                            goalReached = desmontagem.updateTable() || goalReached;
                         }
                     } else if (responseData.label) {
                         printLabel(responseData.label);
@@ -493,7 +495,7 @@ const labelEditor = {
                                 desmontagem.scannedLabels.unshift(responseData.label);
                                 desmontagem.totalValue += dashboard.getLabelValue(responseData.label.note_type);
                                 desmontagem.playBeep();
-                                desmontagem.updateTable();
+                                goalReached = desmontagem.updateTable() || goalReached;
                             }
                         }
                     }
@@ -505,8 +507,8 @@ const labelEditor = {
                     etiquetaModule.loadLabels();
                 }
 
-                // Perguntar se deseja criar outra etiqueta (apenas para criação, não edição)
-                if (!wasEditing) {
+                // Perguntar se deseja criar outra etiqueta (apenas se não for edição e não tiver atingido a meta financeira da desmontagem)
+                if (!wasEditing && !goalReached) {
                     setTimeout(() => {
                         if (confirm('Etiqueta criada com sucesso!\n\nDeseja criar outra etiqueta?')) {
                             this.openModal(null, this.sourceModule || 'desmontagem');
