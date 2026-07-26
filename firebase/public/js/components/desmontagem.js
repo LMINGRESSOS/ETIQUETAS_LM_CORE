@@ -1470,6 +1470,28 @@ const desmontagem = {
             totalAvulsoSpan.style.color = looseTotal > 0 ? 'var(--warning-color)' : 'var(--text-muted)';
         }
 
+        // Resumo por tipo de etiqueta
+        const typeSummaryEl = document.getElementById('desmontagemTypeSummary');
+        if (typeSummaryEl) {
+            const typeCounts = {};
+            this.scannedLabels.forEach(l => {
+                const type = l.note_type || 'Desconhecido';
+                if (!typeCounts[type]) typeCounts[type] = { count: 0, value: 0 };
+                typeCounts[type].count++;
+                typeCounts[type].value += dashboard.getLabelValue(type);
+            });
+            const typeEntries = Object.entries(typeCounts).sort((a, b) => b[1].value - a[1].value);
+            if (typeEntries.length > 0) {
+                typeSummaryEl.innerHTML = typeEntries.map(([type, data]) => 
+                    `<span style="background:var(--bg-tertiary);padding:0.15rem 0.5rem;border-radius:4px;border:1px solid var(--border-color);white-space:nowrap;">
+                        <strong>Tipo ${type}</strong> = ${dashboard.formatCurrency(data.value)} <span style="color:var(--text-muted);">(${data.count})</span>
+                    </span>`
+                ).join('');
+            } else {
+                typeSummaryEl.innerHTML = '';
+            }
+        }
+
         const tbody = document.getElementById('desmontagemTableBody');
         
         let filteredLabels = this.scannedLabels;
