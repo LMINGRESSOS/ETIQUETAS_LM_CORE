@@ -113,8 +113,8 @@ async function printLabel(labelsData) {
         let line2 = `${day}${month}${year}${hours}${minutes}${secs}`;
 
         if (typeStr === 'Moedas' || typeStr === 'Moedas Miúdas') {
-            // Para moedas: código centralizado no centro da etiqueta
-            const centerX = widthPx / 2;
+            // Para moedas: código centralizado na área útil da etiqueta (descontando a faixa lateral)
+            const centerX = 35 + ((widthPx - 35) / 2);
             const centerY = heightPx / 2;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
