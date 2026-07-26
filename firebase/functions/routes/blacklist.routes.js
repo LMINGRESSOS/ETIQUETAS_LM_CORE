@@ -37,9 +37,20 @@ router.get('/debug-stats', async (req, res) => {
         // Count linked trocos
         const allTrocos = [...assemblies, ...disassemblies];
         for (const troco of allTrocos) {
-            if (!troco.manager_ids) continue;
+            let managerIdsRaw = troco.manager_ids;
+            
+            // Fallback para assemblies onde manager_ids fica em event_parameters
+            if (!managerIdsRaw && troco.event_parameters) {
+                try {
+                    const params = typeof troco.event_parameters === 'string' ? JSON.parse(troco.event_parameters) : troco.event_parameters;
+                    if (params.manager_ids) managerIdsRaw = JSON.stringify(params.manager_ids);
+                } catch(e) {}
+            }
+            
+            if (!managerIdsRaw) continue;
+            
             try {
-                const ids = JSON.parse(troco.manager_ids);
+                const ids = JSON.parse(managerIdsRaw);
                 if (!Array.isArray(ids)) continue;
                 for (const mid of ids) {
                     const stat = statsMap[String(mid)];
@@ -284,9 +295,16 @@ router.get('/stats', async (req, res) => {
 
         // Also count assemblies that have manager_ids but no matching disassembly
         for (const a of assemblies) {
-            if (!a.manager_ids) continue;
+            let managerIdsRaw = a.manager_ids;
+            if (!managerIdsRaw && a.event_parameters) {
+                try {
+                    const params = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                    if (params.manager_ids) managerIdsRaw = JSON.stringify(params.manager_ids);
+                } catch(e) {}
+            }
+            if (!managerIdsRaw) continue;
             let mIds;
-            try { mIds = JSON.parse(a.manager_ids); } catch(e) { continue; }
+            try { mIds = JSON.parse(managerIdsRaw); } catch(e) { continue; }
             if (!Array.isArray(mIds) || mIds.length === 0) continue;
 
             const aEventId = a.event_id || a.event_name;

@@ -276,6 +276,36 @@ router.get('/', async (req, res) => {
                 } catch(e) {}
             }
         });
+        // Fetch managers to attach names
+        try {
+            const managersDb = await db.all('SELECT * FROM managers');
+            const managerMap = {};
+            managersDb.forEach(m => { managerMap[String(m.id)] = m.name; });
+
+            for (let d of disassemblies) {
+                let managerNames = [];
+                let mIdsRaw = d.manager_ids;
+                if (!mIdsRaw && d.event_parameters) {
+                    try {
+                        const params = typeof d.event_parameters === 'string' ? JSON.parse(d.event_parameters) : d.event_parameters;
+                        if (params.manager_ids) mIdsRaw = JSON.stringify(params.manager_ids);
+                    } catch(e) {}
+                }
+                if (mIdsRaw) {
+                    try {
+                        const ids = JSON.parse(mIdsRaw);
+                        if (Array.isArray(ids)) {
+                            managerNames = ids.map(id => managerMap[String(id)]).filter(n => n);
+                        }
+                    } catch(e) {}
+                }
+                if (managerNames.length > 0) {
+                    d.manager_names = managerNames.join(', ');
+                }
+            }
+        } catch (e) {
+            console.error('Erro ao buscar gerentes para histórico:', e);
+        }
 
         res.json(disassemblies);
     } catch (error) {

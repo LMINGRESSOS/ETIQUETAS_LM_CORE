@@ -288,6 +288,37 @@ router.get('/', async (req, res) => {
             });
         }
 
+        // Fetch managers to attach names
+        try {
+            const managersDb = await db.all('SELECT * FROM managers');
+            const managerMap = {};
+            managersDb.forEach(m => { managerMap[String(m.id)] = m.name; });
+
+            for (let a of assemblies) {
+                let managerNames = [];
+                let mIdsRaw = a.manager_ids;
+                if (!mIdsRaw && a.event_parameters) {
+                    try {
+                        const params = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                        if (params.manager_ids) mIdsRaw = JSON.stringify(params.manager_ids);
+                    } catch(e) {}
+                }
+                if (mIdsRaw) {
+                    try {
+                        const ids = JSON.parse(mIdsRaw);
+                        if (Array.isArray(ids)) {
+                            managerNames = ids.map(id => managerMap[String(id)]).filter(n => n);
+                        }
+                    } catch(e) {}
+                }
+                if (managerNames.length > 0) {
+                    a.manager_names = managerNames.join(', ');
+                }
+            }
+        } catch (e) {
+            console.error('Erro ao buscar gerentes para histórico:', e);
+        }
+
         res.json(assemblies);
     } catch (error) {
         console.error('Erro ao listar montagens:', error);

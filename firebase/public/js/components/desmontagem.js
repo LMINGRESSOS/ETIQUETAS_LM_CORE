@@ -276,7 +276,7 @@ const desmontagem = {
                 html += `
                     <tr style="cursor: pointer; background-color: rgba(241, 196, 15, 0.15); border-left: 4px solid var(--warning-color); opacity: 0.9;" onclick="desmontagem.startSpecific('${d.event_name.replace(/'/g, "\\'")}', '${d.event_id || ''}')">
                         <td style="text-align: center;">${formatEventDate(d)}</td>
-                        <td style="text-align: center;"><strong>${d.event_name}</strong><br><small class="text-muted">${d.client_name || 'Não vinculado'}</small></td>
+                        <td style="text-align: center;"><strong>${d.event_name}</strong><br><small class="text-muted" style="color: var(--primary);">${d.client_name || 'Sem Parceiro'} ${d.manager_names ? ' | Gerente: ' + app.escapeHtml(d.manager_names) : ''}</small></td>
                         <td style="text-align: center; color: var(--text-muted);">${labelCount}</td>
                         <td style="text-align: center;">${d.created_by_username || '-'}</td>
                         <td style="text-align: center; color: var(--primary); font-weight: bold;">${dashboard.formatCurrency(d.total_value_to_disassemble)}</td>
@@ -322,7 +322,7 @@ const desmontagem = {
                     <td style="text-align: center;">${formatEventDate(d)}</td>
                     <td style="text-align: center;">
                         <strong>${d.event_name}</strong><br>
-                        <small class="text-muted" style="color: var(--primary);">${d.client_name || 'Não vinculado'}</small>
+                        <small class="text-muted" style="color: var(--primary);">${d.client_name || 'Sem Parceiro'} ${d.manager_names ? ' | Gerente: ' + app.escapeHtml(d.manager_names) : ''}</small>
                         ${missingWarning}
                     </td>
                     <td style="text-align: center;">${labelCount}</td>
@@ -331,7 +331,7 @@ const desmontagem = {
                     <td style="text-align: center;">${statusLabel}</td>
                     <td style="text-align: center; white-space: nowrap;">
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); desmontagem.toggleDisassemblyExpand(event, ${d.id})" title="Detalhamento"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; transition: transform 0.2s; ${isExpanded ? 'transform: rotate(180deg);' : ''}"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
-                        ${!isTotal ? `<button class="btn btn-success" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); desmontagem.forceComplete('${d.id}')" title="Marcar como Concluído"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="20 6 9 17 4 12"></polyline></svg></button>` : ''}
+
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); desmontagem.editDisassembly('${d.id}')" title="Editar Desmontagem"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
                         <button class="btn btn-error" style="padding: 0.3rem;" onclick="event.stopPropagation(); desmontagem.deleteDisassembly('${d.id}')" title="Excluir Desmontagem"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button>
                     </td>
@@ -1100,6 +1100,31 @@ const desmontagem = {
         }
     },
 
+    // Síntese de voz
+    speak(texto) {
+        try {
+            if (!window.speechSynthesis) return;
+
+            // Cancelar fala anterior se ainda estiver falando
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(texto);
+            utterance.lang = 'pt-BR';
+            utterance.rate = 1.2; // um pouco mais rápido para não atrasar
+            utterance.pitch = 1.0;
+            utterance.volume = 1.0;
+
+            // Tentar usar voz em português se disponível
+            const voices = window.speechSynthesis.getVoices();
+            const ptVoice = voices.find(v => v.lang.startsWith('pt')) || null;
+            if (ptVoice) utterance.voice = ptVoice;
+
+            window.speechSynthesis.speak(utterance);
+        } catch (e) {
+            console.error('Erro na síntese de voz:', e);
+        }
+    },
+
     showBlockPopup(matchedLabel) {
         const noteType = matchedLabel.note_type || 'Desconhecido';
         const code = matchedLabel.code || matchedLabel.id || '';
@@ -1156,6 +1181,9 @@ const desmontagem = {
         popup.style.transformOrigin = 'bottom right';
         
         container.appendChild(popup);
+        
+        // Falar o tipo
+        this.speak(noteType);
         
         // Forçar reflow para ativar a transição
         void popup.offsetWidth;

@@ -518,7 +518,7 @@ const montagem = {
                     
                     <td style="text-align: center;">
                         <strong>${a.event_name}</strong>
-                        <br><small class="text-muted" style="color: var(--primary);">${a.client_name || 'Não vinculado'}</small>
+                        <br><small class="text-muted" style="color: var(--primary);">${a.client_name || 'Sem Parceiro'} ${a.manager_names ? ' | Gerente: ' + app.escapeHtml(a.manager_names) : ''}</small>
                     </td>
                     <td style="text-align: center;">${a.created_by_username || '-'}</td>
                     <td style="text-align: center;">${labelCount}</td>
@@ -1160,14 +1160,13 @@ const montagem = {
         app.hideLoading();
     },
 
-    openNovaEtiquetaModal() {
+    novaEtiqueta() {
         if (!this.isScanning) {
             alert('Você precisa iniciar a montagem primeiro.');
             return;
         }
-        if (typeof labelEditor !== 'undefined') {
-            labelEditor.lastEventName = this.eventName;
-            labelEditor.openModal(null, 'montagem');
+        if (typeof etiquetaModule !== 'undefined' && typeof etiquetaModule.openCreateModal === 'function') {
+            etiquetaModule.openCreateModal('montagem', null, this.eventName);
         } else {
             alert('Módulo de criação de etiquetas não carregado.');
         }
