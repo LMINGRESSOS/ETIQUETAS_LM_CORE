@@ -113,15 +113,15 @@ async function printLabel(labelsData) {
         let line2 = `${day}${month}${year}${hours}${minutes}${secs}`;
 
         if (typeStr === 'Moedas' || typeStr === 'Moedas Miúdas') {
-            // Para moedas: código centralizado no lugar do QR code
-            const centerX = 35 + ((widthPx - 35 - 50) / 2);
-            const centerY = qrY + (qrSizePx / 2);
+            // Para moedas: código centralizado no centro da etiqueta
+            const centerX = widthPx / 2;
+            const centerY = heightPx / 2;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.font = 'bold 32px Arial';
-            ctx.fillText(line1, centerX, centerY - 18);
-            ctx.font = 'bold 22px Arial';
-            ctx.fillText(line2, centerX, centerY + 18);
+            ctx.font = 'bold 36px Arial';
+            ctx.fillText(line1, centerX, centerY - 20);
+            ctx.font = 'bold 24px Arial';
+            ctx.fillText(line2, centerX, centerY + 20);
         } else {
             // Para demais tipos: código vertical na lateral direita
             ctx.textAlign = 'left';
