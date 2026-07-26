@@ -603,16 +603,13 @@ const calculoTrocoModule = {
     
     let i3 = 0;
     const exprTotal = exprA + exprB;
-    // Emulates Excel formula: IF(INT(EXPR/15) = EXPR, EXPR, 15*INT(B5/2)) + IF(B5=1,15,0)
-    // Excel evaluates `INT(exprTotal + exprB/15) = exprTotal + exprB` due to parenthesis placement.
-    // This is true only if exprB = 0 and exprTotal is an integer.
-    if (Math.floor(exprA + exprB / 15) === exprA + exprB) {
+    if (Math.floor(exprA + exprB / 10) === exprA + exprB) {
       i3 = exprA + exprB;
     } else {
-      i3 = 15 * Math.floor(b5 / 2);
+      i3 = 10 * Math.floor(b5 / 2);
     }
     if (b5 === 1) {
-      i3 += 15;
+      i3 += 10;
     }
     results.moedasMiudas.qtd = i3;
     results.moedasMiudas.idealR = b4 === 0 ? 0 : i3 / b4;
@@ -720,7 +717,7 @@ const calculoTrocoModule = {
 
     // Mins (H column equivalents * something)
     // Actually the MinR$ is fixed or dependent on I
-    results.moedasMiudas.minR = results.moedasMiudas.qtd / 3;
+    results.moedasMiudas.minR = results.moedasMiudas.qtd / 1;
     results.moeda050.minR = results.moeda050.qtd / 5;
     results.moeda100.minR = results.moeda100.qtd / 50;
     results.nota2.minR = results.nota2.qtd / K.K6;
@@ -731,7 +728,7 @@ const calculoTrocoModule = {
 
     // Apply manual overrides
     const factors = {
-      moedasMiudas: 3,
+      moedasMiudas: 1,
       moeda050: 5,
       moeda100: 50,
       nota2: K.K6,

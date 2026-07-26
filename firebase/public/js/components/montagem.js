@@ -248,7 +248,7 @@ const montagem = {
         return items;
     },
 
-    _renderTypeSummary(items, assemblyId, activeTypeFilter) {
+    _renderTypeSummary(items, assemblyId, activeTypeFilter, boxDataStr) {
         const typeMap = {};
         items.forEach(item => {
             const t = String(item.noteType).toLowerCase();
@@ -257,35 +257,98 @@ const montagem = {
             typeMap[t].total += item.valor;
         });
 
+        // Parse Metas
+        const metas = {};
+        if (boxDataStr) {
+            try {
+                const parsed = JSON.parse(boxDataStr);
+                parsed.forEach(p => {
+                    if (p.tipo && p.blocos !== undefined) {
+                        const t = p.tipo.toLowerCase();
+                        let key = null;
+                        if (t.includes('nota 2') || t === '2') key = '2';
+                        else if (t.includes('nota 5') || t === '5') key = '5';
+                        else if (t.includes('nota 10') || t === '10') key = '10';
+                        else if (t.includes('bloquinho') || t.includes('bloco')) key = 'bloco';
+                        else if (t.includes('moeda') && t.includes('miuda')) key = 'moedas_miudas';
+                        else if (t.includes('moeda')) key = 'moedas';
+                        
+                        if (key) metas[key] = (metas[key] || 0) + (parseFloat(p.blocos) || 0);
+                    }
+                });
+            } catch(e) {}
+        }
+
         const typeConfig = [
             { key: '2',     label: 'Tipo 2',  color: '#3498db' },
             { key: '5',     label: 'Tipo 5',  color: '#9b59b6' },
             { key: '10',    label: 'Tipo 10', color: '#722f37' },
             { key: 'bloco', label: 'Bloco',   color: '#e67e22' },
-            { key: 'moedas',label: 'Moedas',  color: '#f1c40f' }
+            { key: 'moedas',label: 'Moedas',  color: '#f1c40f' },
+            { key: 'moedas_miudas', label: 'Moedas Miúdas', color: '#d35400' }
         ];
 
-        let html = '';
+        let metasHtml = '';
+        let resumoHtml = '';
+
         typeConfig.forEach(tc => {
-            const data = typeMap[tc.key];
-            if (data && data.count > 0) {
+            const data = typeMap[tc.key] || { count: 0, total: 0 };
+            const metaBlocos = metas[tc.key] || 0;
+            
+            // Build metas html if there's a meta or it was scanned
+            if (metaBlocos > 0 || data.count > 0) {
+                let statusMeta = '';
+                let statusColor = '';
+                if (metaBlocos > 0) {
+                    if (data.count === metaBlocos) {
+                        statusMeta = 'Concluiu';
+                        statusColor = 'var(--success-color)';
+                    } else if (data.count < metaBlocos) {
+                        statusMeta = `Faltou ${metaBlocos - data.count}`;
+                        statusColor = 'var(--error-color)';
+                    } else {
+                        statusMeta = `Ultrapassou +${data.count - metaBlocos}`;
+                        statusColor = 'var(--warning-color)';
+                    }
+                } else if (data.count > 0) {
+                     statusMeta = `Adicional +${data.count}`;
+                     statusColor = 'var(--warning-color)';
+                }
+                let statusBg = 'var(--bg-card)';
+                if (statusColor === 'var(--success-color)') statusBg = 'rgba(46, 204, 113, 0.1)';
+                else if (statusColor === 'var(--error-color)') statusBg = 'rgba(231, 76, 60, 0.1)';
+                else if (statusColor === 'var(--warning-color)') statusBg = 'rgba(241, 196, 15, 0.1)';
+
+                if (statusMeta) {
+                     metasHtml += `<div style="display:inline-block; margin-right:1rem; margin-top:0.3rem; font-size:0.85rem; padding: 0.3rem 0.8rem; border-radius: 4px; background: ${statusBg}; border: 1px solid ${statusColor}; border-left: 4px solid ${statusColor};">
+                         <strong style="color:var(--text-primary);">${tc.label}:</strong> Meta ${metaBlocos} 
+                         <span style="color:${statusColor}; font-weight:bold; margin-left: 0.3rem;">(${statusMeta})</span>
+                     </div>`;
+                }
+            }
+
+            // Build resumo html
+            if (data.count > 0) {
                 const isActive = activeTypeFilter === tc.key;
                 const bgColor = isActive ? 'var(--primary)' : 'var(--bg-card)';
                 const textColor = isActive ? '#fff' : 'var(--text-primary)';
                 const borderColor = isActive ? 'var(--primary)' : 'var(--border-color)';
-                const spanBg = isActive ? 'rgba(255,255,255,0.2)' : `${tc.color}22`;
-                const spanText = isActive ? '#fff' : tc.color;
+                const formatLabel = tc.label; // Utiliza o nome original capitalizado
                 
-                html += `<div onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${tc.key}')" style="cursor:pointer; transition: all 0.15s ease; display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: ${bgColor}; color: ${textColor}; padding: 0.3rem 0.7rem; border-radius:6px; border: 1px solid ${borderColor}; border-left:3px solid ${isActive ? '#fff' : tc.color}; font-size:0.85rem;">
-                    <strong>${tc.label}</strong>
-                    <span style="background:${spanBg}; color:${spanText}; padding:0.1rem 0.4rem; border-radius:4px; font-weight:700;">${data.count}</span>
-                    <span style="color:${isActive ? 'rgba(255,255,255,0.7)' : 'var(--text-muted)'};">&bull;</span>
-                    <span style="color:${isActive ? '#fff' : 'var(--success-color)'}; font-weight:600;">${dashboard.formatCurrency(data.total)}</span>
+                resumoHtml += `<div onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${tc.key}')" style="cursor:pointer; transition: all 0.15s ease; display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: ${bgColor}; color: ${textColor}; padding: 0.3rem 0.7rem; border-radius:6px; border: 1px solid ${borderColor}; border-left:3px solid ${isActive ? '#fff' : tc.color}; font-size:0.85rem;">
+                    <strong>${formatLabel} = ${dashboard.formatCurrency(data.total)} (${data.count})</strong>
                 </div>`;
             }
         });
 
-        return html;
+        let finalHtml = '';
+        if (metasHtml) {
+             finalHtml += `<div style="margin-bottom:0.6rem;"><strong style="font-size:0.85rem; color:var(--text-primary);">🎯 Metas do Troco vs Escaneado:</strong><br>${metasHtml}</div>`;
+        }
+        if (resumoHtml) {
+             finalHtml += `<div><strong style="font-size:0.85rem; color:var(--text-primary);">📊 Resumo (Valor e Quantidade):</strong><br>${resumoHtml}</div>`;
+        }
+        return finalHtml;
     },
 
     renderAssemblies() {
@@ -506,17 +569,17 @@ const montagem = {
                     } catch(e) {}
                 }
 
-                // --- Resumo por tipo ---
+                // --- Resumo e Metas por tipo ---
                 const itemsForSummary = activeBoxFilter ? allItems.filter(i => i.boxId === activeBoxFilter) : allItems;
                 const activeTypeFilter = this.assemblyTypeFilter[a.id] || null;
-                const typeSummaryHtml = this._renderTypeSummary(itemsForSummary, a.id, activeTypeFilter);
+                const typeSummaryHtml = this._renderTypeSummary(itemsForSummary, a.id, activeTypeFilter, a.box_data);
                 if (typeSummaryHtml) {
-                    const filterLabel = activeBoxFilter ? ` — Caixa ${activeBoxFilter}` : '';
+                    const filterLabel = activeBoxFilter ? ` (Filtro: Caixa ${activeBoxFilter})` : '';
                     html += `
                         <tr class="row-sub-item" style="background-color: var(--bg-surface);">
                             <td colspan="9" style="padding: 0.5rem 1rem;">
-                                <div style="margin-bottom:0.3rem;"><strong style="font-size:0.85rem; color:var(--text-muted);">Quantidade por Tipo${filterLabel}:</strong></div>
-                                ${activeTypeFilter ? `<div onclick="event.stopPropagation(); montagem.clearTypeFilter(${a.id})" style="cursor:pointer; display:inline-flex; align-items:center; margin-right:1rem; margin-top:0.3rem; background: var(--bg-card); color: var(--text-primary); padding: 0.3rem 0.7rem; border-radius:6px; font-size:0.85rem; transition: all 0.15s ease; border: 1px solid var(--border-color);">📋 <strong>Limpar Filtro</strong></div>` : ''}${typeSummaryHtml}
+                                ${activeTypeFilter ? `<div style="margin-bottom:0.4rem;"><strong style="font-size:0.85rem; color:var(--text-muted);">Filtro Ativo:</strong><div onclick="event.stopPropagation(); montagem.clearTypeFilter(${a.id})" style="cursor:pointer; display:inline-flex; align-items:center; margin-left:0.5rem; background: var(--bg-card); color: var(--text-primary); padding: 0.2rem 0.6rem; border-radius:6px; font-size:0.8rem; transition: all 0.15s ease; border: 1px solid var(--border-color);">📋 <strong>Limpar Filtro</strong></div></div>` : ''}
+                                ${typeSummaryHtml}
                             </td>
                         </tr>
                     `;
@@ -596,9 +659,11 @@ const montagem = {
                     'Nota 10': '#722f37',
                     'Nota 20': '#2ecc71',
                     'Bloquinho': '#e67e22',
-                    'Moedas Miudas': '#f1c40f',
+                    'Moedas Miudas': '#d35400',
+                    'Moedas Miúdas': '#d35400',
                     'Moeda - R$ 0,50': '#f1c40f',
-                    'Moeda - R$ 1,00': '#f1c40f'
+                    'Moeda - R$ 1,00': '#f1c40f',
+                    'Moedas': '#f1c40f'
                 };
 
                 // Mapear nomes do summaryPrevisao para keys da blocagem
@@ -608,7 +673,8 @@ const montagem = {
                     if (t.includes('nota 5') || t === '5') return 'tipo_5';
                     if (t.includes('nota 10') || t === '10') return 'tipo_10';
                     if (t.includes('bloquinho') || t.includes('bloco')) return 'tipo_bloco';
-                    if (t.includes('moeda') || t.includes('miuda')) return 'tipo_moedas';
+                    if (t.includes('moeda') && t.includes('miuda')) return 'tipo_moedas_miudas';
+                    if (t.includes('moeda')) return 'tipo_moedas';
                     return null;
                 };
 
@@ -1289,15 +1355,13 @@ const montagem = {
         
         let bgColor = '#3498db'; // Default blue
         const t = noteType.toLowerCase();
-        if (t.includes('200')) bgColor = '#7f8c8d';
-        else if (t.includes('100')) bgColor = '#3498db';
-        else if (t.includes('50')) bgColor = '#d35400';
-        else if (t.includes('20')) bgColor = '#f39c12';
-        else if (t.includes('10')) bgColor = '#c0392b';
-        else if (t.includes('5')) bgColor = '#8e44ad';
-        else if (t.includes('2')) bgColor = '#2c3e50';
-        else if (t.includes('moeda') || t.includes('miuda')) bgColor = '#f1c40f';
+        
+        if (t === '2' || t.includes('tipo 2')) bgColor = '#3498db';
+        else if (t === '5' || t.includes('tipo 5')) bgColor = '#9b59b6';
+        else if (t === '10' || t.includes('tipo 10')) bgColor = '#722f37';
         else if (t.includes('bloco') || t.includes('bloquinho')) bgColor = '#e67e22';
+        else if (t === 'moedas_miudas' || (t.includes('moeda') && t.includes('miuda'))) bgColor = '#d35400';
+        else if (t === 'moedas' || t.includes('moeda')) bgColor = '#f1c40f';
 
         const countAtual = this.scannedLabels.filter(l => (l.note_type || '').toLowerCase() === t).length;
         const countFormatted = countAtual.toString().padStart(2, '0');
@@ -1469,6 +1533,8 @@ const montagem = {
             texto = 'Bloco';
         } else if (t === 'moedas') {
             texto = 'Moedas';
+        } else if (t === 'moedas_miudas' || t === 'moedas miudas') {
+            texto = 'Moedas Miúdas';
         } else {
             texto = noteType;
         }

@@ -125,7 +125,8 @@ const desmontagem = {
                 if (a.total_value <= 0 || !a.event_name) return false;
                 if (a.is_disassembled) return false;
                 if (a.event_id && disEventIds.has(a.event_id)) return false;
-                if (!a.event_id && disEvents.has(a.event_name.toLowerCase().trim())) return false;
+                // Fallback: checar por nome (cobre desmontagens legadas sem event_id)
+                if (disEvents.has(a.event_name.toLowerCase().trim())) return false;
                 return true;
             });
 
@@ -510,7 +511,8 @@ const desmontagem = {
             { key: '5',     label: 'Tipo 5',  color: '#9b59b6' },
             { key: '10',    label: 'Tipo 10', color: '#722f37' },
             { key: 'bloco', label: 'Bloco',   color: '#e67e22' },
-            { key: 'moedas',label: 'Moedas',  color: '#f1c40f' }
+            { key: 'moedas',label: 'Moedas',  color: '#f1c40f' },
+            { key: 'moedas_miudas',label: 'Moedas Miúdas',  color: '#d35400' }
         ];
 
         let html = '';

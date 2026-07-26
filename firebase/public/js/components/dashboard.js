@@ -9,12 +9,14 @@ const dashboard = {
     deleteGroupId: null, // ID do grupo (lote) sendo deletado
 
     // Mapeia tipo de nota para valor em reais
-    getLabelValue(noteType) {
-        const type = String(noteType).toLowerCase();
+    getLabelValue(type) {
+        if (!type) return 0;
+        type = String(type).toLowerCase();
         if (type === '2') return 200;
         if (type === '5' || type === '10') return 300;
         if (type === 'bloco') return 250;
         if (type === 'moedas' || type === 'moeda') return 50;
+        if (type === 'moedas_miudas' || type === 'moedas miudas') return 10;
         return 0;
     },
 

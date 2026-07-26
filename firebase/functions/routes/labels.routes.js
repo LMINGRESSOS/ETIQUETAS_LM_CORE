@@ -226,9 +226,9 @@ router.post('/', async (req, res) => {
             });
         }
 
-        if (!['2', '5', '10', 'bloco', 'moedas'].includes(note_type)) {
+        if (note_type && !['2', '5', '10', 'bloco', 'moedas', 'moedas_miudas'].includes(note_type)) {
             return res.status(400).json({
-                error: 'note_type deve ser 2, 5, 10, bloco ou moedas'
+                error: 'note_type deve ser 2, 5, 10, bloco, moedas ou moedas_miudas'
             });
         }
         

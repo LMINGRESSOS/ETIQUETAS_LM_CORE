@@ -14,6 +14,7 @@ const etiquetaModule = {
         if (type === '5' || type === '10') return 300;
         if (type === 'bloco') return 250;
         if (type === 'moedas' || type === 'moeda') return 50;
+        if (type === 'moedas_miudas' || type === 'moedas miudas') return 10;
         return 0;
     },
 

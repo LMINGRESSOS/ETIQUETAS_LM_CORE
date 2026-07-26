@@ -4,8 +4,9 @@ const blocagem = {
         '2':     { label: 'Tipo 2',    key: 'tipo_2',     color: '#3498db' },
         '5':     { label: 'Tipo 5',    key: 'tipo_5',     color: '#9b59b6' },
         '10':    { label: 'Tipo 10',   key: 'tipo_10',    color: '#722f37' },
-        'bloco': { label: 'Bloco',     key: 'tipo_bloco', color: '#e67e22' },
-        'moedas':{ label: 'Moedas',    key: 'tipo_moedas',color: '#f1c40f' }
+        'bloco': { label: 'Bloco (250)', key: 'tipo_bloco',color: '#9b59b6' },
+        'moedas':{ label: 'Moedas',    key: 'tipo_moedas',color: '#f1c40f' },
+        'moedas_miudas':{ label: 'Moedas Miúdas', key: 'tipo_moedas_miudas', color: '#d35400' }
     },
 
     currentMonth: '',
@@ -192,10 +193,6 @@ const blocagem = {
                     const sheet = workbook.Sheets[workbook.SheetNames[0]];
                     const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
 
-                    // Esperado:
-                    // Header (linha 0): Mês, Tipo 2, Tipo 5, Tipo 10, Bloco
-                    // Linhas seguintes: 2026-01, 100, 50, 10, 5
-
                     const headerMap = {};
                     const headerRow = rows[0];
                     if (!headerRow) return resolve([]);
@@ -207,6 +204,7 @@ const blocagem = {
                         else if (colName === '5' || colName === 'tipo 5') headerMap.tipo_5 = i;
                         else if (colName === '10' || colName === 'tipo 10') headerMap.tipo_10 = i;
                         else if (colName === 'bloco' || colName.includes('bloco')) headerMap.tipo_bloco = i;
+                        else if (colName === 'moedas_miudas' || colName.includes('miuda')) headerMap.tipo_moedas_miudas = i;
                         else if (colName === 'moedas' || colName.includes('moeda')) headerMap.tipo_moedas = i;
                     }
 
@@ -223,7 +221,6 @@ const blocagem = {
                         let monthVal = String(row[headerMap.month]).trim();
                         if (!monthVal) continue;
 
-                        // Aceita YYYY-MM ou MM/YYYY
                         let month = null;
                         if (/^\d{4}-\d{2}$/.test(monthVal)) {
                             month = monthVal;
@@ -231,7 +228,7 @@ const blocagem = {
                             const [mm, yyyy] = monthVal.split('/');
                             month = `${yyyy}-${mm}`;
                         } else {
-                            continue; // formato de mês inválido
+                            continue;
                         }
 
                         const tipo_2 = parseInt(row[headerMap.tipo_2]) || 0;
@@ -239,11 +236,30 @@ const blocagem = {
                         const tipo_10 = parseInt(row[headerMap.tipo_10]) || 0;
                         const tipo_bloco = parseInt(row[headerMap.tipo_bloco]) || 0;
                         const tipo_moedas = parseInt(row[headerMap.tipo_moedas]) || 0;
+                        const tipo_moedas_miudas = parseInt(row[headerMap.tipo_moedas_miudas]) || 0;
 
-                        if (tipo_2 > 0 || tipo_5 > 0 || tipo_10 > 0 || tipo_bloco > 0 || tipo_moedas > 0) {
-                            previsoes.push({ month, tipo_2, tipo_5, tipo_10, tipo_bloco, tipo_moedas });
+                        if (tipo_2 > 0 || tipo_5 > 0 || tipo_10 > 0 || tipo_bloco > 0 || tipo_moedas > 0 || tipo_moedas_miudas > 0) {
+                            previsoes.push({ month, tipo_2, tipo_5, tipo_10, tipo_bloco, tipo_moedas, tipo_moedas_miudas });
                         }
                     }
+
+                    // Montar linhas da planilha (com cabeçalho)
+                    const wsData = [
+                        ['Mês', 'Tipo 2', 'Tipo 5', 'Tipo 10', 'Bloco', 'Moedas', 'Moedas Miúdas']
+                    ];
+                    
+                    // Converter previsões em formato para planilha
+                    previsoes.forEach(p => {
+                        wsData.push([
+                            p.month,
+                            p.tipo_2 || 0,
+                            p.tipo_5 || 0,
+                            p.tipo_10 || 0,
+                            p.tipo_bloco || 0,
+                            p.tipo_moedas || 0,
+                            p.tipo_moedas_miudas || 0
+                        ]);
+                    });
 
                     resolve(previsoes);
                 } catch (err) {

@@ -58,6 +58,8 @@ async function printLabel(labelsData) {
         let typeStr = String(labelData.note_type);
         if (typeStr.toLowerCase() === 'moedas') {
             typeStr = 'Moedas';
+        } else if (typeStr.toLowerCase() === 'moedas_miudas') {
+            typeStr = 'Moedas Miúdas';
         }
         ctx.font = 'bold 26px Arial';
         
@@ -74,6 +76,12 @@ async function printLabel(labelsData) {
         // QR Code positioning (shared variables)
         const qrSizePx = mmToPx(32);
         const qrY = heightPx * 0.04;
+        
+        // Disable QR Code for Moedas
+        if (typeStr === 'Moedas' || typeStr === 'Moedas Miúdas') {
+            displayCode = null;
+        }
+
         // Generate QR Code
         if (displayCode) {
             try {
@@ -136,6 +144,8 @@ async function printLabel(labelsData) {
             valueText = "R$ 250,00";
         } else if (type === 'moedas') {
             valueText = "R$ 50,00";
+        } else if (type === 'moedas_miudas') {
+            valueText = "R$ 10,00";
         }
 
         if (valueText) {

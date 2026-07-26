@@ -116,10 +116,11 @@ const app = {
 
             const tipos = [
                 { key: 'tipo_2',     type: '2',     label: 'Tipo 2',  color: '#3498db' },
-                { key: 'tipo_5',     type: '5',     label: 'Tipo 5',  color: '#e74c3c' },
-                { key: 'tipo_10',    type: '10',    label: 'Tipo 10', color: '#2ecc71' },
-                { key: 'tipo_bloco', type: 'bloco', label: 'Bloco',   color: '#9b59b6' },
-                { key: 'tipo_moedas',type: 'moedas',label: 'Moedas',  color: '#f1c40f' }
+                { key: 'tipo_5',     type: '5',     label: 'Tipo 5',  color: '#9b59b6' },
+                { key: 'tipo_10',    type: '10',    label: 'Tipo 10', color: '#722f37' },
+                { key: 'tipo_bloco', type: 'bloco', label: 'Bloco',   color: '#e67e22' },
+                { key: 'tipo_moedas',type: 'moedas',label: 'Moedas',  color: '#f1c40f' },
+                { key: 'tipo_moedas_miudas',type: 'moedas_miudas',label: 'Moedas Miúdas', color: '#d35400' }
             ];
 
             const alertas = [];
@@ -148,15 +149,8 @@ const app = {
         const monthLabel = `${months[parseInt(m) - 1]} ${year}`;
 
         let html = '';
-        const colorMap = {
-            'Tipo 2': '#3498db',
-            'Tipo 5': '#9b59b6',
-            'Tipo 10': '#722f37',
-            'Bloco': '#e67e22',
-            'Moedas': '#f1c40f'
-        };
         alertas.forEach(a => {
-            const color = colorMap[a.label] || 'var(--warning-color)';
+            const color = a.color || 'var(--warning-color)';
             html += `
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0.6rem; background: var(--bg-secondary); border-radius: 8px; margin-bottom: 0.4rem; border-left: 3px solid ${color}; font-size: 0.95rem;">
                     <strong style="color: ${color};">${a.label}</strong>

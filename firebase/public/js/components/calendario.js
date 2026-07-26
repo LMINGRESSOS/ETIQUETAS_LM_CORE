@@ -12,7 +12,7 @@ const calendario = {
         '10': 300,
         'bloco': 250,
         'moedas': 50,
-        'moedas_miudas': 15
+        'moedas_miudas': 10
     },
 
     async copyBankRequest() {
@@ -89,7 +89,7 @@ Grato pela atenção`;
         '10': 'Nota 10 reais (R$ 300)',
         'bloco': 'Bloco (R$ 250)',
         'moedas': 'Moedas ( 1 ou 0,50 centavos) (R$ 50)',
-        'moedas_miudas': 'Moedas ( 10 ou 0,05 centavos) (R$ 15)'
+        'moedas_miudas': 'Moedas ( 10 ou 0,05 centavos) (R$ 10)'
     },
 
     TEXT_MAPPING: {

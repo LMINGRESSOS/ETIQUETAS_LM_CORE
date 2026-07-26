@@ -247,8 +247,8 @@ const mainDashboard = {
                     });
                     let metasAtingidas = 0;
                     let checkboxesHtml = '';
-                    const labelMap = { '2': 'Tipo 2', '5': 'Tipo 5', '10': 'Tipo 10', 'bloco': 'Bloco', 'moedas': 'Moedas' };
-                    const colorMap = { '2': '#3498db', '5': '#9b59b6', '10': '#722f37', 'bloco': '#e67e22', 'moedas': '#f1c40f' };
+                    const labelMap = { '2': 'Tipo 2', '5': 'Tipo 5', '10': 'Tipo 10', 'bloco': 'Bloco', 'moedas': 'Moedas', 'moedas_miudas': 'Moedas Miúdas' };
+                    const colorMap = { '2': '#3498db', '5': '#9b59b6', '10': '#722f37', 'bloco': '#e67e22', 'moedas': '#f1c40f', 'moedas_miudas': '#d35400' };
                     tiposValidos.forEach(tipo => {
                         const chavePrevisao = tipo === 'bloco' ? 'tipo_bloco' : (tipo === 'moedas' ? 'tipo_moedas' : `tipo_${tipo}`);
                         const valorMeta = Number(previsao[chavePrevisao]) || 0;
@@ -327,10 +327,10 @@ const mainDashboard = {
         
         let reutilizadas = 0;
         let novas = 0;
-        let bReut = { 'Nota 2': 0, 'Nota 5': 0, 'Nota 10': 0, 'Bloco': 0, 'Moedas': 0 };
-        let bNovas = { 'Nota 2': 0, 'Nota 5': 0, 'Nota 10': 0, 'Bloco': 0, 'Moedas': 0 };
+        let bReut = { 'Nota 2': 0, 'Nota 5': 0, 'Nota 10': 0, 'Bloco': 0, 'Moedas': 0, 'Moedas Miúdas': 0 };
+        let bNovas = { 'Nota 2': 0, 'Nota 5': 0, 'Nota 10': 0, 'Bloco': 0, 'Moedas': 0, 'Moedas Miúdas': 0 };
         
-        let v2 = 0, v5 = 0, v10 = 0, vBloco = 0, vMoedas = 0;
+        let v2 = 0, v5 = 0, v10 = 0, vBloco = 0, vMoedas = 0, vMoedasMiudas = 0;
         
         try {
             const dates = this.getDatesFromFilter();
@@ -339,19 +339,20 @@ const mainDashboard = {
                 const labels = await response.json();
                 labels.forEach(l => {
                     const typeRaw = String(l.note_type).toLowerCase();
-                    const tDisp = typeRaw === '2' ? 'Nota 2' :
+                    const typeLabel = typeRaw === '2' ? 'Nota 2' :
                                   typeRaw === '5' ? 'Nota 5' :
                                   typeRaw === '10' ? 'Nota 10' :
                                   typeRaw === 'bloco' ? 'Bloco' :
-                                  typeRaw === 'moedas' ? 'Moedas' : 'Outros';
+                                  typeRaw === 'moedas' ? 'Moedas' : 
+                                  (typeRaw === 'moedas_miudas' || typeRaw === 'moedas miudas') ? 'Moedas Miúdas' : 'Outros';
 
                     // Tally Reutilizacao
                     if (String(l.status).toLowerCase() === 'em reutilizacao') {
                         reutilizadas++;
-                        if (tDisp !== 'Outros') bReut[tDisp] = (bReut[tDisp] || 0) + 1;
+                        if (typeLabel !== 'Outros') bReut[typeLabel] = (bReut[typeLabel] || 0) + 1;
                     } else {
                         novas++;
-                        if (tDisp !== 'Outros') bNovas[tDisp] = (bNovas[tDisp] || 0) + 1;
+                        if (typeLabel !== 'Outros') bNovas[typeLabel] = (bNovas[typeLabel] || 0) + 1;
                     }
                     
                     // Tally Financeiro
@@ -360,7 +361,8 @@ const mainDashboard = {
                     else if (type === '5') v5 += 300;
                     else if (type === '10') v10 += 300;
                     else if (type === 'bloco') vBloco += 250;
-                    else if (type === 'moedas') vMoedas += 0;
+                    else if (type === 'moedas') vMoedas += 50;
+                    else if (type === 'moedas_miudas' || type === 'moedas miudas') vMoedasMiudas += 10;
                 });
             }
         } catch(e) { console.error("Erro ao buscar dados dos gráficos", e); }
@@ -442,10 +444,10 @@ const mainDashboard = {
             this.chartFinanceiro = new Chart(ctxFin, {
                 type: 'doughnut',
                 data: {
-                    labels: ['Nota 2', 'Nota 5', 'Nota 10', 'Bloco'],
+                    labels: ['Nota 2', 'Nota 5', 'Nota 10', 'Bloco', 'Moedas', 'Moedas Miúdas'],
                     datasets: [{
-                        data: [v2, v5, v10, vBloco],
-                        backgroundColor: ['#3498db', '#9b59b6', '#722f37', '#e67e22']
+                        data: [v2, v5, v10, vBloco, vMoedas, vMoedasMiudas],
+                        backgroundColor: ['#3498db', '#9b59b6', '#722f37', '#e67e22', '#f1c40f', '#d35400']
                     }]
                 },
                 plugins: typeof ChartDataLabels !== 'undefined' ? [ChartDataLabels] : [],
