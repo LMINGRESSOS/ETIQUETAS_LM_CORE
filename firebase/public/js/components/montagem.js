@@ -1050,6 +1050,7 @@ const montagem = {
 
                 this.updateTable();
                 this.renderLooseChangeEntries();
+                this.updateMetaUI(); // Garante que a UI de metas atualize com os labels carregados
                 this.initScanner();
                 app.hideLoading();
 
@@ -2397,7 +2398,12 @@ const montagem = {
             const isTrocoAvulso = meta.tipo.toLowerCase() === 'moedas miudas';
             let qtdAtual = 0;
             if (isTrocoAvulso) {
-                qtdAtual = trocoAvulsoValor; 
+                const scannedMoedasMiudasCount = this.scannedLabels.filter(l => {
+                    const tipoLabel = String(l.note_type).toLowerCase();
+                    return tipoLabel === 'moedas_miudas' || tipoLabel === 'moedas miudas';
+                }).length;
+                const scannedMoedasMiudasValue = scannedMoedasMiudasCount * (typeof dashboard !== 'undefined' ? dashboard.getLabelValue('moedas_miudas') : 10);
+                qtdAtual = trocoAvulsoValor + scannedMoedasMiudasValue; 
             } else {
                 qtdAtual = this.scannedLabels.filter(l => {
                     const tipoLabel = String(l.note_type).toLowerCase();
@@ -2793,7 +2799,7 @@ const montagem = {
         }
     },
 
-    changeClient() {
+    async changeClient() {
         const select = document.getElementById('montagemClientSelect');
         if (!select) return;
         this.editingClientId = select.value || null;
@@ -2801,6 +2807,27 @@ const montagem = {
             this.editingClientName = select.options[select.selectedIndex].text;
         } else {
             this.editingClientName = null;
+        }
+
+        if (this.editingId) {
+            try {
+                await app.apiRequest(`/api/assemblies/${this.editingId}/client`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({
+                        client_id: this.editingClientId,
+                        client_name: this.editingClientName
+                    })
+                });
+                // Update history data cache
+                const a = this.historyData.find(x => String(x.id) === String(this.editingId));
+                if (a) {
+                    a.client_id = this.editingClientId;
+                    a.client_name = this.editingClientName;
+                }
+                this.renderAssemblies();
+            } catch (e) {
+                console.error('Erro ao vincular parceiro:', e);
+            }
         }
     }
 };

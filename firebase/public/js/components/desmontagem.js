@@ -1483,9 +1483,19 @@ const desmontagem = {
             });
             const typeEntries = Object.entries(typeCounts).sort((a, b) => b[1].value - a[1].value);
             if (typeEntries.length > 0) {
+                const getColor = (t) => {
+                    const norm = String(t).toLowerCase();
+                    if (norm === '2') return '#3498db';
+                    if (norm === '5') return '#9b59b6';
+                    if (norm === '10') return '#722f37';
+                    if (norm === 'bloco') return '#e67e22';
+                    if (norm === 'moedas') return '#f1c40f';
+                    if (norm === 'moedas_miudas' || norm === 'moedas miúdas') return '#d35400';
+                    return 'var(--primary)';
+                };
                 typeSummaryEl.innerHTML = typeEntries.map(([type, data]) => 
-                    `<span style="background:var(--bg-tertiary);padding:0.15rem 0.5rem;border-radius:4px;border:1px solid var(--border-color);white-space:nowrap;">
-                        <strong>Tipo ${type}</strong> = ${dashboard.formatCurrency(data.value)} <span style="color:var(--text-muted);">(${data.count})</span>
+                    `<span style="background:var(--bg-tertiary);padding:0.2rem 0.6rem;border-radius:4px;border:1px solid var(--border-color);white-space:nowrap;border-left:3px solid ${getColor(type)};">
+                        <strong style="color:${getColor(type)};">Tipo ${type}</strong> = ${dashboard.formatCurrency(data.value)} <span style="color:var(--text-muted);">(${data.count})</span>
                     </span>`
                 ).join('');
             } else {

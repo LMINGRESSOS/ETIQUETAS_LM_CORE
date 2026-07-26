@@ -109,6 +109,30 @@ router.put('/:id', async (req, res) => {
     }
 });
 
+// Atualizar apenas o cliente da montagem
+router.patch('/:id/client', async (req, res) => {
+    try {
+        const id = req.params.id;
+        const { client_id, client_name } = req.body;
+        
+        await db.run(
+            'UPDATE assemblies SET client_id = ?, client_name = ? WHERE id = ?',
+            [client_id || null, client_name || null, id]
+        );
+
+        // Registrar log de auditoria
+        await db.run(
+            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+            [req.user.id, 'update_client', 'assembly', id, JSON.stringify({ client_id, client_name })]
+        );
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Erro ao atualizar cliente da montagem:', error);
+        res.status(500).json({ error: 'Erro ao atualizar cliente da montagem' });
+    }
+});
+
 // Deletar uma montagem
 router.delete('/:id', async (req, res) => {
     try {
