@@ -112,24 +112,37 @@ async function printLabel(labelsData) {
         const secs = String(timeObj.getSeconds()).padStart(2, '0');
         let line2 = `${day}${month}${year}${hours}${minutes}${secs}`;
 
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
+        if (typeStr === 'Moedas' || typeStr === 'Moedas Miúdas') {
+            // Para moedas: código centralizado no lugar do QR code
+            const centerX = 35 + ((widthPx - 35 - 50) / 2);
+            const centerY = qrY + (qrSizePx / 2);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = 'bold 32px Arial';
+            ctx.fillText(line1, centerX, centerY - 18);
+            ctx.font = 'bold 22px Arial';
+            ctx.fillText(line2, centerX, centerY + 18);
+        } else {
+            // Para demais tipos: código vertical na lateral direita
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
 
-        // Line 1: ID + User ID (closer to QR)
-        ctx.save();
-        ctx.translate(widthPx - 32, qrY);
-        ctx.rotate(Math.PI / 2);
-        ctx.font = 'bold 30px Arial';
-        ctx.fillText(line1, 0, 0);
-        ctx.restore();
+            // Line 1: ID + User ID (closer to QR)
+            ctx.save();
+            ctx.translate(widthPx - 32, qrY);
+            ctx.rotate(Math.PI / 2);
+            ctx.font = 'bold 30px Arial';
+            ctx.fillText(line1, 0, 0);
+            ctx.restore();
 
-        // Line 2: Date + Time + Seconds (near right edge)
-        ctx.save();
-        ctx.translate(widthPx - 10, qrY);
-        ctx.rotate(Math.PI / 2);
-        ctx.font = 'bold 20px Arial';
-        ctx.fillText(line2, 0, 0);
-        ctx.restore();
+            // Line 2: Date + Time + Seconds (near right edge)
+            ctx.save();
+            ctx.translate(widthPx - 10, qrY);
+            ctx.rotate(Math.PI / 2);
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText(line2, 0, 0);
+            ctx.restore();
+        }
         
         ctx.restore();
         ctx.fillStyle = '#000000';
