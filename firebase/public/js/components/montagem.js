@@ -953,22 +953,31 @@ const montagem = {
                 // Restauramos a quantidade original de caixas para que as etiquetas com box > 0 caiam na caixa certa
                 this.boxCount = a.box_count || 0;
                 
-                // Fetch full label objects for the scanned_labels IDs
-                const labelIds = JSON.parse(a.scanned_labels || '[]');
+                // Fetch full label objects from pre-enriched backend data
+                const enrichedData = a.scanned_labels_data || [];
                 this.scannedLabels = [];
                 this.totalValue = 0;
 
-                let actualIds = labelIds.map(lid => typeof lid === 'object' ? lid.id : lid).filter(id => id > 0);
-                let allLabels = [];
-                
-                if (actualIds.length > 0) {
-                    const labelsRes = await app.apiRequest(`/api/labels?ids=${actualIds.join(',')}`);
-                    if (labelsRes.ok) {
-                        allLabels = await labelsRes.json();
+                if (enrichedData.length > 0) {
+                    this.scannedLabels = enrichedData.map(lbl => ({
+                        ...lbl,
+                        isLoaded: true,
+                        isLoadedFromCurrentEdit: true
+                    }));
+                    this.totalValue = this.scannedLabels.reduce((sum, l) => sum + dashboard.getLabelValue(l.note_type), 0);
+                } else {
+                    const labelIds = JSON.parse(a.scanned_labels || '[]');
+                    let actualIds = labelIds.map(lid => typeof lid === 'object' ? lid.id : lid).filter(id => id !== null && id !== undefined && String(id).trim() !== '');
+                    let allLabels = [];
+                    
+                    if (actualIds.length > 0) {
+                        const labelsRes = await app.apiRequest(`/api/labels?ids=${actualIds.join(',')}`);
+                        if (labelsRes.ok) {
+                            allLabels = await labelsRes.json();
+                        }
                     }
-                }
-                
-                for (const lid of labelIds) {
+                    
+                    for (const lid of labelIds) {
                         const actualId = typeof lid === 'object' ? lid.id : lid;
                         const boxId = typeof lid === 'object' ? (lid.box || 1) : 1;
                         
@@ -979,6 +988,7 @@ const montagem = {
                             this.totalValue += dashboard.getLabelValue(lbl.note_type);
                         }
                     }
+                }
                 // Carregar troco avulso como entradas
                 const savedLooseChange = parseFloat(a.loose_change) || 0;
                 this.looseChangeEntries = [];
@@ -1291,7 +1301,7 @@ const montagem = {
             if (this.scannedLabels.some(l => String(l.code).toLowerCase() === code.toLowerCase() || String(l.id) === code)) {
                 if (rawCodes.length === 1) {
                     this.playWarningBeep();
-                    this.showErrorPopup(`A etiqueta já foi lida!`);
+                    this.showErrorPopup(`A etiqueta já foi lida nesta montagem!`);
                 }
                 continue;
             }
@@ -1583,7 +1593,7 @@ const montagem = {
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(freq, time);
                 
-                gainNode.gain.setValueAtTime(0.1, time);
+                gainNode.gain.setValueAtTime(0.15, time);
                 gainNode.gain.exponentialRampToValueAtTime(0.001, time + duration);
                 
                 osc.connect(gainNode);
@@ -1594,8 +1604,9 @@ const montagem = {
             };
 
             const now = ctx.currentTime;
-            playTone(now, 400, 0.1);
-            playTone(now + 0.15, 300, 0.2);
+            playTone(now, 1200, 0.1);
+            playTone(now + 0.12, 1500, 0.1);
+            playTone(now + 0.24, 1500, 0.15);
         } catch (e) {
             // fallback
         }
@@ -1624,8 +1635,8 @@ const montagem = {
             };
 
             const now = ctx.currentTime;
-            playTone(now, 150, 0.15);
-            playTone(now + 0.2, 120, 0.25);
+            playTone(now, 300, 0.15);
+            playTone(now + 0.2, 150, 0.25);
         } catch (e) {
             // fallback
         }

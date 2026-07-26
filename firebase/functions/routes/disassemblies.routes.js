@@ -312,6 +312,62 @@ router.delete('/:id', async (req, res) => {
     }
 });
 
+// Forçar conclusão de uma desmontagem (Legado)
+router.patch('/:id/complete', async (req, res) => {
+    try {
+        const id = req.params.id;
+        
+        await db.run(
+            'UPDATE disassemblies SET is_total = 1 WHERE id = ?',
+            [id]
+        );
+
+        // Atualizar status das etiquetas no Firestore se necessário
+        const disassembly = await db.get('SELECT event_name, scanned_labels FROM disassemblies WHERE id = ?', [id]);
+        if (disassembly && disassembly.event_name) {
+            const event_name = disassembly.event_name;
+            try {
+                // Como foi concluída, o que não foi bipado vira consumida
+                const assemblies = await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                const allAssembledIds = new Set();
+                for (const a of assemblies) {
+                    try {
+                        const labels = JSON.parse(a.scanned_labels);
+                        labels.forEach(l => { allAssembledIds.add(Number(typeof l === 'object' ? l.id : l)); });
+                    } catch(e) {}
+                }
+
+                const disassembliesList = await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                const disassembledIds = new Set();
+                for (const d of disassembliesList) {
+                    try {
+                        const labels = JSON.parse(d.scanned_labels);
+                        labels.forEach(l => { disassembledIds.add(Number(typeof l === 'object' ? l.id : l)); });
+                    } catch(e) {}
+                }
+
+                for (const assembledId of allAssembledIds) {
+                    if (!disassembledIds.has(assembledId)) {
+                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                    }
+                }
+            } catch(e) {
+                console.error('Erro ao marcar etiquetas como consumidas no force-complete:', e);
+            }
+        }
+
+        await db.run(
+            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+            [req.user.id, 'update', 'disassembly', id, JSON.stringify({ action: 'force_complete' })]
+        );
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Erro ao forçar conclusão:', error);
+        res.status(500).json({ error: 'Erro ao forçar conclusão' });
+    }
+});
+
 
 // Editar uma desmontagem
 router.put('/:id', async (req, res) => {

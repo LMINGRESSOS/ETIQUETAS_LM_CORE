@@ -101,8 +101,20 @@ router.use(authService.authMiddleware.bind(authService));
 router.get('/managers', async (req, res) => {
     try {
         const managers = await db.all("SELECT * FROM managers WHERE status = 'active'");
-        managers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-        res.json(managers);
+        
+        // Deduplicar pelo nome (ignorando maiúsculas/minúsculas)
+        const uniqueManagersMap = new Map();
+        managers.forEach(m => {
+            const nameKey = (m.name || '').trim().toUpperCase();
+            if (!uniqueManagersMap.has(nameKey)) {
+                uniqueManagersMap.set(nameKey, m);
+            }
+        });
+        
+        const uniqueManagers = Array.from(uniqueManagersMap.values());
+        uniqueManagers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        
+        res.json(uniqueManagers);
     } catch (error) {
         console.error('Erro ao buscar gerentes:', error);
         res.status(500).json({ error: 'Erro ao buscar gerentes' });
