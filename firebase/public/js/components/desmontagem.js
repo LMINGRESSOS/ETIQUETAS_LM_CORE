@@ -1208,7 +1208,7 @@ const desmontagem = {
                 osc.type = 'sine';
                 osc.frequency.setValueAtTime(freq, time);
                 
-                gainNode.gain.setValueAtTime(0.1, time);
+                gainNode.gain.setValueAtTime(0.15, time);
                 gainNode.gain.exponentialRampToValueAtTime(0.001, time + duration);
                 
                 osc.connect(gainNode);
@@ -1219,8 +1219,9 @@ const desmontagem = {
             };
 
             const now = ctx.currentTime;
-            playTone(now, 400, 0.1);
-            playTone(now + 0.15, 300, 0.2);
+            playTone(now, 1200, 0.1);
+            playTone(now + 0.12, 1500, 0.1);
+            playTone(now + 0.24, 1500, 0.15);
         } catch (e) {
             // fallback
         }
