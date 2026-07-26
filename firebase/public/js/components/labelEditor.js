@@ -504,6 +504,15 @@ const labelEditor = {
                 if (typeof etiquetaModule !== 'undefined') {
                     etiquetaModule.loadLabels();
                 }
+
+                // Perguntar se deseja criar outra etiqueta (apenas para criação, não edição)
+                if (!wasEditing) {
+                    setTimeout(() => {
+                        if (confirm('Etiqueta criada com sucesso!\n\nDeseja criar outra etiqueta?')) {
+                            this.openModal(null, this.sourceModule || 'desmontagem');
+                        }
+                    }, 300);
+                }
             } else {
                 const errorData = await response.json();
                 utils.showError('labelFormError', errorData.error || 'Erro ao salvar etiqueta');

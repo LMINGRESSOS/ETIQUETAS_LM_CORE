@@ -181,11 +181,11 @@ router.put('/managers/:id', async (req, res) => {
     }
 });
 
-// Inativar um gerente (soft delete)
+// Remover um gerente (hard delete)
 router.delete('/managers/:id', async (req, res) => {
     const { id } = req.params;
     try {
-        await db.run("UPDATE managers SET status = 'inactive' WHERE id = ?", [id]);
+        await db.run("DELETE FROM managers WHERE id = ?", [id]);
         res.json({ success: true });
     } catch (error) {
         console.error('Erro ao remover gerente:', error);
