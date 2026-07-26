@@ -105,7 +105,7 @@ router.post('/auto-close-partials', async (req, res) => {
 // Salvar uma desmontagem
 router.post('/', async (req, res) => {
     try {
-        const { event_name, total_value, loose_change, scanned_labels, justification, is_total } = req.body;
+        const { event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
@@ -113,11 +113,12 @@ router.post('/', async (req, res) => {
 
         const scannedLabelsJson = JSON.stringify(scanned_labels);
         const looseChangeVal = parseFloat(loose_change) || 0;
+        const managerIdsJson = manager_ids && manager_ids.length > 0 ? JSON.stringify(manager_ids) : null;
 
         const result = await db.run(
-            `INSERT INTO disassemblies (event_name, total_value, loose_change, scanned_labels, justification, is_total, created_at, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
-            [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, req.user.id]
+            `INSERT INTO disassemblies (event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, created_at, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+            [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id]
         );
 
         const disassemblyId = result.id || result.lastID;
@@ -403,7 +404,7 @@ router.patch('/:id/complete', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const id = req.params.id;
-        const { event_name, total_value, loose_change, scanned_labels, justification, is_total } = req.body;
+        const { event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
@@ -414,12 +415,13 @@ router.put('/:id', async (req, res) => {
 
         const scannedLabelsJson = JSON.stringify(scanned_labels);
         const looseChangeVal = parseFloat(loose_change) || 0;
+        const managerIdsJson = manager_ids && manager_ids.length > 0 ? JSON.stringify(manager_ids) : null;
 
         await db.run(
             `UPDATE disassemblies 
-             SET event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, created_by = ? 
+             SET event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, created_by = ? 
              WHERE id = ?`,
-            [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, req.user.id, id]
+            [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id, id]
         );
 
         // Registrar log de auditoria
