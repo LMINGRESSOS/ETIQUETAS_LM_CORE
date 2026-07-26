@@ -664,6 +664,51 @@ const desmontagem = {
         }
     },
 
+    _showManagerModal() {
+        return new Promise((resolve) => {
+            // Remove modal anterior se existir
+            const old = document.getElementById('managerConclusionModal');
+            if (old) old.remove();
+
+            const overlay = document.createElement('div');
+            overlay.id = 'managerConclusionModal';
+            overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:10000;display:flex;align-items:center;justify-content:center;';
+
+            const modal = document.createElement('div');
+            modal.style.cssText = 'background:var(--bg-card, #1e1e1e);border-radius:12px;padding:1.5rem;max-width:400px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.5);border:1px solid var(--border-color, #333);';
+
+            modal.innerHTML = `
+                <h3 style="margin:0 0 0.5rem 0;color:var(--text-color, #fff);">👤 Gerente Responsável</h3>
+                <p style="margin:0 0 1rem 0;color:var(--text-muted, #aaa);font-size:0.9rem;">Selecione o gerente responsável pela desmontagem (opcional):</p>
+                <div id="managerConclusionSelect" style="margin-bottom:1rem;"></div>
+                <div style="display:flex;gap:0.5rem;justify-content:flex-end;">
+                    <button id="managerConclusionCancel" class="btn btn-secondary" style="padding:0.5rem 1rem;">Cancelar</button>
+                    <button id="managerConclusionConfirm" class="btn btn-primary" style="padding:0.5rem 1rem;">Confirmar</button>
+                </div>
+            `;
+
+            overlay.appendChild(modal);
+            document.body.appendChild(overlay);
+
+            // Renderizar o seletor de gerentes
+            this.populateManagersSelect('managerConclusionSelect', this.activeManagerIds || []);
+
+            document.getElementById('managerConclusionConfirm').onclick = () => {
+                const select = document.getElementById('managerConclusionSelect');
+                const ids = select && typeof select.getSelectedIds === 'function'
+                    ? select.getSelectedIds().map(id => String(id))
+                    : [];
+                overlay.remove();
+                resolve(ids);
+            };
+
+            document.getElementById('managerConclusionCancel').onclick = () => {
+                overlay.remove();
+                resolve(null);
+            };
+        });
+    },
+
     async confirmStart() {
         const select = document.getElementById('desmontagemEventSelect');
         const input = select ? select.value : '';
@@ -1383,10 +1428,10 @@ const desmontagem = {
                 // Dispara o prompt se atingir o montado e ainda não tiver perguntado para este valor exato
                 if (finalTotal >= montadoTotalValue && finalTotal !== this.promptedConclusionTotal) {
                     this.promptedConclusionTotal = finalTotal;
-                    // Auto-concluir ou apenas mostrar uma mensagem sem travar?
-                    // O usuário pediu para não pedir aceite, então vamos apenas notificar via toast.
                     setTimeout(() => {
-                        utils.showToast("O valor desmontado atingiu o total financeiro montado.", "success");
+                        if (confirm('O valor desmontado atingiu o total financeiro montado!\n\nDeseja concluir a desmontagem agora?')) {
+                            this.save(true);
+                        }
                     }, 300);
                 }
             } else {
@@ -1558,7 +1603,16 @@ const desmontagem = {
             return;
         }
 
-        // O usuário pediu para não pedir aceite, então vamos salvar direto sem confirm().
+        // Se for conclusão (isTotal), mostrar modal de gerente antes de salvar
+        if (isTotal) {
+            const selectedManagerIds = await this._showManagerModal();
+            // selectedManagerIds pode ser [] (nenhum selecionado) - isso é permitido
+            if (selectedManagerIds === null) {
+                // Usuário cancelou o modal
+                return;
+            }
+            this.activeManagerIds = selectedManagerIds;
+        }
 
         try {
             const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]');
