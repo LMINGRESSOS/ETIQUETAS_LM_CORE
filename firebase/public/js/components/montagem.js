@@ -1153,6 +1153,7 @@ const montagem = {
             }
         } catch (error) {
             app.hideLoading();
+            alert('Erro ao carregar (Tire print disso): ' + error.message + '\n' + error.stack);
             console.error('Erro ao editar montagem:', error);
         }
     },
@@ -2498,7 +2499,8 @@ const montagem = {
         
         this.previsaoMeta.forEach(meta => {
             totalPrevisto += (parseFloat(meta.valor) || 0);
-            const isTrocoAvulso = meta.tipo.toLowerCase() === 'moedas miudas';
+            const metaTipo = meta.tipo || '';
+            const isTrocoAvulso = metaTipo.toLowerCase() === 'moedas miudas';
             let qtdAtual = 0;
             if (isTrocoAvulso) {
                 const scannedMoedasMiudasCount = this.scannedLabels.filter(l => {
@@ -2510,10 +2512,10 @@ const montagem = {
             } else {
                 qtdAtual = this.scannedLabels.filter(l => {
                     const tipoLabel = String(l.note_type).toLowerCase();
-                    let tipoMeta = meta.tipo.replace('Nota ', '').toLowerCase();
+                    let tipoMeta = metaTipo.replace('Nota ', '').toLowerCase();
                     if (tipoMeta === 'bloquinho') tipoMeta = 'bloco';
                     if (tipoLabel === 'moedas' && tipoMeta.startsWith('moeda') && !tipoMeta.includes('miudas')) return true;
-                    return tipoLabel === tipoMeta || tipoLabel === meta.tipo.toLowerCase();
+                    return tipoLabel === tipoMeta || tipoLabel === metaTipo.toLowerCase();
                 }).length;
             }
 
