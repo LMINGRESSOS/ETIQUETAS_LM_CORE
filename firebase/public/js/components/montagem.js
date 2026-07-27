@@ -122,8 +122,9 @@ const montagem = {
     },
 
     async toggleAssemblyExpand(e, id) {
-        if (e && e.target.closest('button')) return;
-
+        if (e && e.target && e.target.closest('button')) return; // Ignore if clicked on a button inside row
+        id = String(id);
+        
         // Na versão mobile (celular/tablet), clicar no troco abre a câmera diretamente
         const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) && 
                          window.innerWidth <= 800;
@@ -135,38 +136,51 @@ const montagem = {
         // Se o troco ainda não recebeu nenhuma etiqueta, clicar abre direto para montagem
         const a = this.historyData.find(x => String(x.id) === String(id));
         if (a) {
-            const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
-            if (labelIds.length === 0) {
-                return this.editAssembly(id);
-            }
+            try {
+                const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
+                if (labelIds.length === 0) {
+                    return this.editAssembly(id);
+                }
+            } catch(err) {}
         }
 
         if (this.expandedAssemblies.has(id)) {
             this.expandedAssemblies.delete(id);
             delete this.assemblyBoxFilter[id];
+            this.renderAssemblies();
         } else {
             this.expandedAssemblies.add(id);
+            this.renderAssemblies(); // Render immediately to expand
             // Carregar fotos ao expandir (se ainda não estiver no cache)
             if (!this.photosCache[id]) {
-                await this._loadPhotos(id);
+                this._loadPhotos(id).then(() => {
+                    if (this.expandedAssemblies.has(id)) {
+                        this.renderAssemblies();
+                    }
+                });
             }
         }
-        this.renderAssemblies();
         this._updateFilterUI();
     },
 
     // Expand direto sem redirect mobile (botão dedicado "Ver Detalhes")
     async expandAssemblyDetails(id) {
+        id = String(id);
         if (this.expandedAssemblies.has(id)) {
             this.expandedAssemblies.delete(id);
             delete this.assemblyBoxFilter[id];
+            this.renderAssemblies();
         } else {
             this.expandedAssemblies.add(id);
+            this.renderAssemblies(); // Render immediately to expand
             if (!this.photosCache[id]) {
-                await this._loadPhotos(id);
+                this._loadPhotos(id).then(() => {
+                    if (this.expandedAssemblies.has(id)) {
+                        this.renderAssemblies();
+                    }
+                });
             }
         }
-        this.renderAssemblies();
     },
 
     toggleFilter(status) {
@@ -221,8 +235,8 @@ const montagem = {
     _buildLabelList(labelIds, labelDataArray, allLabels) {
         const items = [];
         labelIds.forEach(lid => {
-            const actualId = typeof lid === 'object' ? lid.id : lid;
-            const boxId = typeof lid === 'object' ? (lid.box || 1) : 1;
+            const actualId = typeof lid === 'object' && lid !== null ? lid.id : lid;
+            const boxId = typeof lid === 'object' && lid !== null ? (lid.box || 1) : 1;
 
             let code = '-';
             let noteType = 'Desconhecido';
@@ -248,52 +262,54 @@ const montagem = {
         return items;
     },
 
-    _renderTypeSummary(items, assemblyId, activeTypeFilter, boxDataStr) {
+    _getTypeConfig(tipo) {
+        if (!tipo) tipo = 'Desconhecido';
+        const t = String(tipo).toLowerCase();
+        if (t.includes('nota 2') || t === '2') return { key: '2', label: 'Nota 2', bg: '#003366', text: '#ffffff' };
+        if (t.includes('nota 5') || t === '5') return { key: '5', label: 'Nota 5', bg: '#4A148C', text: '#ffffff' };
+        if (t.includes('nota 10') || t === '10') return { key: '10', label: 'Nota 10', bg: '#B71C1C', text: '#ffffff' };
+        if (t.includes('nota 20') || t === '20') return { key: '20', label: 'Nota 20', bg: '#E65100', text: '#ffffff' };
+        if (t.includes('nota 50') || t === '50') return { key: '50', label: 'Nota 50', bg: '#827717', text: '#ffffff' };
+        if (t.includes('nota 100') || t === '100') return { key: '100', label: 'Nota 100', bg: '#004D40', text: '#ffffff' };
+        if (t.includes('nota 200') || t === '200') return { key: '200', label: 'Nota 200', bg: '#3E2723', text: '#ffffff' };
+        if (t.includes('bloco') || t.includes('bloquinho')) return { key: 'bloco', label: 'Bloquinho', bg: '#424242', text: '#ffffff' };
+        if (t.includes('moeda') && t.includes('miuda')) return { key: 'moedas_miudas', label: 'Moedas Miúdas', bg: '#757575', text: '#ffffff' };
+        if (t.includes('moeda')) return { key: 'moedas', label: 'Moedas', bg: '#757575', text: '#ffffff' };
+        
+        let label = tipo;
+        if (t.startsWith('nota de ')) label = t.replace(/nota de /i, 'Nota ');
+        if (t.startsWith('moeda de ')) label = t.replace(/moeda de /i, 'Moeda ');
+        return { key: 'desconhecido', label: label, bg: 'var(--bg-card)', text: 'var(--text-primary)' };
+    },
+
+    _renderTypeSummary(items, assemblyId, activeTypeFilter, previsaoMeta) {
         const typeMap = {};
         items.forEach(item => {
-            const t = String(item.noteType).toLowerCase();
-            if (!typeMap[t]) typeMap[t] = { count: 0, total: 0 };
-            typeMap[t].count++;
-            typeMap[t].total += item.valor;
+            const tc = this._getTypeConfig(item.noteType);
+            if (!typeMap[tc.key]) typeMap[tc.key] = { count: 0, total: 0, config: tc };
+            typeMap[tc.key].count++;
+            typeMap[tc.key].total += item.valor;
         });
 
         // Parse Metas
         const metas = {};
-        if (boxDataStr) {
-            try {
-                const parsed = JSON.parse(boxDataStr);
-                parsed.forEach(p => {
-                    if (p.tipo && p.blocos !== undefined) {
-                        const t = p.tipo.toLowerCase();
-                        let key = null;
-                        if (t.includes('nota 2') || t === '2') key = '2';
-                        else if (t.includes('nota 5') || t === '5') key = '5';
-                        else if (t.includes('nota 10') || t === '10') key = '10';
-                        else if (t.includes('bloquinho') || t.includes('bloco')) key = 'bloco';
-                        else if (t.includes('moeda') && t.includes('miuda')) key = 'moedas_miudas';
-                        else if (t.includes('moeda')) key = 'moedas';
-                        
-                        if (key) metas[key] = (metas[key] || 0) + (parseFloat(p.blocos) || 0);
-                    }
-                });
-            } catch(e) {}
+        if (previsaoMeta && Array.isArray(previsaoMeta)) {
+            previsaoMeta.forEach(p => {
+                if (p.tipo && p.blocos !== undefined) {
+                    const tc = this._getTypeConfig(p.tipo);
+                    metas[tc.key] = (metas[tc.key] || 0) + (parseFloat(p.blocos) || 0);
+                    if (!typeMap[tc.key]) typeMap[tc.key] = { count: 0, total: 0, config: tc };
+                }
+            });
         }
-
-        const typeConfig = [
-            { key: '2',     label: 'Tipo 2',  color: '#3498db' },
-            { key: '5',     label: 'Tipo 5',  color: '#9b59b6' },
-            { key: '10',    label: 'Tipo 10', color: '#722f37' },
-            { key: 'bloco', label: 'Bloco',   color: '#e67e22' },
-            { key: 'moedas',label: 'Moedas',  color: '#f1c40f' },
-            { key: 'moedas_miudas', label: 'Moedas Miúdas', color: '#d35400' }
-        ];
 
         let metasHtml = '';
         let resumoHtml = '';
 
-        typeConfig.forEach(tc => {
-            const data = typeMap[tc.key] || { count: 0, total: 0 };
-            const metaBlocos = metas[tc.key] || 0;
+        Object.keys(typeMap).forEach(key => {
+            const data = typeMap[key];
+            const tc = data.config;
+            const metaBlocos = metas[key] || 0;
             
             // Build metas html if there's a meta or it was scanned
             if (metaBlocos > 0 || data.count > 0) {
@@ -329,14 +345,13 @@ const montagem = {
 
             // Build resumo html
             if (data.count > 0) {
-                const isActive = activeTypeFilter === tc.key;
-                const bgColor = isActive ? 'var(--primary)' : 'var(--bg-card)';
-                const textColor = isActive ? '#fff' : 'var(--text-primary)';
+                const isActive = activeTypeFilter === key;
+                const bgColor = isActive ? 'var(--primary)' : tc.bg;
+                const textColor = isActive ? '#fff' : tc.text;
                 const borderColor = isActive ? 'var(--primary)' : 'var(--border-color)';
-                const formatLabel = tc.label; // Utiliza o nome original capitalizado
                 
-                resumoHtml += `<div onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${tc.key}')" style="cursor:pointer; transition: all 0.15s ease; display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: ${bgColor}; color: ${textColor}; padding: 0.3rem 0.7rem; border-radius:6px; border: 1px solid ${borderColor}; border-left:3px solid ${isActive ? '#fff' : tc.color}; font-size:0.85rem;">
-                    <strong>${formatLabel} = ${dashboard.formatCurrency(data.total)} (${data.count})</strong>
+                resumoHtml += `<div onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${key}')" style="cursor:pointer; transition: all 0.15s ease; display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: ${bgColor}; color: ${textColor}; padding: 0.3rem 0.7rem; border-radius:6px; border: 1px solid ${borderColor}; border-left:3px solid ${isActive ? '#fff' : 'transparent'}; font-size:0.85rem;">
+                    <strong>${tc.label} = ${dashboard.formatCurrency(data.total)} (${data.count})</strong>
                 </div>`;
             }
         });
@@ -467,7 +482,8 @@ const montagem = {
             }
 
             const boxes = a.box_count || 0;
-            const isExpanded = this.expandedAssemblies.has(a.id);
+            const strId = String(a.id);
+            const isExpanded = this.expandedAssemblies.has(strId) || this.expandedAssemblies.has(a.id);
             const activeBoxFilter = this.assemblyBoxFilter[a.id] || null;
             
             let rowStyle = 'cursor: pointer; border-left: 4px solid var(--warning-color);';
@@ -527,7 +543,7 @@ const montagem = {
                     <td style="text-align: center;">${totalValueHtml}</td>
                     <td style="text-align: center;">${statusHtml}</td>
                     <td style="text-align: center; white-space: nowrap;">
-                        <button class="btn btn-info" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.expandAssemblyDetails(${a.id})" title="Ver Detalhes"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+                        <button class="btn btn-info" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.expandAssemblyDetails('${a.id}')" title="Ver Detalhes"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.openPhotoUpload('${a.id}')" title="Enviar Foto"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg></button>
                         <button class="btn ${isParcial ? 'btn-primary' : 'btn-secondary'}" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.editAssembly('${a.id}')" title="${editBtnTitle}">${editBtnIcon}</button>
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.reprintTotalLabels('${a.id}')" title="Reimprimir Etiquetas de Total"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg></button>
@@ -540,6 +556,76 @@ const montagem = {
             if (isExpanded) {
                 const labelDataArray = a.scanned_labels_data || [];
                 const allItems = this._buildLabelList(labelIds, labelDataArray, allLabels);
+
+                let metaPrevistaHtml = '';
+                let previsaoMeta = null;
+                try {
+                    if (a.box_data) {
+                        try {
+                            const parsedBD = typeof a.box_data === 'string' ? JSON.parse(a.box_data) : a.box_data;
+                            if (Array.isArray(parsedBD) && parsedBD.length > 0 && parsedBD[0].tipo !== undefined && parsedBD[0].blocos !== undefined) {
+                                previsaoMeta = parsedBD;
+                            }
+                        } catch(e) {}
+                    }
+                    if (a.event_parameters) {
+                        try {
+                            const ep = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                            if (ep && ep.previsaoMeta) {
+                                if (Array.isArray(ep.previsaoMeta)) {
+                                    previsaoMeta = ep.previsaoMeta;
+                                } else if (!previsaoMeta || !Array.isArray(previsaoMeta)) {
+                                    previsaoMeta = ep.previsaoMeta;
+                                }
+                            }
+                        } catch(e) {}
+                    }
+
+                    if (previsaoMeta) {
+                        if (Array.isArray(previsaoMeta)) {
+                            const totalMeta = previsaoMeta.reduce((sum, item) => sum + (item ? parseFloat(item.valor) || 0 : 0), 0);
+                            const itemsHtml = previsaoMeta.map(item => {
+                                if (!item || !item.tipo || String(item.tipo).toLowerCase() === 'desconhecido') return '';
+                                const tc = this._getTypeConfig(item.tipo);
+                                const q = item.blocos ? parseInt(item.blocos) : 0;
+                                return `<span style="background: ${tc.bg}; border: 1px solid var(--border-color); padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.85rem; color: ${tc.text}; display: inline-block;"><strong>${tc.label}</strong> = ${dashboard.formatCurrency(item.valor || 0)} (${q})</span>`;
+                            }).join('');
+
+                            metaPrevistaHtml = `
+                                <tr class="row-sub-item" style="background-color: var(--bg-surface);">
+                                    <td colspan="9" style="padding: 0.8rem 1rem; border-bottom: 1px solid var(--border-color);">
+                                        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                                <span style="font-size: 1.1rem;">🎯</span>
+                                                <strong style="color: var(--text-primary); font-size: 0.95rem;">Meta Prevista Total:</strong>
+                                                <span style="color: var(--warning-color); font-weight: bold; font-size: 1.05rem;">${dashboard.formatCurrency(totalMeta)}</span>
+                                            </div>
+                                            <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-left: 1.6rem;">
+                                                ${itemsHtml}
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            `;
+                        } else if (typeof previsaoMeta === 'number' || !isNaN(parseFloat(previsaoMeta))) {
+                            // Legado: previsaoMeta é apenas o valor total numérico
+                            metaPrevistaHtml = `
+                                <tr class="row-sub-item" style="background-color: var(--bg-surface);">
+                                    <td colspan="9" style="padding: 0.8rem 1rem; border-bottom: 1px solid var(--border-color);">
+                                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                            <span style="font-size: 1.1rem;">🎯</span>
+                                            <strong style="color: var(--text-primary); font-size: 0.95rem;">Meta Prevista Total:</strong>
+                                            <span style="color: var(--warning-color); font-weight: bold; font-size: 1.05rem;">${dashboard.formatCurrency(parseFloat(previsaoMeta))}</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            `;
+                        }
+                    }
+                } catch (e) {
+                    console.error("Erro ao renderizar meta prevista:", e);
+                }
+                html += metaPrevistaHtml;
 
                 // --- Resumo de Caixas (clicáveis para filtrar) ---
                 if (a.box_data) {
@@ -572,7 +658,7 @@ const montagem = {
                 // --- Resumo e Metas por tipo ---
                 const itemsForSummary = activeBoxFilter ? allItems.filter(i => i.boxId === activeBoxFilter) : allItems;
                 const activeTypeFilter = this.assemblyTypeFilter[a.id] || null;
-                const typeSummaryHtml = this._renderTypeSummary(itemsForSummary, a.id, activeTypeFilter, a.box_data);
+                const typeSummaryHtml = this._renderTypeSummary(itemsForSummary, a.id, activeTypeFilter, previsaoMeta);
                 if (typeSummaryHtml) {
                     const filterLabel = activeBoxFilter ? ` (Filtro: Caixa ${activeBoxFilter})` : '';
                     html += `
@@ -967,7 +1053,7 @@ const montagem = {
                     this.totalValue = this.scannedLabels.reduce((sum, l) => sum + dashboard.getLabelValue(l.note_type), 0);
                 } else {
                     const labelIds = JSON.parse(a.scanned_labels || '[]');
-                    let actualIds = labelIds.map(lid => typeof lid === 'object' ? lid.id : lid).filter(id => id !== null && id !== undefined && String(id).trim() !== '');
+                    let actualIds = labelIds.map(lid => typeof lid === 'object' && lid !== null ? lid.id : lid).filter(id => id !== null && id !== undefined && String(id).trim() !== '');
                     let allLabels = [];
                     
                     if (actualIds.length > 0) {
@@ -978,8 +1064,8 @@ const montagem = {
                     }
                     
                     for (const lid of labelIds) {
-                        const actualId = typeof lid === 'object' ? lid.id : lid;
-                        const boxId = typeof lid === 'object' ? (lid.box || 1) : 1;
+                        const actualId = typeof lid === 'object' && lid !== null ? lid.id : lid;
+                        const boxId = typeof lid === 'object' && lid !== null ? (lid.box || 1) : 1;
                         
                         const lbl = allLabels.find(x => String(x.id) === String(actualId));
                         if (lbl) {
@@ -1791,6 +1877,13 @@ const montagem = {
     abrirCaixa() {
         if (this.boxCount <= 0) {
             alert('Não há caixas fechadas para reabrir.');
+            return;
+        }
+
+        const currentOpenBox = this.boxCount + 1;
+        const labelsInOpenBox = this.scannedLabels.filter(l => !l.box || l.box === currentOpenBox).length;
+        if (labelsInOpenBox > 0) {
+            alert('Você já possui etiquetas na caixa atual (aberta).\n\nFeche a caixa atual primeiro antes de reabrir uma caixa anterior para não misturar as etiquetas!');
             return;
         }
 
@@ -2649,10 +2742,6 @@ const montagem = {
                     }
 
                     document.getElementById('btnTempManagerConfirm').onclick = () => {
-                        if (selected.length === 0) {
-                            alert('Por favor, selecione ao menos um gerente responsável.');
-                            return;
-                        }
                         document.body.removeChild(overlay);
                         resolve(selected.map(id => String(id)));
                     };

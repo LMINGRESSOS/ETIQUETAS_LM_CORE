@@ -301,8 +301,8 @@ const b2b = {
 
                 // Usar scanned_labels_data que ja vem com note_type e code da API
                 labels.forEach((lid, idx) => {
-                    const actualId = typeof lid === 'object' ? lid.id : lid;
-                    const boxId = typeof lid === 'object' ? (lid.box || 1) : 1;
+                    const actualId = typeof lid === 'object' && lid !== null ? lid.id : lid;
+                    const boxId = typeof lid === 'object' && lid !== null ? (lid.box || 1) : 1;
                     
                     // Buscar dados completos em scanned_labels_data (API)
                     const lblData = labelDataArray.find(d => String(d.id) === String(actualId));

@@ -474,7 +474,7 @@ const labelEditor = {
                     // Criação (POST) â€” responseData.labels contém lita gerada
                     if (responseData.labels && responseData.labels.length > 0) {
                         printLabel(responseData.labels);
-                        // Auto-injetar na desmontagem, se aplicável
+                        // Auto-injetar na desmontagem ou montagem, se aplicável
                         if (this.sourceModule === 'desmontagem' && typeof desmontagem !== 'undefined' && desmontagem.isScanning) {
                             responseData.labels.forEach(lbl => {
                                 if (!desmontagem.scannedLabels.some(l => l.id === lbl.id)) {
@@ -485,10 +485,23 @@ const labelEditor = {
                             });
                             desmontagem.playBeep();
                             goalReached = desmontagem.updateTable() || goalReached;
+                        } else if (this.sourceModule === 'montagem' && typeof montagem !== 'undefined' && montagem.isScanning) {
+                            responseData.labels.forEach(lbl => {
+                                if (!montagem.scannedLabels.some(l => String(l.id) === String(lbl.id))) {
+                                    lbl._isNewManual = true;
+                                    lbl.box = montagem.boxCount + 1; // Atribuir à caixa aberta
+                                    lbl.scannedByQR = false;
+                                    lbl.scannedAt = new Date().toLocaleString('pt-BR');
+                                    montagem.scannedLabels.unshift(lbl);
+                                    montagem.totalValue += dashboard.getLabelValue(lbl.note_type);
+                                }
+                            });
+                            montagem.playBeep();
+                            montagem.updateTable();
                         }
                     } else if (responseData.label) {
                         printLabel(responseData.label);
-                        // Auto-injetar na desmontagem, se aplicável
+                        // Auto-injetar na desmontagem ou montagem, se aplicável
                         if (this.sourceModule === 'desmontagem' && typeof desmontagem !== 'undefined' && desmontagem.isScanning) {
                             if (!desmontagem.scannedLabels.some(l => l.id === responseData.label.id)) {
                                 responseData.label._isNewManual = true;
@@ -496,6 +509,17 @@ const labelEditor = {
                                 desmontagem.totalValue += dashboard.getLabelValue(responseData.label.note_type);
                                 desmontagem.playBeep();
                                 goalReached = desmontagem.updateTable() || goalReached;
+                            }
+                        } else if (this.sourceModule === 'montagem' && typeof montagem !== 'undefined' && montagem.isScanning) {
+                            if (!montagem.scannedLabels.some(l => String(l.id) === String(responseData.label.id))) {
+                                responseData.label._isNewManual = true;
+                                responseData.label.box = montagem.boxCount + 1; // Atribuir à caixa aberta
+                                responseData.label.scannedByQR = false;
+                                responseData.label.scannedAt = new Date().toLocaleString('pt-BR');
+                                montagem.scannedLabels.unshift(responseData.label);
+                                montagem.totalValue += dashboard.getLabelValue(responseData.label.note_type);
+                                montagem.playTypeBeep(responseData.label.note_type);
+                                montagem.updateTable();
                             }
                         }
                     }

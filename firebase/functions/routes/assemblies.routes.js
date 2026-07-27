@@ -40,7 +40,7 @@ router.post('/', async (req, res) => {
 
         // --- LÃ³gica de Ciclo de Vida (Status da Etiqueta) ---
         try {
-            const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' ? l.id : l)));
+            const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
             for (const labelId of assembledIds) {
                 await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', labelId]);
             }
@@ -93,7 +93,7 @@ router.put('/:id', async (req, res) => {
 
         // --- LÃ³gica de Ciclo de Vida (Status da Etiqueta) ---
         try {
-            const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' ? l.id : l)));
+            const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
             for (const labelId of assembledIds) {
                 await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', labelId]);
             }
@@ -272,8 +272,8 @@ router.get('/', async (req, res) => {
                     try {
                         const parsed = JSON.parse(a.scanned_labels);
                         a.scanned_labels_data = parsed.map(lbl => {
-                            const id = typeof lbl === 'object' ? lbl.id : lbl;
-                            const box = typeof lbl === 'object' ? (lbl.box || 1) : 1;
+                            const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
+                            const box = typeof lbl === 'object' && lbl !== null ? (lbl.box || 1) : 1;
                             const labelInfo = labelMap[id] || {};
                             return {
                                 id: id,

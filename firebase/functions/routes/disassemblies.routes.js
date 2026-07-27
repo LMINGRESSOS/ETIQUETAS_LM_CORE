@@ -66,7 +66,7 @@ router.post('/auto-close-partials', async (req, res) => {
                 for (const a of assemblies) {
                     try {
                         const labels = JSON.parse(a.scanned_labels);
-                        labels.forEach(l => { allAssembledIds.add(Number(typeof l === 'object' ? l.id : l)); });
+                        labels.forEach(l => { allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l)); });
                     } catch(e) {}
                 }
 
@@ -75,7 +75,7 @@ router.post('/auto-close-partials', async (req, res) => {
                 for (const d of disassemblies) {
                     try {
                         const labels = JSON.parse(d.scanned_labels);
-                        labels.forEach(l => { disassembledIds.add(Number(typeof l === 'object' ? l.id : l)); });
+                        labels.forEach(l => { disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l)); });
                     } catch(e) {}
                 }
 
@@ -131,7 +131,7 @@ router.post('/', async (req, res) => {
 
         // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
         try {
-            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' ? l.id : l)));
+            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
             
             // 1. Apenas o que foi efetivamente desmontado agora ganha status 'em reutilizacao'
             for (const labelId of disassembledIds) {
@@ -145,7 +145,7 @@ router.post('/', async (req, res) => {
                     try {
                         const labels = JSON.parse(a.scanned_labels);
                         labels.forEach(l => {
-                            allAssembledIds.add(Number(typeof l === 'object' ? l.id : l));
+                            allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
                         });
                     } catch(e) {}
                 }
@@ -155,7 +155,7 @@ router.post('/', async (req, res) => {
                     try {
                         const labels = JSON.parse(d.scanned_labels);
                         labels.forEach(l => {
-                            disassembledIds.add(Number(typeof l === 'object' ? l.id : l));
+                            disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
                         });
                     } catch(e) {}
                 }
@@ -263,8 +263,8 @@ router.get('/', async (req, res) => {
                 try {
                     const parsed = JSON.parse(d.scanned_labels);
                     d.scanned_labels_data = parsed.map(lbl => {
-                        const id = typeof lbl === 'object' ? lbl.id : lbl;
-                        const box = typeof lbl === 'object' ? (lbl.box || 1) : 1;
+                        const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
+                        const box = typeof lbl === 'object' && lbl !== null ? (lbl.box || 1) : 1;
                         const labelInfo = labelMap[id] || {};
                         return {
                             id: id,
@@ -364,7 +364,7 @@ router.patch('/:id/complete', async (req, res) => {
                 for (const a of assemblies) {
                     try {
                         const labels = JSON.parse(a.scanned_labels);
-                        labels.forEach(l => { allAssembledIds.add(Number(typeof l === 'object' ? l.id : l)); });
+                        labels.forEach(l => { allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l)); });
                     } catch(e) {}
                 }
 
@@ -373,7 +373,7 @@ router.patch('/:id/complete', async (req, res) => {
                 for (const d of disassembliesList) {
                     try {
                         const labels = JSON.parse(d.scanned_labels);
-                        labels.forEach(l => { disassembledIds.add(Number(typeof l === 'object' ? l.id : l)); });
+                        labels.forEach(l => { disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l)); });
                     } catch(e) {}
                 }
 
@@ -432,7 +432,7 @@ router.put('/:id', async (req, res) => {
 
         // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
         try {
-            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' ? l.id : l)));
+            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
             for (const labelId of disassembledIds) {
                 await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', labelId]);
             }
@@ -444,7 +444,7 @@ router.put('/:id', async (req, res) => {
                     try {
                         const labels = JSON.parse(a.scanned_labels);
                         labels.forEach(l => {
-                            allAssembledIds.add(Number(typeof l === 'object' ? l.id : l));
+                            allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
                         });
                     } catch(e) {}
                 }
@@ -454,7 +454,7 @@ router.put('/:id', async (req, res) => {
                     try {
                         const labels = JSON.parse(d.scanned_labels);
                         labels.forEach(l => {
-                            disassembledIds.add(Number(typeof l === 'object' ? l.id : l));
+                            disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
                         });
                     } catch(e) {}
                 }

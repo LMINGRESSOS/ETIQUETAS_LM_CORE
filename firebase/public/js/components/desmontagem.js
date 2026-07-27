@@ -472,7 +472,7 @@ const desmontagem = {
     _buildLabelList(labelIds, labelDataArray, allLabels) {
         const items = [];
         labelIds.forEach(lid => {
-            const actualId = typeof lid === 'object' ? lid.id : lid;
+            const actualId = typeof lid === 'object' && lid !== null ? lid.id : lid;
 
             let code = '-';
             let noteType = 'Desconhecido';
@@ -853,7 +853,7 @@ const desmontagem = {
                         try {
                             const arr = JSON.parse(d.scanned_labels);
                             arr.forEach(lbl => {
-                                let loadedLabel = typeof lbl === 'object' ? { ...lbl, isLoaded: true, scanned_at: d.created_at } : { id: lbl, isLoaded: true, scanned_at: d.created_at };
+                                let loadedLabel = typeof lbl === 'object' && lbl !== null ? { ...lbl, isLoaded: true, scanned_at: d.created_at } : { id: lbl, isLoaded: true, scanned_at: d.created_at };
                                 
                                 if (!loadedLabel.note_type) {
                                     const found = allLabels.find(x => String(x.id) === String(loadedLabel.id));
@@ -1055,7 +1055,7 @@ const desmontagem = {
                                     const labelsStr = assembly.scanned_labels ? String(assembly.scanned_labels) : '[]';
                                     const parsedLabels = JSON.parse(labelsStr === '' ? '[]' : labelsStr);
                                     if (parsedLabels.some(l => {
-                                        if (typeof l === 'object') {
+                                        if (typeof l === 'object' && l !== null) {
                                             return String(l.id) === String(matchedLabel.id) || 
                                                 (l.code && matchedLabel.code && String(l.code).toLowerCase() === String(matchedLabel.code).toLowerCase());
                                         }
@@ -2100,7 +2100,7 @@ const desmontagem = {
                     } else {
                         // Fallback: parsear labels crus e tentar enriquecer via dashboard.data
                         this.scannedLabels = parsed.map(lbl => {
-                            let loadedLabel = typeof lbl === 'object' ? { ...lbl, isLoaded: true, isLoadedFromCurrentEdit: true, scanned_at: lbl.scanned_at || d.created_at } : { id: lbl, isLoaded: true, isLoadedFromCurrentEdit: true, scanned_at: d.created_at };
+                            let loadedLabel = typeof lbl === 'object' && lbl !== null ? { ...lbl, isLoaded: true, isLoadedFromCurrentEdit: true, scanned_at: lbl.scanned_at || d.created_at } : { id: lbl, isLoaded: true, isLoadedFromCurrentEdit: true, scanned_at: d.created_at };
                             if (!loadedLabel.note_type) {
                                 const found = allLabels.find(x => String(x.id) === String(loadedLabel.id));
                                 if (found) {
