@@ -770,7 +770,7 @@ const desmontagem = {
 
                 <div style="margin-bottom: 1.5rem;">
                     <label style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">👤 Gerente Responsável</label>
-                    <p style="margin:0 0 0.5rem 0;color:var(--text-muted, #aaa);font-size:0.85rem;">Selecione o gerente responsável pela desmontagem (opcional):</p>
+                    <p style="margin:0 0 0.5rem 0;color:var(--text-muted, #aaa);font-size:0.85rem;">Selecione o gerente responsável pelo evento (opcional):</p>
                     <div id="managerConclusionSelect"></div>
                 </div>
 
