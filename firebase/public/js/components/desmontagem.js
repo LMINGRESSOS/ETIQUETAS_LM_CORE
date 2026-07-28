@@ -16,6 +16,7 @@ const desmontagem = {
     looseChangeEntries: [],
     _lcNextId: 1,
     statusFilter: null,
+    typeFilter: null,
 
     init() {
         if (!this.initialized) {
@@ -182,6 +183,15 @@ const desmontagem = {
                 select.value = previousValue;
             }
         }
+    },
+
+    setTypeFilter(type) {
+        if (this.typeFilter === type) {
+            this.typeFilter = null;
+        } else {
+            this.typeFilter = type;
+        }
+        this.updateTable();
     },
 
     setFilter(status) {
@@ -955,6 +965,7 @@ const desmontagem = {
         this.renderLooseChangeEntries();
         this.totalValue = 0;
         this.scannedLabels = [];
+        this.typeFilter = null;
         this.expandedDisassemblies = new Set();
         if (this.assemblyTypeFilter) this.assemblyTypeFilter = {};
         
@@ -1739,11 +1750,14 @@ const desmontagem = {
                     if (norm === 'moedas_miudas' || norm === 'moedas miúdas') return '#d35400';
                     return 'var(--primary)';
                 };
-                typeSummaryEl.innerHTML = typeEntries.map(([type, data]) => 
-                    `<span style="background:var(--bg-tertiary);padding:0.2rem 0.6rem;border-radius:4px;border:1px solid var(--border-color);white-space:nowrap;border-left:3px solid ${getColor(type)};">
+                typeSummaryEl.innerHTML = typeEntries.map(([type, data]) => {
+                    const isActive = this.typeFilter === type;
+                    const opacity = this.typeFilter && !isActive ? '0.4' : '1';
+                    const boxShadow = isActive ? `0 0 0 2px var(--text-primary)` : 'none';
+                    return `<span onclick="desmontagem.setTypeFilter('${type}')" style="cursor: pointer; opacity: ${opacity}; box-shadow: ${boxShadow}; background:var(--bg-tertiary);padding:0.2rem 0.6rem;border-radius:4px;border:1px solid var(--border-color);white-space:nowrap;border-left:3px solid ${getColor(type)}; transition: all 0.2s; user-select: none;" title="Filtrar tabela por este tipo">
                         <strong style="color:${getColor(type)};">Tipo ${type}</strong> = ${dashboard.formatCurrency(data.value)} <span style="color:var(--text-muted);">(${data.count})</span>
-                    </span>`
-                ).join('');
+                    </span>`;
+                }).join('');
             } else {
                 typeSummaryEl.innerHTML = '';
             }
@@ -1752,10 +1766,15 @@ const desmontagem = {
         const tbody = document.getElementById('desmontagemTableBody');
         
         let filteredLabels = this.scannedLabels;
+        
+        if (this.typeFilter) {
+            filteredLabels = filteredLabels.filter(l => (l.note_type || 'Desconhecido') === this.typeFilter);
+        }
+        
         const searchInput = document.getElementById('desmontagemSearchLidas');
         if (searchInput && searchInput.value) {
             const searchTerm = searchInput.value.toLowerCase().trim();
-            filteredLabels = this.scannedLabels.filter(l => 
+            filteredLabels = filteredLabels.filter(l => 
                 String(l.id).includes(searchTerm) || 
                 String(l.code).toLowerCase().includes(searchTerm) ||
                 String(l.note_type).toLowerCase().includes(searchTerm)
@@ -1826,21 +1845,23 @@ const desmontagem = {
         });
 
         // Linhas de Troco Avulso (novas entradas desta sessão ou editadas)
-        this.looseChangeEntries.filter(e => !e.isLoaded || e.isLoadedFromCurrentEdit).forEach(entry => {
-            html += `
-                <tr style="animation: highlight 1s ease-out; background: rgba(241, 196, 15, 0.08);">
-                    <td><strong style="display: inline-flex; align-items: center; gap: 0.2rem;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #f1c40f;"><circle cx="12" cy="12" r="10"></circle><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><line x1="12" y1="18" x2="12" y2="22"></line><line x1="12" y1="2" x2="12" y2="6"></line></svg> Avulso</strong><br><small class="text-muted">Troco avulso manual</small></td>
-                    <td><strong>Avulso</strong></td>
-                    <td style="color: var(--warning-color); font-weight: bold;">${dashboard.formatCurrency(entry.value)}</td>
-                    <td style="text-align: center;">
-                        <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.removeLooseChange(${entry.id})" title="Remover"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
-                    </td>
-                </tr>
-            `;
-        });
+        if (!this.typeFilter) {
+            this.looseChangeEntries.filter(e => !e.isLoaded || e.isLoadedFromCurrentEdit).forEach(entry => {
+                html += `
+                    <tr style="animation: highlight 1s ease-out; background: rgba(241, 196, 15, 0.08);">
+                        <td><strong style="display: inline-flex; align-items: center; gap: 0.2rem;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #f1c40f;"><circle cx="12" cy="12" r="10"></circle><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><line x1="12" y1="18" x2="12" y2="22"></line><line x1="12" y1="2" x2="12" y2="6"></line></svg> Avulso</strong><br><small class="text-muted">Troco avulso manual</small></td>
+                        <td><strong>Avulso</strong></td>
+                        <td style="color: var(--warning-color); font-weight: bold;">${dashboard.formatCurrency(entry.value)}</td>
+                        <td style="text-align: center;">
+                            <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.removeLooseChange(${entry.id})" title="Remover"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
 
         // Troco Avulso Anterior (de desmontagens já salvas)
-        if (this.totalPreviousLooseChange > 0) {
+        if (!this.typeFilter && this.totalPreviousLooseChange > 0) {
             html += `
                 <tr style="opacity: 0.8; background: var(--bg-surface);">
                     <td><strong>Troco Avulso</strong> <span title="Já salvo anteriormente" style="vertical-align: middle; color: var(--text-muted);"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span><br><small class="text-muted">Valor de desmontagens anteriores</small></td>
