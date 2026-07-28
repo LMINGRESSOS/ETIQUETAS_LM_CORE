@@ -15,6 +15,7 @@ const desmontagem = {
     totalPreviousLooseChange: 0,
     looseChangeEntries: [],
     _lcNextId: 1,
+    statusFilter: null,
 
     init() {
         if (!this.initialized) {
@@ -183,6 +184,31 @@ const desmontagem = {
         }
     },
 
+    setFilter(status) {
+        if (this.statusFilter === status) {
+            this.statusFilter = null; // desativar filtro se clicar no mesmo
+        } else {
+            this.statusFilter = status;
+        }
+        
+        // Atualizar opacidade das pills
+        const pills = ['Desmontados', 'Aguardando', 'Parcial'];
+        pills.forEach(p => {
+            const el = document.getElementById(`desmontagemFilterPill${p}`);
+            if (el) {
+                if (this.statusFilter) {
+                    el.style.opacity = (this.statusFilter === p.toLowerCase()) ? '1' : '0.4';
+                    el.style.boxShadow = (this.statusFilter === p.toLowerCase()) ? '0 0 0 2px var(--text-primary)' : 'none';
+                } else {
+                    el.style.opacity = '1';
+                    el.style.boxShadow = 'none';
+                }
+            }
+        });
+        
+        this.renderHistory();
+    },
+
     renderHistory(history) {
         if (history) this.historyData = history;
         const tbody = document.getElementById('desmontagemHistoryTableBody');
@@ -191,21 +217,53 @@ const desmontagem = {
         // Filtrar por evento selecionado
         const eventSelect = document.getElementById('desmontagemFilterEvent');
         const selectedEvent = eventSelect ? eventSelect.value.trim().toLowerCase() : '';
-        const displayData = selectedEvent
+        const baseData = selectedEvent
             ? this.historyData.filter(d => (d.event_name || '').toLowerCase().includes(selectedEvent))
             : this.historyData;
 
+        let desmontadosCount = 0;
+        let aguardandoCount = 0;
+        let parcialCount = 0;
+
+        // Calcular contadores totais antes de aplicar o filtro de status
+        baseData.forEach(d => {
+            if (d.is_pending) {
+                aguardandoCount++;
+            } else {
+                const isTotal = d.is_total == 1 || (d.justification && d.justification.trim() !== '');
+                if (isTotal) desmontadosCount++;
+                else parcialCount++;
+            }
+        });
+
+        // Aplicar filtro de status (pill clicada)
+        let displayData = baseData;
+        if (this.statusFilter) {
+            displayData = baseData.filter(d => {
+                if (this.statusFilter === 'aguardando') return d.is_pending;
+                const isTotal = d.is_total == 1 || (d.justification && d.justification.trim() !== '');
+                if (this.statusFilter === 'desmontados') return !d.is_pending && isTotal;
+                if (this.statusFilter === 'parcial') return !d.is_pending && !isTotal;
+                return true;
+            });
+        }
+
         if (displayData.length === 0) {
             tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Nenhuma desmontagem encontrada.</td></tr>';
+            
+            // Atualizar contadores na tela mesmo se vazio
+            const elDesmontados = document.getElementById('desmontagemDesmontadosCount');
+            if (elDesmontados) elDesmontados.textContent = desmontadosCount;
+            const elAguardando = document.getElementById('desmontagemAguardandoCount');
+            if (elAguardando) elAguardando.textContent = aguardandoCount;
+            const elParcial = document.getElementById('desmontagemParcialCount');
+            if (elParcial) elParcial.textContent = parcialCount;
+            
             return;
         }
 
         const allLabels = dashboard.data || [];
         let html = '';
-
-        let desmontadosCount = 0;
-        let aguardandoCount = 0;
-        let parcialCount = 0;
 
         const getEventDate = (assembly) => {
             try {
@@ -272,7 +330,6 @@ const desmontagem = {
             const statusBadge = '<span style="color: var(--warning-color); font-weight: 600;">⏳ Aguardando Desmontagem</span>';
 
             if (d.is_pending) {
-                aguardandoCount++;
                 html += `
                     <tr style="cursor: pointer; background-color: rgba(241, 196, 15, 0.15); border-left: 4px solid var(--warning-color); opacity: 0.9;" onclick="desmontagem.startSpecific('${d.event_name.replace(/'/g, "\\'")}', '${d.event_id || ''}')">
                         <td style="text-align: center;">${formatEventDate(d)}</td>
@@ -294,12 +351,6 @@ const desmontagem = {
             // Usa a flag is_total. Como fallback para antigas, checamos a justificativa (pois só o Concluir pedia justificativa)
             const isTotal = d.is_total == 1 || (d.justification && d.justification.trim() !== '');
             const isMissing = d.justification && d.justification.trim() !== '';
-            
-            if (isTotal) {
-                desmontadosCount++;
-            } else {
-                parcialCount++;
-            }
 
             const borderColor = isTotal ? 'var(--success-color)' : 'var(--warning-color)';
             const gradientColor = isMissing ? 'rgba(231, 76, 60, 0.15)' : 'rgba(46, 204, 113, 0.12)';

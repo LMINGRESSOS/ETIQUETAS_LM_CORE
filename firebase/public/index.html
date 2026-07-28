@@ -646,13 +646,13 @@
             <div style="display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;">
               <h2 style="margin: 0;">Módulo de Desmontagem</h2>
               <div style="display: flex; gap: 1rem; align-items: center;">
-                <div style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color);">
+                <div id="desmontagemFilterPillDesmontados" onclick="desmontagem.setFilter('desmontados')" style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none;">
                   <strong style="color: var(--success-color);">Desmontados:</strong> <span id="desmontagemDesmontadosCount" style="font-weight: bold;">0</span>
                 </div>
-                <div style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color);">
+                <div id="desmontagemFilterPillAguardando" onclick="desmontagem.setFilter('aguardando')" style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none;">
                   <strong style="color: var(--warning-color);">Aguardando:</strong> <span id="desmontagemAguardandoCount" style="font-weight: bold;">0</span>
                 </div>
-                <div style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color);">
+                <div id="desmontagemFilterPillParcial" onclick="desmontagem.setFilter('parcial')" style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none;">
                   <strong style="color: var(--error-color);">Parcial:</strong> <span id="desmontagemParcialCount" style="font-weight: bold;">0</span>
                 </div>
               </div>
@@ -1790,7 +1790,7 @@
   <script src="/js/components/login.js?v=20260728_1248"></script>
   <script src="/js/components/dashboard.js?v=20260728_1248"></script>
   <script src="/js/components/labelEditor.js?v=20260728_1248"></script>
-  <script src="/js/components/desmontagem.js?v=20260728_1230"></script>
+  <script src="/js/components/desmontagem.js?v=20260728_1423"></script>
   <script src="/js/components/montagem.js?v=20260728_1230"></script>
   <script src="/js/components/userManagement.js?v=20260728_1230"></script>
   <script src="/js/components/auditLogs.js?v=20260728_1230"></script>
