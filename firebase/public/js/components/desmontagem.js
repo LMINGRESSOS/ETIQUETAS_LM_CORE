@@ -726,9 +726,8 @@ const desmontagem = {
         }
     },
 
-    _showManagerModal() {
+    _showConclusionModal(hasBreakage, falta, totalMontado, projectedFinalTotal) {
         return new Promise((resolve) => {
-            // Remove modal anterior se existir
             const old = document.getElementById('managerConclusionModal');
             if (old) old.remove();
 
@@ -737,31 +736,98 @@ const desmontagem = {
             overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:10000;display:flex;align-items:center;justify-content:center;';
 
             const modal = document.createElement('div');
-            modal.style.cssText = 'background:var(--bg-card, #1e1e1e);border-radius:12px;padding:1.5rem;max-width:400px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.5);border:1px solid var(--border-color, #333);';
+            modal.style.cssText = 'background:var(--bg-card, #1e1e1e);border-radius:12px;padding:1.5rem;max-width:500px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.5);border:1px solid var(--border-color, #333);max-height: 90vh;overflow-y: auto;';
+
+            let extraHtml = '';
+            if (hasBreakage) {
+                extraHtml = `
+                    <div style="background: rgba(231, 76, 60, 0.1); border-left: 4px solid var(--error-color); padding: 1rem; margin-bottom: 1rem; border-radius: 4px;">
+                        <h4 style="margin: 0 0 0.5rem 0; color: var(--error-color);">⚠️ Atenção: Quebra/Falta Identificada</h4>
+                        <p style="margin: 0 0 0.5rem 0; font-size: 0.9rem;">
+                            Valor Montado: <strong>R$ ${totalMontado.toFixed(2)}</strong><br>
+                            Valor Desmontado: <strong>R$ ${projectedFinalTotal.toFixed(2)}</strong><br>
+                            Falta: <strong style="color: var(--error-color);">R$ ${falta.toFixed(2)}</strong>
+                        </p>
+                    </div>
+
+                    <div style="margin-bottom: 1rem;">
+                        <label style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">💵 Valor Total Transacionado em Dinheiro</label>
+                        <input type="text" id="conclusionTransactedInput" placeholder="R$ 0,00" style="width: 100%; padding: 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 1rem;">
+                        <p id="conclusionToleranceMsg" style="margin: 0.5rem 0 0 0; font-size: 0.85rem; color: var(--text-muted);"></p>
+                    </div>
+
+                    <div style="margin-bottom: 1rem;">
+                        <label style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">📝 Justificativa Obrigatória</label>
+                        <textarea id="conclusionJustificationInput" rows="3" placeholder="Explique o motivo da quebra..." style="width: 100%; padding: 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 1rem; resize: vertical; box-sizing: border-box;"></textarea>
+                    </div>
+                `;
+            }
 
             modal.innerHTML = `
-                <h3 style="margin:0 0 0.5rem 0;color:var(--text-color, #fff);">👤 Gerente Responsável</h3>
-                <p style="margin:0 0 1rem 0;color:var(--text-muted, #aaa);font-size:0.9rem;">Selecione o gerente responsável pela desmontagem (opcional):</p>
-                <div id="managerConclusionSelect" style="margin-bottom:1rem;"></div>
+                <h3 style="margin:0 0 1rem 0;color:var(--text-color, #fff);">✅ Concluir Desmontagem</h3>
+                
+                ${extraHtml}
+
+                <div style="margin-bottom: 1.5rem;">
+                    <label style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">👤 Gerente Responsável</label>
+                    <p style="margin:0 0 0.5rem 0;color:var(--text-muted, #aaa);font-size:0.85rem;">Selecione o gerente responsável pela desmontagem (opcional):</p>
+                    <div id="managerConclusionSelect"></div>
+                </div>
+
                 <div style="display:flex;gap:0.5rem;justify-content:flex-end;">
-                    <button id="managerConclusionCancel" class="btn btn-secondary" style="padding:0.5rem 1rem;">Cancelar</button>
-                    <button id="managerConclusionConfirm" class="btn btn-primary" style="padding:0.5rem 1rem;">Confirmar</button>
+                    <button id="managerConclusionCancel" class="btn btn-secondary" style="padding:0.6rem 1.2rem;">Cancelar</button>
+                    <button id="managerConclusionConfirm" class="btn btn-primary" style="padding:0.6rem 1.2rem;">Confirmar</button>
                 </div>
             `;
 
             overlay.appendChild(modal);
             document.body.appendChild(overlay);
 
-            // Renderizar o seletor de gerentes
             this.populateManagersSelect('managerConclusionSelect', this.activeManagerIds || []);
+
+            if (hasBreakage) {
+                const transactedInput = document.getElementById('conclusionTransactedInput');
+                transactedInput.addEventListener('input', (e) => {
+                    let val = e.target.value.replace(/\D/g, '');
+                    if (val === '') val = '0';
+                    const num = parseInt(val, 10) / 100;
+                    e.target.value = dashboard.formatCurrency(num);
+                    
+                    const tolerance = num * 0.0025; // 0.25%
+                    const msgEl = document.getElementById('conclusionToleranceMsg');
+                    if (falta > tolerance) {
+                        msgEl.innerHTML = `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong>. <span style="color: var(--error-color);">A falta SUPEROU a tolerância. O VALOR DEVE SER REPOSTO PELO GERENTE.</span>`;
+                    } else {
+                        msgEl.innerHTML = `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong>. <span style="color: var(--success-color);">A falta está DENTRO da tolerância.</span>`;
+                    }
+                });
+            }
 
             document.getElementById('managerConclusionConfirm').onclick = () => {
                 const select = document.getElementById('managerConclusionSelect');
-                const ids = select && typeof select.getSelectedIds === 'function'
+                const selectedManagerIds = select && typeof select.getSelectedIds === 'function'
                     ? select.getSelectedIds().map(id => String(id))
                     : [];
+
+                let transactedValue = 0;
+                let justification = null;
+
+                if (hasBreakage) {
+                    const transactedStr = document.getElementById('conclusionTransactedInput').value;
+                    transactedValue = parseFloat(transactedStr.replace(',', '.').replace(/[^0-9.-]+/g, "")) || 0;
+                    
+                    const rawJustification = document.getElementById('conclusionJustificationInput').value.trim();
+                    if (!rawJustification) {
+                        alert('A justificativa é obrigatória para quebras/faltas de valor.');
+                        return;
+                    }
+                    
+                    const tolerance = transactedValue * 0.0025;
+                    justification = `[Transacionado: R$ ${transactedValue.toFixed(2)} | Tolerância: R$ ${tolerance.toFixed(2)}] ` + rawJustification;
+                }
+
                 overlay.remove();
-                resolve(ids);
+                resolve({ selectedManagerIds, transactedValue, justification });
             };
 
             document.getElementById('managerConclusionCancel').onclick = () => {
@@ -1895,7 +1961,6 @@ const desmontagem = {
 
     async save(isTotal = false) {
         const loose_change = this.getLooseChangeTotal();
-
         const labelsToSave = this.scannedLabels.filter(l => !l.isLoaded || l.isLoadedFromCurrentEdit);
         
         if (labelsToSave.length === 0 && loose_change === 0 && !isTotal) {
@@ -1903,31 +1968,18 @@ const desmontagem = {
             return;
         }
 
-        // Se for conclusão (isTotal), mostrar modal de gerente antes de salvar
+        const newTotalValue = labelsToSave.reduce((sum, l) => {
+            return sum + dashboard.getLabelValue(l.note_type);
+        }, 0) + loose_change;
+
+        let totalMontado = 0;
+        let totalDesmontadoAnterior = 0;
+        let projectedFinalTotal = newTotalValue;
+        let hasBreakage = false;
+        let falta = 0;
+        let justification = null;
+
         if (isTotal) {
-            const selectedManagerIds = await this._showManagerModal();
-            // selectedManagerIds pode ser [] (nenhum selecionado) - isso é permitido
-            if (selectedManagerIds === null) {
-                // Usuário cancelou o modal
-                return;
-            }
-            this.activeManagerIds = selectedManagerIds;
-        }
-
-        try {
-            const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]');
-            btns.forEach(btn => {
-                btn.disabled = true;
-                btn.dataset.originalHtml = btn.innerHTML;
-                btn.innerHTML = 'Salvando...';
-            });
-
-            const newTotalValue = labelsToSave.reduce((sum, l) => {
-                return sum + dashboard.getLabelValue(l.note_type);
-            }, 0) + loose_change;
-
-            let totalMontado = 0;
-            let totalDesmontadoAnterior = 0;
             try {
                 const res = await app.apiRequest('/api/fluxo');
                 if (res.ok) {
@@ -1946,56 +1998,39 @@ const desmontagem = {
                 }
             } catch(e) {}
 
-            let projectedFinalTotal = totalDesmontadoAnterior;
+            projectedFinalTotal = totalDesmontadoAnterior;
             if (this.editingId) {
                 projectedFinalTotal = projectedFinalTotal - (this.editingOriginalValue || 0) + newTotalValue;
             } else {
                 projectedFinalTotal += newTotalValue;
             }
 
-            let justification = null;
             const roundedMontado = Math.round(totalMontado * 100);
             const roundedDesmontado = Math.round(projectedFinalTotal * 100);
 
-            if (isTotal && roundedMontado > 0 && roundedDesmontado < roundedMontado) {
-                const falta = (roundedMontado - roundedDesmontado) / 100;
-                
-                const transactedStr = prompt(`Foi identificada uma quebra/falta de R$ ${falta.toFixed(2)}.\n\nPor favor, informe o VALOR TOTAL TRANSACIONADO EM DINHEIRO no evento:`);
-                if (transactedStr === null) {
-                    alert('Salvamento cancelado.');
-                    const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]');
-                    btns.forEach(btn => {
-                        btn.disabled = false;
-                        btn.innerHTML = btn.dataset.originalHtml || 'Tentar Novamente';
-                    });
-                    return;
-                }
-                
-                const transactedValue = parseFloat(transactedStr.replace(',', '.').replace(/[^0-9.-]+/g, "")) || 0;
-                const tolerance = transactedValue * 0.0025; // 0.25%
-                
-                let justificationMsg = `ATENÇÃO: O valor total desmontado (R$ ${projectedFinalTotal.toFixed(2)}) é MENOR que o valor montado (R$ ${totalMontado.toFixed(2)}).\nFalta: R$ ${falta.toFixed(2)}\n`;
-                
-                if (falta > tolerance) {
-                    justificationMsg += `\nA falta SUPEROU a tolerância permitida de 0,25% (Tolerância: R$ ${tolerance.toFixed(2)}).\nO VALOR DEVE SER REPOSTO PELO GERENTE DO EVENTO.\n\nPor favor, preencha a justificativa obrigatória para a falta:`;
-                } else {
-                    justificationMsg += `\nA falta está DENTRO da tolerância permitida de 0,25% (Tolerância: R$ ${tolerance.toFixed(2)}).\n\nPor favor, preencha a justificativa obrigatória para a falta:`;
-                }
-
-                justification = prompt(justificationMsg);
-                if (!justification || justification.trim() === '') {
-                    alert('A justificativa é obrigatória para quebras/faltas de valor ao Concluir. Salvamento cancelado.');
-                    const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]');
-                    btns.forEach(btn => {
-                        btn.disabled = false;
-                        btn.innerHTML = btn.dataset.originalHtml || 'Tentar Novamente';
-                    });
-                    return;
-                }
-                
-                // Add the transacted value to the justification text so it is saved in the DB
-                justification = `[Transacionado: R$ ${transactedValue.toFixed(2)} | Tolerância: R$ ${tolerance.toFixed(2)}] ` + justification;
+            if (roundedMontado > 0 && roundedDesmontado < roundedMontado) {
+                hasBreakage = true;
+                falta = (roundedMontado - roundedDesmontado) / 100;
             }
+
+            const conclusionData = await this._showConclusionModal(hasBreakage, falta, totalMontado, projectedFinalTotal);
+            
+            if (conclusionData === null) {
+                // Usuário cancelou o modal
+                return;
+            }
+            
+            this.activeManagerIds = conclusionData.selectedManagerIds;
+            justification = conclusionData.justification;
+        }
+
+        try {
+            const btns = document.querySelectorAll('button[onclick^="desmontagem.save"]');
+            btns.forEach(btn => {
+                btn.disabled = true;
+                btn.dataset.originalHtml = btn.innerHTML;
+                btn.innerHTML = 'Salvando...';
+            });
 
             const payload = {
                 event_name: this.eventName,
