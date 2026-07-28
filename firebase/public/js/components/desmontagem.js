@@ -2065,6 +2065,16 @@ const desmontagem = {
     },
     
         async editDisassembly(id) {
+        if (String(id).startsWith('pendente_')) {
+            if (this.historyData) {
+                const pendingRow = this.historyData.find(x => String(x.id) === String(id));
+                if (pendingRow) {
+                    return this.startSpecific(pendingRow.event_name, pendingRow.event_id || '');
+                }
+            }
+            return alert("Erro: Montagem pendente não encontrada na memória.");
+        }
+        
         app.showLoading('Carregando desmontagem...');
         try {
             const response = await app.apiRequest('/api/disassemblies');
@@ -2140,14 +2150,19 @@ const desmontagem = {
                 this.activeManagerIds = d.manager_ids || [];
                 this.populateManagersSelect('desmontagemActiveManagers', this.activeManagerIds);
 
-                this.loadAssembliesAndInitScanner();
+                await this.loadAssembliesAndInitScanner();
 
                 utils.showToast('Desmontagem carregada para edição', 'info');
                 
                 // Rolar para o topo
                 window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else {
+                app.hideLoading();
+                alert("Desmontagem não encontrada na base de dados.");
             }
         } catch (error) {
+            app.hideLoading();
+            alert('Erro ao carregar desmontagem: ' + error.message);
             console.error('Erro ao editar desmontagem:', error);
             utils.showToast('Erro ao carregar desmontagem', 'error');
         }
