@@ -93,6 +93,15 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
     const container = document.getElementById(containerId);
     if (!container) return;
     
+    if (typeof selectedIds === 'string') {
+        try {
+            selectedIds = JSON.parse(selectedIds);
+        } catch(e) {
+            selectedIds = [];
+        }
+    }
+    if (!Array.isArray(selectedIds)) selectedIds = [];
+
     // Armazena no DOM os IDs atuais
     container.dataset.selectedIds = JSON.stringify(selectedIds);
     
