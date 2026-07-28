@@ -757,7 +757,7 @@ const desmontagem = {
                     </div>
 
                     <div style="margin-bottom: 1rem;">
-                        <label style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">📝 Justificativa Obrigatória</label>
+                        <label id="conclusionJustificationLabel" style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">📝 Justificativa <span style="color: var(--error-color);">(Obrigatória)</span></label>
                         <textarea id="conclusionJustificationInput" rows="3" placeholder="Explique o motivo da quebra..." style="width: 100%; padding: 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 1rem; resize: vertical; box-sizing: border-box;"></textarea>
                     </div>
                 `;
@@ -797,8 +797,10 @@ const desmontagem = {
                     const msgEl = document.getElementById('conclusionToleranceMsg');
                     if (falta > tolerance) {
                         msgEl.innerHTML = `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong>. <span style="color: var(--error-color);">A falta SUPEROU a tolerância. O VALOR DEVE SER REPOSTO PELO GERENTE.</span>`;
+                        document.getElementById('conclusionJustificationLabel').innerHTML = '📝 Justificativa <span style="color: var(--error-color);">(Obrigatória)</span>';
                     } else {
                         msgEl.innerHTML = `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong>. <span style="color: var(--success-color);">A falta está DENTRO da tolerância.</span>`;
+                        document.getElementById('conclusionJustificationLabel').innerHTML = '📝 Justificativa <span style="color: var(--text-muted);">(Opcional)</span>';
                     }
                 });
             }
@@ -816,14 +818,16 @@ const desmontagem = {
                     const transactedStr = document.getElementById('conclusionTransactedInput').value;
                     transactedValue = parseFloat(transactedStr.replace(',', '.').replace(/[^0-9.-]+/g, "")) || 0;
                     
+                    const tolerance = transactedValue * 0.0025;
                     const rawJustification = document.getElementById('conclusionJustificationInput').value.trim();
-                    if (!rawJustification) {
-                        alert('A justificativa é obrigatória para quebras/faltas de valor.');
+                    
+                    if (!rawJustification && falta > tolerance) {
+                        alert('A justificativa é obrigatória porque a falta está acima da tolerância (0,25%).');
                         return;
                     }
                     
-                    const tolerance = transactedValue * 0.0025;
-                    justification = `[Transacionado: R$ ${transactedValue.toFixed(2)} | Tolerância: R$ ${tolerance.toFixed(2)}] ` + rawJustification;
+                    const justText = rawJustification || 'Falta dentro da tolerância (Automático)';
+                    justification = `[Transacionado: R$ ${transactedValue.toFixed(2)} | Tolerância: R$ ${tolerance.toFixed(2)}] ` + justText;
                 }
 
                 overlay.remove();
