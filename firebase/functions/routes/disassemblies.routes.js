@@ -133,9 +133,9 @@ router.post('/', async (req, res) => {
             
             const newTotalValue = (parseFloat(existingRecord.total_value) || 0) + parseFloat(total_value);
             const newLooseChange = (parseFloat(existingRecord.loose_change) || 0) + looseChangeVal;
-            const newIsTotal = is_total ? 1 : existingRecord.is_total;
-            const newManagerIdsJson = managerIdsJson || existingRecord.manager_ids;
-            const newJustification = justification !== undefined ? justification : existingRecord.justification;
+            const newIsTotal = is_total ? 1 : (existingRecord.is_total || 0);
+            const newManagerIdsJson = managerIdsJson || existingRecord.manager_ids || null;
+            const newJustification = justification !== undefined ? justification : (existingRecord.justification || null);
             
             await db.run(
                 `UPDATE disassemblies SET total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, created_at = CURRENT_TIMESTAMP, created_by = ? WHERE id = ?`,
