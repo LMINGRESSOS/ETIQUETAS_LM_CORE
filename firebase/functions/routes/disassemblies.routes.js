@@ -115,19 +115,53 @@ router.post('/', async (req, res) => {
         const looseChangeVal = parseFloat(loose_change) || 0;
         const managerIdsJson = manager_ids && manager_ids.length > 0 ? JSON.stringify(manager_ids) : null;
 
-        const result = await db.run(
-            `INSERT INTO disassemblies (event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, created_at, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
-            [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id]
+        const existingRecord = await db.get(
+            `SELECT id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_name = ? LIMIT 1`,
+            [event_name]
         );
 
-        const disassemblyId = result.id || result.lastID;
+        let disassemblyId;
 
-        // Registrar log de auditoria
-        await db.run(
-            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-            [req.user.id, 'create', 'disassembly', disassemblyId, JSON.stringify({ event_name, total_value, label_count: scanned_labels.length })]
-        );
+        if (existingRecord) {
+            let existingLabels = [];
+            try {
+                existingLabels = JSON.parse(existingRecord.scanned_labels) || [];
+            } catch(e) {}
+            
+            const mergedLabels = [...existingLabels, ...scanned_labels];
+            const mergedLabelsJson = JSON.stringify(mergedLabels);
+            
+            const newTotalValue = (parseFloat(existingRecord.total_value) || 0) + parseFloat(total_value);
+            const newLooseChange = (parseFloat(existingRecord.loose_change) || 0) + looseChangeVal;
+            const newIsTotal = is_total ? 1 : existingRecord.is_total;
+            const newManagerIdsJson = managerIdsJson || existingRecord.manager_ids;
+            const newJustification = justification !== undefined ? justification : existingRecord.justification;
+            
+            await db.run(
+                `UPDATE disassemblies SET total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, created_at = CURRENT_TIMESTAMP, created_by = ? WHERE id = ?`,
+                [newTotalValue, newLooseChange, mergedLabelsJson, newJustification, newIsTotal, newManagerIdsJson, req.user.id, existingRecord.id]
+            );
+            
+            disassemblyId = existingRecord.id;
+            
+            await db.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                [req.user.id, 'update', 'disassembly', disassemblyId, JSON.stringify({ event_name, added_total_value: total_value, added_label_count: scanned_labels.length })]
+            );
+        } else {
+            const result = await db.run(
+                `INSERT INTO disassemblies (event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, created_at, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+                [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id]
+            );
+
+            disassemblyId = result.id || result.lastID;
+
+            await db.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                [req.user.id, 'create', 'disassembly', disassemblyId, JSON.stringify({ event_name, total_value, label_count: scanned_labels.length })]
+            );
+        }
 
         // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
         try {
