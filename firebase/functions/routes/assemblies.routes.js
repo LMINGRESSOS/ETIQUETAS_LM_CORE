@@ -9,7 +9,7 @@ router.use(authService.authMiddleware.bind(authService));
 // Salvar uma montagem
 router.post('/', async (req, res) => {
     try {
-        const { event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status } = req.body;
+        const { event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels sÃ£o obrigatÃ³rios' });
@@ -25,9 +25,9 @@ router.post('/', async (req, res) => {
         const assemblyStatus = status || 'concluido';
 
         const result = await db.run(
-            `INSERT INTO assemblies (event_name, total_value, scanned_labels, box_count, box_data, loose_change, created_by, client_id, client_name, event_parameters, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, req.user.id, clientId, clientName, eventParamsJson, assemblyStatus]
+            `INSERT INTO assemblies (event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, created_by, client_id, client_name, event_parameters, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [event_id || null, event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, req.user.id, clientId, clientName, eventParamsJson, assemblyStatus]
         );
 
         const assemblyId = result.id || result.lastID;
@@ -60,7 +60,7 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const id = req.params.id;
-        const { event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status } = req.body;
+        const { event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels sÃ£o obrigatÃ³rios' });
@@ -80,9 +80,9 @@ router.put('/:id', async (req, res) => {
 
         await db.run(
             `UPDATE assemblies 
-             SET event_name = ?, total_value = ?, scanned_labels = ?, box_count = ?, box_data = ?, loose_change = ?, client_id = ?, client_name = ?, event_parameters = ?, created_by = ?, status = ?
+             SET event_id = ?, event_name = ?, total_value = ?, scanned_labels = ?, box_count = ?, box_data = ?, loose_change = ?, client_id = ?, client_name = ?, event_parameters = ?, created_by = ?, status = ?
              WHERE id = ?`,
-            [event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, clientId, clientName, eventParamsJson, req.user.id, assemblyStatus, id]
+            [event_id || null, event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, clientId, clientName, eventParamsJson, req.user.id, assemblyStatus, id]
         );
 
         // Registrar log de auditoria
@@ -173,12 +173,22 @@ router.get('/', async (req, res) => {
         const conditions = [];
 
         if (req.query.date_type === 'desmontagem' && req.query.start_date && req.query.end_date) {
-            const disassemblies = await db.all(`SELECT event_name FROM disassemblies WHERE date(created_at) >= ? AND date(created_at) <= ?`, [req.query.start_date, req.query.end_date]);
-            const eventNames = disassemblies.map(d => d.event_name).filter(Boolean);
+            const disassemblies = await db.all(`SELECT event_name, event_id FROM disassemblies WHERE date(created_at) >= ? AND date(created_at) <= ?`, [req.query.start_date, req.query.end_date]);
+            const eventIds = disassemblies.map(d => d.event_id).filter(Boolean);
+            const eventNames = disassemblies.filter(d => !d.event_id).map(d => d.event_name).filter(Boolean);
+            const orClauses = [];
+            if (eventIds.length > 0) {
+                const placeholders = eventIds.map(() => '?').join(',');
+                orClauses.push(`a.event_id IN (${placeholders})`);
+                params.push(...eventIds);
+            }
             if (eventNames.length > 0) {
                 const placeholders = eventNames.map(() => '?').join(',');
-                conditions.push(`a.event_name IN (${placeholders})`);
+                orClauses.push(`a.event_name IN (${placeholders})`);
                 params.push(...eventNames);
+            }
+            if (orClauses.length > 0) {
+                conditions.push(`(${orClauses.join(' OR ')})`);
             } else {
                 conditions.push(`1 = 0`);
             }
@@ -196,6 +206,11 @@ router.get('/', async (req, res) => {
         if (req.query.client_id) {
             conditions.push(`a.client_id = ?`);
             params.push(String(req.query.client_id));
+        }
+
+        if (req.query.event_id) {
+            conditions.push(`a.event_id = ?`);
+            params.push(String(req.query.event_id));
         }
 
         if (req.query.id) {

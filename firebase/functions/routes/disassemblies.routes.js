@@ -36,7 +36,7 @@ router.post('/auto-close-partials', async (req, res) => {
         const limitDateStr = fourteenDaysAgo.toISOString();
         
         const partials = await db.all(
-            `SELECT id, event_name FROM disassemblies 
+            `SELECT id, event_name, event_id FROM disassemblies 
              WHERE (is_total = 0 OR is_total IS NULL) 
              AND (justification IS NULL OR justification = '') 
              AND date(created_at) < date(?)`,
@@ -61,7 +61,10 @@ router.post('/auto-close-partials', async (req, res) => {
 
             try {
                 const event_name = p.event_name;
-                const assemblies = await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                const event_id = p.event_id;
+                const assemblies = event_id 
+                    ? await db.all('SELECT scanned_labels FROM assemblies WHERE event_id = ?', [event_id])
+                    : await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
                 const allAssembledIds = new Set();
                 for (const a of assemblies) {
                     try {
@@ -70,7 +73,9 @@ router.post('/auto-close-partials', async (req, res) => {
                     } catch(e) {}
                 }
 
-                const disassemblies = await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                const disassemblies = event_id
+                    ? await db.all('SELECT scanned_labels FROM disassemblies WHERE event_id = ?', [event_id])
+                    : await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
                 const disassembledIds = new Set();
                 for (const d of disassemblies) {
                     try {
@@ -105,7 +110,7 @@ router.post('/auto-close-partials', async (req, res) => {
 // Salvar uma desmontagem
 router.post('/', async (req, res) => {
     try {
-        const { event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids } = req.body;
+        const { event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
@@ -115,10 +120,20 @@ router.post('/', async (req, res) => {
         const looseChangeVal = parseFloat(loose_change) || 0;
         const managerIdsJson = manager_ids && manager_ids.length > 0 ? JSON.stringify(manager_ids) : null;
 
-        const existingRecord = await db.get(
-            `SELECT id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_name = ? LIMIT 1`,
-            [event_name]
-        );
+        // Buscar registro existente preferencialmente por event_id (UUID), fallback por event_name
+        let existingRecord = null;
+        if (event_id) {
+            existingRecord = await db.get(
+                `SELECT id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_id = ? LIMIT 1`,
+                [event_id]
+            );
+        }
+        if (!existingRecord && !event_id) {
+            existingRecord = await db.get(
+                `SELECT id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_name = ? LIMIT 1`,
+                [event_name]
+            );
+        }
 
         let disassemblyId;
 
@@ -138,8 +153,8 @@ router.post('/', async (req, res) => {
             const newJustification = justification !== undefined ? justification : (existingRecord.justification || null);
             
             await db.run(
-                `UPDATE disassemblies SET total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, created_at = CURRENT_TIMESTAMP, created_by = ? WHERE id = ?`,
-                [newTotalValue, newLooseChange, mergedLabelsJson, newJustification, newIsTotal, newManagerIdsJson, req.user.id, existingRecord.id]
+                `UPDATE disassemblies SET event_id = COALESCE(?, event_id), total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, created_at = CURRENT_TIMESTAMP, created_by = ? WHERE id = ?`,
+                [event_id || null, newTotalValue, newLooseChange, mergedLabelsJson, newJustification, newIsTotal, newManagerIdsJson, req.user.id, existingRecord.id]
             );
             
             disassemblyId = existingRecord.id;
@@ -150,9 +165,9 @@ router.post('/', async (req, res) => {
             );
         } else {
             const result = await db.run(
-                `INSERT INTO disassemblies (event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, created_at, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
-                [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id]
+                `INSERT INTO disassemblies (event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, created_at, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+                [event_id || null, event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id]
             );
 
             disassemblyId = result.id || result.lastID;
@@ -173,7 +188,9 @@ router.post('/', async (req, res) => {
             }
             
             if (is_total) {
-                const assemblies = await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                const assemblies = event_id
+                    ? await db.all('SELECT scanned_labels FROM assemblies WHERE event_id = ?', [event_id])
+                    : await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
                 const allAssembledIds = new Set();
                 for (const a of assemblies) {
                     try {
@@ -184,7 +201,9 @@ router.post('/', async (req, res) => {
                     } catch(e) {}
                 }
 
-                const disassemblies = await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                const disassemblies = event_id
+                    ? await db.all('SELECT scanned_labels FROM disassemblies WHERE event_id = ?', [event_id])
+                    : await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
                 for (const d of disassemblies) {
                     try {
                         const labels = JSON.parse(d.scanned_labels);
@@ -227,18 +246,31 @@ router.get('/', async (req, res) => {
         const params = [];
         const conditions = [];
 
-        if (req.query.event_name) {
+        if (req.query.event_id) {
+            conditions.push(`d.event_id = ?`);
+            params.push(String(req.query.event_id));
+        } else if (req.query.event_name) {
             conditions.push(`LOWER(d.event_name) = ?`);
             params.push(String(req.query.event_name).toLowerCase());
         }
 
         if (req.query.date_type === 'montagem' && req.query.start_date && req.query.end_date) {
-            const assemblies = await db.all(`SELECT event_name FROM assemblies WHERE date(created_at) >= ? AND date(created_at) <= ?`, [req.query.start_date, req.query.end_date]);
-            const eventNames = assemblies.map(a => a.event_name).filter(Boolean);
+            const assemblies = await db.all(`SELECT event_name, event_id FROM assemblies WHERE date(created_at) >= ? AND date(created_at) <= ?`, [req.query.start_date, req.query.end_date]);
+            const eventIds = assemblies.map(a => a.event_id).filter(Boolean);
+            const eventNames = assemblies.filter(a => !a.event_id).map(a => a.event_name).filter(Boolean);
+            const orClauses = [];
+            if (eventIds.length > 0) {
+                const placeholders = eventIds.map(() => '?').join(',');
+                orClauses.push(`d.event_id IN (${placeholders})`);
+                params.push(...eventIds);
+            }
             if (eventNames.length > 0) {
                 const placeholders = eventNames.map(() => '?').join(',');
-                conditions.push(`d.event_name IN (${placeholders})`);
+                orClauses.push(`d.event_name IN (${placeholders})`);
                 params.push(...eventNames);
+            }
+            if (orClauses.length > 0) {
+                conditions.push(`(${orClauses.join(' OR ')})`);
             } else {
                 conditions.push(`1 = 0`);
             }
@@ -388,12 +420,15 @@ router.patch('/:id/complete', async (req, res) => {
         );
 
         // Atualizar status das etiquetas no Firestore se necessário
-        const disassembly = await db.get('SELECT event_name, scanned_labels FROM disassemblies WHERE id = ?', [id]);
+        const disassembly = await db.get('SELECT event_name, event_id, scanned_labels FROM disassemblies WHERE id = ?', [id]);
         if (disassembly && disassembly.event_name) {
             const event_name = disassembly.event_name;
+            const event_id = disassembly.event_id;
             try {
                 // Como foi concluída, o que não foi bipado vira consumida
-                const assemblies = await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                const assemblies = event_id
+                    ? await db.all('SELECT scanned_labels FROM assemblies WHERE event_id = ?', [event_id])
+                    : await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
                 const allAssembledIds = new Set();
                 for (const a of assemblies) {
                     try {
@@ -402,7 +437,9 @@ router.patch('/:id/complete', async (req, res) => {
                     } catch(e) {}
                 }
 
-                const disassembliesList = await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                const disassembliesList = event_id
+                    ? await db.all('SELECT scanned_labels FROM disassemblies WHERE event_id = ?', [event_id])
+                    : await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
                 const disassembledIds = new Set();
                 for (const d of disassembliesList) {
                     try {
@@ -438,7 +475,7 @@ router.patch('/:id/complete', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const id = req.params.id;
-        const { event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids } = req.body;
+        const { event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
@@ -453,9 +490,9 @@ router.put('/:id', async (req, res) => {
 
         await db.run(
             `UPDATE disassemblies 
-             SET event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, created_by = ? 
+             SET event_id = COALESCE(?, event_id), event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, created_by = ? 
              WHERE id = ?`,
-            [event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id, id]
+            [event_id || null, event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id, id]
         );
 
         // Registrar log de auditoria
@@ -472,7 +509,9 @@ router.put('/:id', async (req, res) => {
             }
 
             if (is_total) {
-                const assemblies = await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                const assemblies = event_id
+                    ? await db.all('SELECT scanned_labels FROM assemblies WHERE event_id = ?', [event_id])
+                    : await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
                 const allAssembledIds = new Set();
                 for (const a of assemblies) {
                     try {
@@ -483,7 +522,9 @@ router.put('/:id', async (req, res) => {
                     } catch(e) {}
                 }
 
-                const disassemblies = await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                const disassemblies = event_id
+                    ? await db.all('SELECT scanned_labels FROM disassemblies WHERE event_id = ?', [event_id])
+                    : await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
                 for (const d of disassemblies) {
                     try {
                         const labels = JSON.parse(d.scanned_labels);

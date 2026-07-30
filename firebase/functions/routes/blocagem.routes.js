@@ -61,18 +61,18 @@ router.get('/status', async (req, res) => {
         
         // Buscar contagem de etiquetas (ignorando criador, universal)
         // Filtra pelo mês solicitado e aplica regra de status de blocagem
-        const monthStart = month + '-01';
+        const monthStart = month + '-01T00:00:00';
         const [yearStr, monthStr] = month.split('-');
         const lastDay = new Date(parseInt(yearStr), parseInt(monthStr), 0).getDate();
-        const monthEnd = month + '-' + String(lastDay).padStart(2, '0');
+        const monthEnd = month + '-' + String(lastDay).padStart(2, '0') + 'T23:59:59';
 
         const allLabels = await db.all(`
             SELECT * 
             FROM labels 
             WHERE deleted_at IS NULL 
-            AND DATE(created_at) >= ?
-            AND DATE(created_at) <= ?
-            AND DATE(created_at) >= '2026-04-27'
+            AND created_at >= ?
+            AND created_at <= ?
+            AND created_at >= '2026-04-27T00:00:00'
         `, [monthStart, monthEnd]);
 
         const sistemaCounts = {
@@ -129,11 +129,13 @@ router.post('/previsao', async (req, res) => {
         const previsoes = Array.isArray(req.body) ? req.body : [req.body];
         
         for (const item of previsoes) {
-            const { month, tipo_2, tipo_5, tipo_10, tipo_bloco, tipo_moedas } = item;
-
-            if (!month || !/^\d{4}-\d{2}$/.test(month)) {
-                return res.status(400).json({ error: `Mês inválido: ${month}. Formato: YYYY-MM` });
+            if (!item.month || !/^\d{4}-\d{2}$/.test(item.month)) {
+                return res.status(400).json({ error: `Mês inválido: ${item.month}. Formato: YYYY-MM` });
             }
+        }
+
+        await Promise.all(previsoes.map(async (item) => {
+            const { month, tipo_2, tipo_5, tipo_10, tipo_bloco, tipo_moedas } = item;
 
             // Verificar se já existe previsão para esse mês
             const existing = await db.get(
@@ -154,7 +156,7 @@ router.post('/previsao', async (req, res) => {
                     [month, tipo_2 || 0, tipo_5 || 0, tipo_10 || 0, tipo_bloco || 0, tipo_moedas || 0, req.user.username]
                 );
             }
-        }
+        }));
 
         res.json({ success: true, message: 'Previsão salva com sucesso' });
     } catch (error) {

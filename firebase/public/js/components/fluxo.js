@@ -110,7 +110,7 @@ const fluxo = {
 
                 // Observação (clicável para edição)
                 const obsText = item.observacao ? item.observacao : 'Adicionar...';
-                const obsHtml = `<span style="font-size: 0.85rem; color: var(--text-muted); cursor: pointer; text-decoration: underline dotted; padding: 0.2rem;" onclick="fluxo.addObservation('${item.event_name}', '${(item.observacao || '').replace(/'/g, "\\'")}')" title="Clique para editar">${obsText}</span>`;
+                const obsHtml = `<span style="font-size: 0.85rem; color: var(--text-muted); cursor: pointer; text-decoration: underline dotted; padding: 0.2rem;" onclick="fluxo.addObservation('${item.event_name}', '${item.event_id || ''}', '${(item.observacao || '').replace(/'/g, "\\'")}')" title="Clique para editar">${obsText}</span>`;
 
                 // Justificativas da desmontagem (se houver)
                 let justHtml = '';
@@ -161,7 +161,7 @@ const fluxo = {
         return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
     },
 
-    async addObservation(eventName, currentObs) {
+    async addObservation(eventName, eventId, currentObs) {
         const obs = prompt(`Observação para o evento "${eventName}":`, currentObs);
         
         // Se cancelou (null), não faz nada. Se for vazio, permite apagar.
@@ -171,7 +171,7 @@ const fluxo = {
             const response = await app.apiRequest('/api/fluxo/observacao', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ event_name: eventName, observation: obs.trim() })
+                body: JSON.stringify({ event_name: eventName, event_id: eventId || null, observation: obs.trim() })
             });
 
             if (response.ok) {

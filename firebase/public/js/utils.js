@@ -1,6 +1,24 @@
 // utils.js — Extensão do objeto utils definido em app.js
 // Adiciona funções utilitárias adicionais ao objeto global `utils`
 
+// Debounce genérico para performance
+utils.debounce = function(fn, delay = 300) {
+    let timer;
+    return function(...args) {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn.apply(this, args), delay);
+    };
+};
+
+// Criar debounced versions para search handlers
+window._debouncedHandlers = {};
+function debouncedCall(key, fn, delay) {
+    if (!window._debouncedHandlers[key]) {
+        window._debouncedHandlers[key] = utils.debounce(fn, delay || 300);
+    }
+    window._debouncedHandlers[key]();
+}
+
 utils.closeModal = function(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) modal.classList.remove('active');

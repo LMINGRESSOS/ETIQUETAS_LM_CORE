@@ -13,9 +13,8 @@ router.get('/', async (req, res) => {
         const { user_id, action, entity_type, start_date, end_date } = req.query;
 
         let sql = `
-      SELECT a.*, u.username 
+      SELECT a.* 
       FROM audit_logs a 
-      JOIN users u ON a.user_id = u.id 
       WHERE 1=1
     `;
         const params = [];
@@ -36,19 +35,29 @@ router.get('/', async (req, res) => {
         }
 
         if (start_date) {
-            sql += ' AND DATE(a.timestamp) >= DATE(?)';
-            params.push(start_date);
+            sql += ' AND a.timestamp >= ?';
+            params.push(start_date + 'T00:00:00');
         }
 
         if (end_date) {
-            sql += ' AND DATE(a.timestamp) <= DATE(?)';
-            params.push(end_date);
+            sql += ' AND a.timestamp <= ?';
+            params.push(end_date + 'T23:59:59');
         }
 
         sql += ' ORDER BY a.timestamp DESC LIMIT 500';
 
         const logs = await db.all(sql, params);
-        res.json(logs);
+
+        const users = await db.all('SELECT id, username FROM users');
+        const userMap = new Map();
+        users.forEach(u => userMap.set(u.id, u.username));
+
+        const mappedLogs = logs.map(log => ({
+            ...log,
+            username: userMap.get(log.user_id) || 'Unknown'
+        }));
+
+        res.json(mappedLogs);
     } catch (error) {
         console.error('Erro ao listar logs:', error);
         res.status(500).json({ error: 'Erro ao listar logs' });

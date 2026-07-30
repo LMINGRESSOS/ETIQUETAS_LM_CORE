@@ -94,15 +94,16 @@ const dashboard = {
 
     buildGroups() {
         this.groupedLabels = [];
-        const eventGroups = {}; // map event_name -> index in groupedLabels
+        const eventGroups = {}; // map event key -> index in groupedLabels
 
         this.labels.forEach((label) => {
             if (label.event_name) {
-                // Agrupar pelo nome do evento
-                if (eventGroups[label.event_name] !== undefined) {
-                    this.groupedLabels[eventGroups[label.event_name]].items.push(label);
+                // Agrupar pelo event_id (UUID) ou nome do evento como fallback + note_type
+                const groupKey = (label.event_id || label.event_name) + '_' + (label.note_type || '');
+                if (eventGroups[groupKey] !== undefined) {
+                    this.groupedLabels[eventGroups[groupKey]].items.push(label);
                 } else {
-                    eventGroups[label.event_name] = this.groupedLabels.length;
+                    eventGroups[groupKey] = this.groupedLabels.length;
                     this.groupedLabels.push({
                         id: label.id,
                         base: label,

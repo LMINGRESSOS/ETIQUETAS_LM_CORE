@@ -17,10 +17,12 @@ router.get('/debug-managers', async (req, res) => {
 
 router.get('/debug-stats', async (req, res) => {
     try {
-        const managers = await db.all('SELECT * FROM managers');
-        const breakages = await db.all('SELECT * FROM manager_breakages');
-        const assemblies = await db.all('SELECT * FROM assemblies');
-        const disassemblies = await db.all('SELECT * FROM disassemblies');
+        const [managers, breakages, assemblies, disassemblies] = await Promise.all([
+            db.all('SELECT * FROM managers'),
+            db.all('SELECT * FROM manager_breakages'),
+            db.all('SELECT * FROM assemblies'),
+            db.all('SELECT * FROM disassemblies')
+        ]);
 
         const statsMap = {};
         managers.forEach(m => {
@@ -78,9 +80,11 @@ router.get('/debug-stats', async (req, res) => {
 
 router.get('/debug-breakages', async (req, res) => {
     try {
-        const breakages = await db.all('SELECT * FROM manager_breakages');
-        const disassemblies = await db.all('SELECT * FROM disassemblies');
-        const assemblies = await db.all('SELECT * FROM assemblies');
+        const [breakages, disassemblies, assemblies] = await Promise.all([
+            db.all('SELECT * FROM manager_breakages'),
+            db.all('SELECT * FROM disassemblies'),
+            db.all('SELECT * FROM assemblies')
+        ]);
         const disWithManagers = disassemblies.filter(d => d.manager_ids && d.manager_ids !== '[]').map(d => ({
             id: d.id,
             event_name: d.event_name,
@@ -219,10 +223,12 @@ router.delete('/managers/:id', async (req, res) => {
 // Obter dados da Black List agregados com detalhes por evento
 router.get('/stats', async (req, res) => {
     try {
-        const managers = await db.all("SELECT * FROM managers WHERE status = 'active'");
-        const breakages = await db.all('SELECT * FROM manager_breakages');
-        const assemblies = await db.all('SELECT * FROM assemblies');
-        const disassemblies = await db.all('SELECT * FROM disassemblies');
+        const [managers, breakages, assemblies, disassemblies] = await Promise.all([
+            db.all("SELECT * FROM managers WHERE status = 'active'"),
+            db.all('SELECT * FROM manager_breakages'),
+            db.all('SELECT * FROM assemblies'),
+            db.all('SELECT * FROM disassemblies')
+        ]);
 
         // Build event lookup by event_id
         const assemblyByEvent = {};
@@ -284,6 +290,7 @@ router.get('/stats', async (req, res) => {
                 }
 
                 stat.events.push({
+                    event_id: eventId,
                     event_name: d.event_name || 'Sem nome',
                     total_enviado: assemblyTotal,
                     total_desmontado: desmontadoTotal,
@@ -316,7 +323,7 @@ router.get('/stats', async (req, res) => {
                 if (!managerEventKeys[key]) managerEventKeys[key] = new Set();
                 
                 // Skip if already counted this event from disassembly
-                const alreadyCounted = stat.events.some(e => e.event_name === a.event_name);
+                const alreadyCounted = stat.events.some(e => (e.event_id && e.event_id === aEventId) || e.event_name === a.event_name);
                 if (alreadyCounted) continue;
                 
                 const eventKey = `asm_${a.id}_${aEventId}`;
@@ -325,6 +332,7 @@ router.get('/stats', async (req, res) => {
 
                 stat.linked_trocos++;
                 stat.events.push({
+                    event_id: aEventId,
                     event_name: a.event_name || 'Sem nome',
                     total_enviado: (a.total_value || 0) + (a.loose_change || 0),
                     total_desmontado: 0,

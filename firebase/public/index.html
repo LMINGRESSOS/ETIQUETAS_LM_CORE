@@ -10,8 +10,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles/main.css?v=178503100447534">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels" defer></script>
   <link rel="icon" href="/assets/favicon.ico" type="image/x-icon">
 </head>
 
@@ -366,7 +366,7 @@
             <div class="input-group">
               <label>Pesquisar</label>
               <input type="text" id="etq-filterSearch" placeholder="ID, Código ou Evento..."
-                oninput="etiquetaModule.applyFilters()">
+                oninput="debouncedCall('etqFilter', () => etiquetaModule.applyFilters())">
             </div>
             <div class="input-group">
               <label>Tipo de Nota</label>
@@ -617,7 +617,7 @@
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
             <h3 style="margin: 0;">Extrato de Trocos</h3>
             <div style="display: flex; align-items: center; gap: 0.5rem;">
-              <input type="text" id="b2bEventSearch" class="form-control" placeholder="🔍 Pesquisar evento..." style="width: 250px; padding: 0.4rem 0.6rem; font-size: 0.85rem;" oninput="b2b.filterHistory()">
+              <input type="text" id="b2bEventSearch" class="form-control" placeholder="🔍 Pesquisar evento..." style="width: 250px; padding: 0.4rem 0.6rem; font-size: 0.85rem;" oninput="debouncedCall('b2bFilter', () => b2b.filterHistory())">
             </div>
           </div>
           <div style="overflow-x: auto;">
@@ -793,7 +793,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                   <h3 style="margin-top: 0; margin-bottom: 0; font-size: 1.1rem;">Etiquetas Desmontadas (<span id="desmontagemCount">0</span>)</h3>
                   <div style="display: flex; gap: 0.5rem; align-items: center;">
-                    <input type="text" id="desmontagemSearchLidas" placeholder="Buscar etiqueta..." oninput="desmontagem.updateTable()" style="padding: 0.3rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-color); font-size: 0.85rem; width: 140px;">
+                    <input type="text" id="desmontagemSearchLidas" placeholder="Buscar etiqueta..." oninput="debouncedCall('desmSearch', () => desmontagem.updateTable())" style="padding: 0.3rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-color); font-size: 0.85rem; width: 140px;">
                     <button class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="desmontagem.openSearchModal()" title="Buscar etiqueta">🔍</button>
                   </div>
                 </div>
@@ -952,7 +952,7 @@
                 <div class="scanned-list-container" style="display: flex; flex-direction: column; height: calc(100vh - 400px);">
                   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                     <h3 style="margin: 0; font-size: 1.1rem;">Etiquetas Lidas (<span id="montagemCount">0</span>)</h3>
-                    <input type="text" id="montagemSearchLidas" class="form-control" placeholder="Pesquisar..." style="padding: 0.3rem 0.5rem; font-size: 0.85rem; width: 150px;" oninput="montagem.updateTable()">
+                    <input type="text" id="montagemSearchLidas" class="form-control" placeholder="Pesquisar..." style="padding: 0.3rem 0.5rem; font-size: 0.85rem; width: 150px;" oninput="debouncedCall('montSearch', () => montagem.updateTable())">
                   </div>
                   <div style="flex: 1; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-surface);">
                     <table id="montagemTable" style="margin: 0; width: 100%; white-space: nowrap;">
@@ -1212,7 +1212,7 @@
             <div style="position: relative;">
               <i class="fas fa-search" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); font-size: 0.85rem;"></i>
               <input type="text" id="blacklistSearch" placeholder="Pesquisar gerente ou evento..." 
-                oninput="blacklist.filterTable()" 
+                oninput="debouncedCall('blkFilter', () => blacklist.filterTable())" 
                 style="padding-left: 32px; width: 100%;">
             </div>
           </div>
@@ -1782,7 +1782,19 @@
   <div id="toast" class="toast"></div>
 
   <!-- Scripts -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script>
+    // Lazy loader para xlsx.js (~500KB) - carrega sob demanda
+    window.loadXLSX = function() {
+      if (window.XLSX) return Promise.resolve(window.XLSX);
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+        s.onload = () => resolve(window.XLSX);
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    };
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 
   <script src="/js/app.js?v=20260728_1248"></script>

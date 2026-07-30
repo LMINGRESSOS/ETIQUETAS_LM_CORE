@@ -184,7 +184,8 @@ const blocagem = {
     },
 
     readExcel(file) {
-        return new Promise((resolve, reject) => {
+        return new Promise(async (resolve, reject) => {
+            try { await loadXLSX(); } catch(e) { return reject('Erro ao carregar biblioteca XLSX'); }
             const reader = new FileReader();
             reader.onload = (e) => {
                 try {
@@ -281,7 +282,8 @@ const blocagem = {
     },
 
     // === Download do Modelo ===
-    downloadTemplate() {
+    async downloadTemplate() {
+        await loadXLSX();
         // Gera o ano baseado no filtro atual
         const monthInput = document.getElementById('blocagemMonth');
         const selectedMonth = monthInput ? monthInput.value : this.currentMonth;

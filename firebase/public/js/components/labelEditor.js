@@ -224,7 +224,6 @@ const labelEditor = {
 
         // Configurar data/hora automática
         this.updateDateTime();
-        setInterval(() => this.updateDateTime(), 1000);
     },
 
     updateDateTime() {
@@ -289,11 +288,19 @@ const labelEditor = {
         }
 
         modal.classList.add('active');
+        // Iniciar timer do relógio só quando modal está aberto
+        if (this._clockInterval) clearInterval(this._clockInterval);
+        this._clockInterval = setInterval(() => this.updateDateTime(), 1000);
     },
 
     closeModal() {
         document.getElementById('labelModal').classList.remove('active');
         this.currentLabelId = null;
+        // Parar timer do relógio quando modal fecha
+        if (this._clockInterval) {
+            clearInterval(this._clockInterval);
+            this._clockInterval = null;
+        }
     },
 
     async loadLabel(id) {

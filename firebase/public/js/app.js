@@ -46,7 +46,13 @@ const app = {
 
     startInactivityWatcher() {
         const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
-        const handler = () => { if (this.token) this.resetInactivityTimer(); };
+        let lastActivity = 0;
+        const handler = () => {
+            const now = Date.now();
+            if (now - lastActivity < 5000) return; // Throttle: máx 1x a cada 5s
+            lastActivity = now;
+            if (this.token) this.resetInactivityTimer();
+        };
         events.forEach(ev => document.addEventListener(ev, handler, { passive: true }));
         this._inactivityEvents = { handler, events };
         this.resetInactivityTimer();
@@ -187,6 +193,9 @@ const app = {
     startSessionMonitor() {
         this.stopSessionMonitor();
         this.sessionMonitorInterval = setInterval(async () => {
+            // Não verificar quando a aba está em background
+            if (document.hidden) return;
+            
             const token = localStorage.getItem('token');
             if (!token) { this.logout(); return; }
 

@@ -107,15 +107,24 @@ const montagem = {
         const select = document.getElementById('montagemFilterEvent');
         if (!select) return;
         const previousValue = select.value;
-        const events = [...new Set((this.historyData || []).map(a => a.event_name).filter(Boolean))].sort();
+        
+        const uniqueEvents = new Map();
+        (this.historyData || []).forEach(a => {
+            if (!a.event_name) return;
+            const key = a.event_id || a.event_name;
+            if (!uniqueEvents.has(key)) {
+                uniqueEvents.set(key, { key: key, name: a.event_name });
+            }
+        });
+        const events = Array.from(uniqueEvents.values()).sort((a, b) => a.name.localeCompare(b.name));
         
         const listId = select.getAttribute('list');
         if (listId) {
             const datalist = document.getElementById(listId);
-            if (datalist) datalist.innerHTML = events.map(e => `<option value="${e}">`).join('');
+            if (datalist) datalist.innerHTML = events.map(e => `<option value="${e.key}">`).join('');
         } else {
-            select.innerHTML = '<option value="">Todos os Eventos</option>' + events.map(e => `<option value="${e}">${e}</option>`).join('');
-            if (previousValue && events.includes(previousValue)) {
+            select.innerHTML = '<option value="">Todos os Eventos</option>' + events.map(e => `<option value="${e.key}">${e.name}</option>`).join('');
+            if (previousValue && events.some(e => e.key === previousValue)) {
                 select.value = previousValue;
             }
         }
@@ -375,9 +384,12 @@ const montagem = {
 
         // Filtrar por evento selecionado
         const eventFilter = document.getElementById('montagemFilterEvent');
-        const selectedEvent = eventFilter ? eventFilter.value.trim().toLowerCase() : '';
+        const selectedEvent = eventFilter ? eventFilter.value.trim() : '';
         let filteredData = selectedEvent
-            ? this.historyData.filter(a => (a.event_name || '').toLowerCase().includes(selectedEvent))
+            ? this.historyData.filter(a => {
+                const key = a.event_id || a.event_name;
+                return key === selectedEvent || (a.event_name && a.event_name.toLowerCase().includes(selectedEvent.toLowerCase()));
+            })
             : this.historyData;
 
         // Filtrar por status se o toggle estiver ativo
@@ -1199,7 +1211,9 @@ const montagem = {
 
         try {
             // Verificar se o evento já foi finalizado (desmontado) no passado
-            const res = await app.apiRequest(`/api/disassemblies/check-finalized?event_name=${encodeURIComponent(input)}`);
+            let url = `/api/disassemblies/check-finalized?event_name=${encodeURIComponent(input)}`;
+            if (this.eventId) url += `&event_id=${encodeURIComponent(this.eventId)}`;
+            const res = await app.apiRequest(url);
             if (res.ok) {
                 const data = await res.json();
                 if (data.isFinalized) {
@@ -1251,6 +1265,9 @@ const montagem = {
         if (!this.isScanning) {
             alert('Você precisa iniciar a montagem primeiro.');
             return;
+        }
+        if (typeof labelEditor !== 'undefined') {
+            labelEditor.lastEventId = this.eventId;
         }
         if (typeof etiquetaModule !== 'undefined' && typeof etiquetaModule.openCreateModal === 'function') {
             etiquetaModule.openCreateModal('montagem', null, this.eventName);

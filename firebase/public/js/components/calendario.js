@@ -743,9 +743,11 @@ Grato pela atenção`;
         this._importData = null;
     },
 
-    processExcelFile(input) {
+    async processExcelFile(input) {
         const file = input.files[0];
         if (!file) return;
+
+        try { await loadXLSX(); } catch(e) { utils.showToast('Erro ao carregar biblioteca Excel', 'error'); return; }
 
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -1009,7 +1011,8 @@ Grato pela atenção`;
     },
 
     // === Download Modelo Excel ===
-    downloadTemplate() {
+    async downloadTemplate() {
+        await loadXLSX();
         const headerRow = ['Data Provisionamento', 'Data Saque'];
         
         // Dados de exemplo
@@ -1049,7 +1052,8 @@ Grato pela atenção`;
     },
 
     // === Exportar dados atuais ===
-    exportData() {
+    async exportData() {
+        await loadXLSX();
         if (this.data.length === 0) {
             utils.showToast('Nenhum dado para exportar', 'error');
             return;

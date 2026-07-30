@@ -6,6 +6,7 @@ const b2b = {
     photosCache: {},
 
     showPartner(id, name) {
+        this.photosCache = {};
         this.currentClientId = id;
         this.currentClientName = name;
         
@@ -255,7 +256,10 @@ const b2b = {
 
         let filtered = this.partnerAssemblies;
         if (searchTerm) {
-            filtered = filtered.filter(a => a.event_name && a.event_name.toLowerCase().includes(searchTerm));
+            filtered = filtered.filter(a => {
+                const key = String(a.event_id || a.event_name || '').toLowerCase();
+                return key === searchTerm || (a.event_name && a.event_name.toLowerCase().includes(searchTerm));
+            });
         }
 
         if (filtered.length === 0) {

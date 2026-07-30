@@ -94,14 +94,15 @@ const etiquetaModule = {
 
     buildGroups() {
         this.groupedLabels = [];
-        const eventGroups = {};
+        const eventGroups = {}; // map event key -> index
 
         this.labels.forEach((label) => {
             if (label.event_name) {
-                if (eventGroups[label.event_name] !== undefined) {
-                    this.groupedLabels[eventGroups[label.event_name]].items.push(label);
+                const groupKey = (label.event_id || label.event_name) + '_' + (label.note_type || '');
+                if (eventGroups[groupKey] !== undefined) {
+                    this.groupedLabels[eventGroups[groupKey]].items.push(label);
                 } else {
-                    eventGroups[label.event_name] = this.groupedLabels.length;
+                    eventGroups[groupKey] = this.groupedLabels.length;
                     this.groupedLabels.push({
                         id: label.id,
                         base: label,

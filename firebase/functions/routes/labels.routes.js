@@ -55,13 +55,13 @@ router.get('/', async (req, res) => {
         }
 
         if (start_date) {
-            sql += ' AND DATE(l.generation_datetime) >= DATE(?)';
-            params.push(start_date);
+            sql += ' AND l.generation_datetime >= ?';
+            params.push(start_date + 'T00:00:00');
         }
 
         if (end_date) {
-            sql += ' AND DATE(l.generation_datetime) <= DATE(?)';
-            params.push(end_date);
+            sql += ' AND l.generation_datetime <= ?';
+            params.push(end_date + 'T23:59:59');
         }
 
         if (source) {
@@ -100,20 +100,22 @@ router.get('/', async (req, res) => {
                 let labels = await db.all(sql, params);
         
         if (view === 'desmontagem') {
-            const montagensRaw = await db.all('SELECT event_name, created_at FROM assemblies');
+            const montagensRaw = await db.all('SELECT event_name, event_id, created_at FROM assemblies');
             const eventDates = {};
             for (const m of montagensRaw) {
-                if (m.event_name && m.created_at) {
-                    if (!eventDates[m.event_name] || m.created_at > eventDates[m.event_name]) {
-                        eventDates[m.event_name] = m.created_at;
+                const key = m.event_id || m.event_name;
+                if (key && m.created_at) {
+                    if (!eventDates[key] || m.created_at > eventDates[key]) {
+                        eventDates[key] = m.created_at;
                     }
                 }
             }
             
             labels = labels.filter(l => {
                 let d = l.generation_datetime;
-                if (l.event_name && eventDates[l.event_name]) {
-                    d = eventDates[l.event_name];
+                const matchKey = l.event_id || l.event_name;
+                if (matchKey && eventDates[matchKey]) {
+                    d = eventDates[matchKey];
                 }
                 const dateStr = d ? String(d).split('T')[0] : null;
                 if (!dateStr) return true;
@@ -252,147 +254,105 @@ router.post('/', async (req, res) => {
         );
         const consumedIds = consumedLabels.map(l => l.id);
         const recycleCount = consumedIds.length;
-        const newInsertCount = qty - recycleCount;
+        let newInsertCount = qty - recycleCount;
         
         const createdLabels = [];
 
-        // 1. Reciclar etiquetas consumidas — SEQUENCIAL para evitar race condition
-        for (let i = 0; i < recycleCount; i++) {
-            let labelId = consumedIds[i];
-            const seconds = pad(new Date().getSeconds());
-            const timestamp = `${day}${month}${year}${hours}${minutes}${seconds}`;
-
-            // Re-verificar que a etiqueta ainda esta consumida (protecao contra race condition)
-            const check = await db.get('SELECT id, status, event_name FROM labels WHERE id = ? AND status = ?', [labelId, 'consumida']);
-            if (!check) {
-                // Ja foi reciclada por outra requisicao simultanea — pular e criar nova no lugar
-                const sec2 = pad(new Date().getSeconds());
-                const ts2 = `${day}${month}${year}${hours}${minutes}${sec2}`;
-                const tempCode = `TEMP-${Date.now()}-${Math.random()}`;
-                const result = await db.run(
-                    `INSERT INTO labels (created_by, note_type, generation_datetime, room_time, time_matches, barcode_data, code, print_count, event_name, source)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                    [req.user.id, note_type, generation_datetime, room_time || null, time_matches, barcode_data || null, tempCode, 1, event_name || null, labelSource]
-                );
-                const newId = result.id || result.lastID;
-                const newCode = `${newId}U${userId}${ts2}`;
-                await db.run('UPDATE labels SET code = ? WHERE id = ?', [newCode, newId]);
-                await db.run(
+        // 1. Reciclar etiquetas consumidas
+        if (recycleCount > 0) {
+            const placeholders = consumedIds.map(() => '?').join(',');
+            const checks = await db.all(`SELECT id, status, event_name FROM labels WHERE id IN (${placeholders}) AND status = 'consumida'`, consumedIds);
+            const validIds = checks.map(c => c.id);
+            const invalidCount = recycleCount - validIds.length;
+            
+            const updates = [];
+            const logs = [];
+            
+            for (const check of checks) {
+                const labelId = check.id;
+                const seconds = pad(new Date().getSeconds());
+                const timestamp = `${day}${month}${year}${hours}${minutes}${seconds}`;
+                const finalCode = `${labelId}U${userId}${timestamp}`;
+                
+                updates.push(db.run(
+                    `UPDATE labels SET 
+                        status = 'aguardando', 
+                        generation_datetime = ?, 
+                        room_time = ?, 
+                        time_matches = ?, 
+                        barcode_data = ?, 
+                        code = ?, 
+                        print_count = 1, 
+                        event_name = ?, 
+                        source = ?,
+                        created_by = ?
+                     WHERE id = ?`,
+                    [generation_datetime, room_time || null, time_matches, barcode_data || null, finalCode, event_name || null, labelSource, req.user.id, labelId]
+                ));
+                
+                logs.push(db.run(
                     'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                    [req.user.id, 'create', 'label', newId, JSON.stringify({ note_type, generation_datetime, time_matches, event_name: event_name || null, fallback_from_race: true, code: newCode })]
-                );
-                let createdLabel = await db.get(
-                    `SELECT l.*, u.username as created_by_username FROM labels l JOIN users u ON l.created_by = u.id WHERE l.id = ?`,
-                    [newId]
-                );
-                if (!createdLabel) createdLabel = { id: newId, created_by: req.user.id, created_by_username: req.user.username, note_type, generation_datetime, room_time: room_time || null, time_matches, code: newCode, print_count: 1, event_name: event_name || null, deleted_at: null, status: 'aguardando' };
-                createdLabels.push(createdLabel);
-                continue;
+                    [req.user.id, 'recreate', 'label', labelId, JSON.stringify({ reason: 'Reciclagem automática', note_type, old_event: check.event_name || 'Sem evento', new_event: event_name || 'Sem evento', code: finalCode })]
+                ));
             }
-
-            const finalCode = `${labelId}U${userId}${timestamp}`;
-
-            await db.run(
-                `UPDATE labels SET 
-                    status = 'aguardando', 
-                    generation_datetime = ?, 
-                    room_time = ?, 
-                    time_matches = ?, 
-                    barcode_data = ?, 
-                    code = ?, 
-                    print_count = 1, 
-                    event_name = ?, 
-                    source = ?,
-                    created_by = ?
-                 WHERE id = ?`,
-                [generation_datetime, room_time || null, time_matches, barcode_data || null, finalCode, event_name || null, labelSource, req.user.id, labelId]
-            );
-
-            // Registrar log
-            await db.run(
-                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                [req.user.id, 'recreate', 'label', labelId, JSON.stringify({ reason: 'Reciclagem automática', note_type, old_event: check.event_name || 'Sem evento', new_event: event_name || 'Sem evento', code: finalCode })]
-            );
-
-            let createdLabel = await db.get(
-                `SELECT l.*, u.username as created_by_username
-                 FROM labels l
-                 JOIN users u ON l.created_by = u.id
-                 WHERE l.id = ?`,
-                [labelId]
-            );
-
-            if (!createdLabel) {
-                createdLabel = {
-                    id: labelId,
-                    created_by: req.user.id,
-                    created_by_username: req.user.username,
-                    note_type,
-                    generation_datetime,
-                    room_time: room_time || null,
-                    time_matches,
-                    barcode_data: barcode_data || null,
-                    code: finalCode,
-                    print_count: 1,
-                    event_name: event_name || null,
-                    deleted_at: null,
-                    status: 'aguardando'
-                };
+            
+            await Promise.all([...updates, ...logs]);
+            
+            if (validIds.length > 0) {
+                const validPlaceholders = validIds.map(() => '?').join(',');
+                const recycledLabels = await db.all(
+                    `SELECT l.*, u.username as created_by_username
+                     FROM labels l
+                     JOIN users u ON l.created_by = u.id
+                     WHERE l.id IN (${validPlaceholders})`,
+                    validIds
+                );
+                createdLabels.push(...recycledLabels);
             }
-
-            createdLabels.push(createdLabel);
+            
+            newInsertCount += invalidCount;
         }
 
         // 2. Inserir novas etiquetas se a cota ainda nao foi atingida
-        for (let i = 0; i < newInsertCount; i++) {
-            const seconds = pad(new Date().getSeconds());
-            const timestamp = `${day}${month}${year}${hours}${minutes}${seconds}`;
-            const tempCode = `TEMP-${Date.now()}-${Math.random()}`;
-
-            const result = await db.run(
-                `INSERT INTO labels (created_by, note_type, generation_datetime, room_time, time_matches, barcode_data, code, print_count, event_name, source)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                [req.user.id, note_type, generation_datetime, room_time || null, time_matches, barcode_data || null, tempCode, 1, event_name || null, labelSource]
-            );
-
-            const labelId = result.id || result.lastID;
-            const finalCode = `${labelId}U${userId}${timestamp}`;
-
-            await db.run('UPDATE labels SET code = ? WHERE id = ?', [finalCode, labelId]);
-
-            // Registrar log
-            await db.run(
-                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                [req.user.id, 'create', 'label', labelId, JSON.stringify({ note_type, generation_datetime, time_matches, event_name: event_name || null, mass_creation: qty > 1 })]
-            );
-
-            let createdLabel = await db.get(
+        if (newInsertCount > 0) {
+            const inserts = [];
+            for (let i = 0; i < newInsertCount; i++) {
+                const tempCode = `TEMP-${Date.now()}-${Math.random()}`;
+                inserts.push(db.run(
+                    `INSERT INTO labels (created_by, note_type, generation_datetime, room_time, time_matches, barcode_data, code, print_count, event_name, source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [req.user.id, note_type, generation_datetime, room_time || null, time_matches, barcode_data || null, tempCode, 1, event_name || null, labelSource]
+                ));
+            }
+            
+            const results = await Promise.all(inserts);
+            const insertedIds = results.map(r => r.id || r.lastID);
+            
+            const updates = [];
+            const logs = [];
+            for (const labelId of insertedIds) {
+                const seconds = pad(new Date().getSeconds());
+                const timestamp = `${day}${month}${year}${hours}${minutes}${seconds}`;
+                const finalCode = `${labelId}U${userId}${timestamp}`;
+                
+                updates.push(db.run('UPDATE labels SET code = ? WHERE id = ?', [finalCode, labelId]));
+                logs.push(db.run(
+                    'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                    [req.user.id, 'create', 'label', labelId, JSON.stringify({ note_type, generation_datetime, time_matches, event_name: event_name || null, mass_creation: qty > 1 })]
+                ));
+            }
+            
+            await Promise.all([...updates, ...logs]);
+            
+            const placeholders = insertedIds.map(() => '?').join(',');
+            const newLabels = await db.all(
                 `SELECT l.*, u.username as created_by_username
                  FROM labels l
                  JOIN users u ON l.created_by = u.id
-                 WHERE l.id = ?`,
-                [labelId]
+                 WHERE l.id IN (${placeholders})`,
+                insertedIds
             );
-
-            if (!createdLabel) {
-                createdLabel = {
-                    id: labelId,
-                    created_by: req.user.id,
-                    created_by_username: req.user.username,
-                    note_type,
-                    generation_datetime,
-                    room_time: room_time || null,
-                    time_matches,
-                    barcode_data: barcode_data || null,
-                    code: finalCode,
-                    print_count: 1,
-                    event_name: event_name || null,
-                    deleted_at: null,
-                    status: 'aguardando'
-                };
-            }
-
-            createdLabels.push(createdLabel);
+            createdLabels.push(...newLabels);
         }
 
         res.status(201).json({ success: true, labelId: createdLabels[0].id, label: createdLabels[0], labels: createdLabels });

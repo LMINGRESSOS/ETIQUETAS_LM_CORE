@@ -24,6 +24,7 @@ const calculoTrocoModule = {
   },
 
   init() {
+    this._buildFluxoIndex();
     this.renderView();
     this.bindEvents();
     this.loadPartners();
@@ -480,41 +481,65 @@ const calculoTrocoModule = {
     return document.getElementById(id).value;
   },
 
-  vlookup(val, colIndex) {
-    if (!window.fluxoData) return 0;
+  // Pré-indexa fluxoData em Map para lookup O(1)
+  _buildFluxoIndex() {
+    this._fluxoIndex = new Map();
+    this._fluxoMeta = { maxValidVal: 0, maxValidResults: {}, steps: {} };
+    if (!window.fluxoData) return;
     
-    let maxValidVal = 0;
-    let maxValidResult = 0;
-    let step = 0;
-    let lastValidRes = null;
-
-    for (let row of window.fluxoData) {
-      const currentVal = parseFloat(row[0]);
-      const rawRes = row[colIndex - 1];
-      const res = parseFloat(rawRes);
+    const lastValid = {}; // colIndex -> lastRes
+    
+    for (const row of window.fluxoData) {
+      const key = parseFloat(row[0]);
+      if (isNaN(key)) continue;
+      this._fluxoIndex.set(key, row);
       
-      if (currentVal === val && rawRes !== null && !isNaN(res)) {
-        return res;
-      }
-      
-      if (currentVal && currentVal <= 80 && rawRes !== null && !isNaN(res)) {
-         maxValidVal = currentVal;
-         maxValidResult = res;
-         
-         if (lastValidRes !== null && res !== lastValidRes) {
-             const diff = Math.abs(res - lastValidRes);
-             if (step === 0 || diff < step) step = diff;
-         }
-         lastValidRes = res;
+      // Pré-calcular metadados para extrapolação
+      if (key <= 80) {
+        for (let col = 1; col < row.length; col++) {
+          const res = parseFloat(row[col]);
+          if (row[col] !== null && !isNaN(res)) {
+            if (!this._fluxoMeta.maxValidResults[col] || key > this._fluxoMeta.maxValidVal) {
+              this._fluxoMeta.maxValidVal = key;
+            }
+            this._fluxoMeta.maxValidResults[col] = { val: key, res: res };
+            
+            if (lastValid[col] !== undefined && res !== lastValid[col]) {
+              const diff = Math.abs(res - lastValid[col]);
+              if (!this._fluxoMeta.steps[col] || diff < this._fluxoMeta.steps[col]) {
+                this._fluxoMeta.steps[col] = diff;
+              }
+            }
+            lastValid[col] = res;
+          }
+        }
       }
     }
+  },
+
+  vlookup(val, colIndex) {
+    if (!this._fluxoIndex || this._fluxoIndex.size === 0) {
+      if (window.fluxoData) this._buildFluxoIndex();
+      if (!this._fluxoIndex || this._fluxoIndex.size === 0) return 0;
+    }
     
-    if (val > maxValidVal && maxValidVal > 0) {
-        let extrapolated = (maxValidResult / maxValidVal) * val;
-        if (step > 0) {
-            extrapolated = Math.round(extrapolated / step) * step;
-        }
-        return extrapolated;
+    // O(1) lookup direto
+    const row = this._fluxoIndex.get(val);
+    if (row) {
+      const rawRes = row[colIndex - 1];
+      const res = parseFloat(rawRes);
+      if (rawRes !== null && !isNaN(res)) return res;
+    }
+    
+    // Extrapolação para valores acima do máximo
+    const meta = this._fluxoMeta.maxValidResults[colIndex - 1];
+    if (meta && val > meta.val && meta.val > 0) {
+      let extrapolated = (meta.res / meta.val) * val;
+      const step = this._fluxoMeta.steps[colIndex - 1];
+      if (step > 0) {
+        extrapolated = Math.round(extrapolated / step) * step;
+      }
+      return extrapolated;
     }
 
     return 0;

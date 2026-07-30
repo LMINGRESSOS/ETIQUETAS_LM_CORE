@@ -126,9 +126,13 @@ const desmontagem = {
             const validAssemblies = assemblies.filter(a => {
                 if (a.total_value <= 0 || !a.event_name) return false;
                 if (a.is_disassembled) return false;
-                if (a.event_id && disEventIds.has(a.event_id)) return false;
-                // Fallback: checar por nome (cobre desmontagens legadas sem event_id)
-                if (disEvents.has(a.event_name.toLowerCase().trim())) return false;
+                if (a.event_id) {
+                    // Se a montagem tem UUID, verificar APENAS por UUID
+                    if (disEventIds.has(a.event_id)) return false;
+                } else {
+                    // Fallback por nome: APENAS para montagens legadas sem event_id
+                    if (disEvents.has(a.event_name.toLowerCase().trim())) return false;
+                }
                 return true;
             });
 
@@ -140,9 +144,11 @@ const desmontagem = {
                 created_at: a.created_at,
                 created_by_username: a.created_by_username,
                 client_name: a.client_name,
+                event_parameters: a.event_parameters,
                 total_value_to_disassemble: a.total_value
             }));
 
+            // Enriquecer cada desmontagem com dados da montagem correspondente
             disassemblies.forEach(d => {
                 let fullMatch = null;
                 if (d.event_id) {
@@ -150,9 +156,26 @@ const desmontagem = {
                 }
                 if (!fullMatch) {
                     const key = d.event_name ? d.event_name.toLowerCase().trim() : '';
-                    fullMatch = assemblies.find(va => va.event_name && va.event_name.toLowerCase().trim() === key);
+                    // Quando há múltiplas montagens com o mesmo nome, preferir a mais recente
+                    const candidates = assemblies.filter(va => va.event_name && va.event_name.toLowerCase().trim() === key);
+                    if (candidates.length > 1) {
+                        candidates.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+                    }
+                    fullMatch = candidates[0] || null;
                 }
-                d.client_name = fullMatch ? fullMatch.client_name : null;
+                if (fullMatch) {
+                    d.client_name = fullMatch.client_name || null;
+                    // Herdar event_parameters da montagem (contém event_date) se a desmontagem não tiver
+                    if (!d.event_parameters && fullMatch.event_parameters) {
+                        d.event_parameters = fullMatch.event_parameters;
+                    }
+                    // Guardar o valor montado original para exibição correta
+                    d.total_value_montado = parseFloat(fullMatch.total_value) || 0;
+                    // Guardar a data de criação da montagem como fallback para data do evento
+                    d.assembly_created_at = fullMatch.created_at;
+                } else {
+                    d.client_name = null;
+                }
             });
 
             const finalHistory = [...pendingRows, ...disassemblies];
@@ -171,15 +194,24 @@ const desmontagem = {
         const select = document.getElementById('desmontagemFilterEvent');
         if (!select) return;
         const previousValue = select.value;
-        const events = [...new Set((this.historyData || []).map(d => d.event_name).filter(Boolean))].sort();
+        
+        const uniqueEvents = new Map();
+        (this.historyData || []).forEach(d => {
+            if (!d.event_name) return;
+            const key = d.event_id || d.event_name;
+            if (!uniqueEvents.has(key)) {
+                uniqueEvents.set(key, { key: key, name: d.event_name });
+            }
+        });
+        const events = Array.from(uniqueEvents.values()).sort((a, b) => a.name.localeCompare(b.name));
         
         const listId = select.getAttribute('list');
         if (listId) {
             const datalist = document.getElementById(listId);
-            if (datalist) datalist.innerHTML = events.map(e => `<option value="${e}">`).join('');
+            if (datalist) datalist.innerHTML = events.map(e => `<option value="${e.key}">`).join('');
         } else {
-            select.innerHTML = '<option value="">Todos os Eventos</option>' + events.map(e => `<option value="${e}">${e}</option>`).join('');
-            if (previousValue && events.includes(previousValue)) {
+            select.innerHTML = '<option value="">Todos os Eventos</option>' + events.map(e => `<option value="${e.key}">${e.name}</option>`).join('');
+            if (previousValue && events.some(e => e.key === previousValue)) {
                 select.value = previousValue;
             }
         }
@@ -226,9 +258,12 @@ const desmontagem = {
 
         // Filtrar por evento selecionado
         const eventSelect = document.getElementById('desmontagemFilterEvent');
-        const selectedEvent = eventSelect ? eventSelect.value.trim().toLowerCase() : '';
+        const selectedEvent = eventSelect ? eventSelect.value.trim() : '';
         const baseData = selectedEvent
-            ? this.historyData.filter(d => (d.event_name || '').toLowerCase().includes(selectedEvent))
+            ? this.historyData.filter(d => {
+                const key = d.event_id || d.event_name;
+                return key === selectedEvent || (d.event_name && d.event_name.toLowerCase().includes(selectedEvent.toLowerCase()));
+            })
             : this.historyData;
 
         let desmontadosCount = 0;
@@ -388,7 +423,7 @@ const desmontagem = {
                     </td>
                     <td style="text-align: center;">${labelCount}</td>
                     <td style="text-align: center;">${d.created_by_username || '-'}</td>
-                    <td style="text-align: center; color: ${borderColor}; font-weight: bold;">${dashboard.formatCurrency((parseFloat(d.total_value) || 0) + (parseFloat(d.loose_change) || 0))}</td>
+                    <td style="text-align: center; color: ${borderColor}; font-weight: bold;">${dashboard.formatCurrency(d.total_value_montado || parseFloat(d.total_value) || 0)}</td>
                     <td style="text-align: center;">${statusLabel}</td>
                     <td style="text-align: center; white-space: nowrap;">
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); desmontagem.toggleDisassemblyExpand(event, ${d.id})" title="Detalhamento"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; transition: transform 0.2s; ${isExpanded ? 'transform: rotate(180deg);' : ''}"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
@@ -404,7 +439,7 @@ const desmontagem = {
                 const allItems = this._buildLabelList(labelIds, labelDataArray, allLabels);
 
                 // --- 📊 Detalhamento de Desmontagem ---
-                const fluxoMatch = this.fluxoData ? this.fluxoData.find(f => f.event_name === d.event_name || (f.event_id && f.event_id === d.event_id)) : null;
+                const fluxoMatch = this.fluxoData ? this.fluxoData.find(f => (f.event_id && d.event_id) ? f.event_id === d.event_id : f.event_name === d.event_name) : null;
                 const totalMontadoHistorico = fluxoMatch ? (parseFloat(fluxoMatch.total_montado) || parseFloat(fluxoMatch.total_value) || 0) : (parseFloat(d.total_value) || 0);
                 const divisor = totalMontadoHistorico > 0 ? totalMontadoHistorico : 1;
 
@@ -1176,8 +1211,7 @@ const desmontagem = {
                         let eventAssemblies = [];
                         if (this.eventId) {
                             eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId);
-                        }
-                        if (eventAssemblies.length === 0) {
+                        } else {
                             eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
                         }
 
@@ -1470,163 +1504,6 @@ const desmontagem = {
     },
 
     reprintLabel(id) {
-        const label = this.scannedLabels.find(l => String(l.id) === String(id));
-        if (label) {
-            labelEditor.printLabel(label);
-        }
-    },
-
-    async deleteLabelFromSystem(id) {
-        if (!confirm(`Tem certeza que deseja DELETAR a etiqueta #${id} do sistema permanentemente? Essa ação não pode ser desfeita.`)) return;
-
-        const reason = 'Deletada durante a desmontagem';
-
-        try {
-            const response = await app.apiRequest(`/api/labels/${id}`, {
-                method: 'DELETE',
-                body: JSON.stringify({ reason: reason }),
-                headers: { 'Content-Type': 'application/json' }
-            });
-
-            if (response.ok) {
-                utils.showToast(`Etiqueta #${id} deletada com sucesso.`, 'success');
-                this.removeLabel(id, true);
-            } else {
-                const err = await response.json();
-                alert(`Erro ao deletar: ${err.error || 'Sem permissão.'}`);
-            }
-        } catch (error) {
-            console.error(error);
-            alert('Erro de rede ao tentar deletar etiqueta.');
-        }
-    },
-
-    getLooseChangeTotal() {
-        return this.looseChangeEntries
-            .filter(e => !e.isLoaded || e.isLoadedFromCurrentEdit)
-            .reduce((sum, e) => sum + (parseFloat(e.value) || 0), 0);
-    },
-
-    addLooseChange() {
-        const input = document.getElementById('desmontagemTrocoAvulsoInput');
-        if (!input) return;
-        const value = parseFloat(input.value);
-        if (!value || value <= 0) {
-            alert('Digite um valor maior que zero.');
-            return;
-        }
-        this.looseChangeEntries.push({ id: this._lcNextId++, value: value, isLoaded: false });
-        input.value = '';
-        input.focus();
-        this.renderLooseChangeEntries();
-        this.updateTable();
-    },
-
-    removeLooseChange(entryId) {
-        const idx = this.looseChangeEntries.findIndex(e => e.id === entryId);
-        if (idx > -1) {
-            const entry = this.looseChangeEntries[idx];
-            if (entry.isLoaded && !entry.isLoadedFromCurrentEdit) {
-                alert('Este valor já foi salvo em outra desmontagem e não pode ser removido por aqui.');
-                return;
-            }
-            this.looseChangeEntries.splice(idx, 1);
-            this.renderLooseChangeEntries();
-            this.updateTable();
-        }
-    },
-
-    renderLooseChangeEntries() {
-        const container = document.getElementById('desmontagemLooseChangeList');
-        if (!container) return;
-        const newEntries = this.looseChangeEntries.filter(e => !e.isLoaded || e.isLoadedFromCurrentEdit);
-        if (newEntries.length === 0) {
-            container.innerHTML = '';
-            return;
-        }
-        let html = '';
-        newEntries.forEach(e => {
-            html += `<div style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.25rem 0.4rem; margin-top: 0.3rem; background: var(--bg-card); border-radius: 6px; border-left: 3px solid var(--warning-color); font-size: 0.85rem;">`;
-            html += `<span>💰 <strong>${dashboard.formatCurrency(e.value)}</strong></span>`;
-            html += `<button class="btn btn-error" style="padding: 0.15rem 0.4rem; font-size: 0.75rem; line-height: 1;" onclick="desmontagem.removeLooseChange(${e.id})" title="Remover">❌</button>`;
-            html += `</div>`;
-        });
-        container.innerHTML = html;
-
-    },
-
-
-    updateTable() {
-        const looseTotal = this.getLooseChangeTotal();
-        const finalTotal = this.totalValue + looseTotal;
-
-        let montadoTotalValue = 0;
-        if (this.eventName && this.loadedAssemblies) {
-            const normalizedTargetName = this.eventName.trim().toLowerCase();
-            let eventAssemblies;
-            if (this.eventId) {
-                eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId);
-            }
-            if (!eventAssemblies || eventAssemblies.length === 0) {
-                eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
-            }
-            montadoTotalValue = eventAssemblies.reduce((acc, a) => acc + (parseFloat(a.total_value) || 0), 0);
-        }
-
-        document.getElementById('desmontagemCount').textContent = this.scannedLabels.length;
-        
-        let goalReached = false;
-        const desmontagemTotalEl = document.getElementById('desmontagemTotalValue');
-        if (desmontagemTotalEl) {
-            desmontagemTotalEl.textContent = dashboard.formatCurrency(finalTotal);
-            if (montadoTotalValue > 0) {
-                if (finalTotal < montadoTotalValue) {
-                    desmontagemTotalEl.style.color = 'var(--error-color)'; // Vermelho (abaixo)
-                } else if (finalTotal === montadoTotalValue) {
-                    desmontagemTotalEl.style.color = 'var(--success-color)'; // Verde (igual)
-                } else {
-                    desmontagemTotalEl.style.color = 'var(--warning-color)'; // Amarelo (ultrapassou)
-                }
-                
-                // Dispara o prompt se atingir o montado e ainda não tiver perguntado para este valor exato
-                if (finalTotal >= montadoTotalValue && finalTotal !== this.promptedConclusionTotal) {
-                    this.promptedConclusionTotal = finalTotal;
-                    goalReached = true;
-                    setTimeout(() => {
-                        if (confirm('O valor desmontado atingiu o total financeiro montado!\n\nDeseja concluir a desmontagem agora?')) {
-                            this.save(true);
-                        }
-                    }, 300);
-                }
-            } else {
-                desmontagemTotalEl.style.color = 'var(--text-color)'; // Padrão se não houver montagem
-            }
-        }
-
-        const montadoTotalEl = document.getElementById('desmontagemMontadoTotal');
-        if (montadoTotalEl) {
-            montadoTotalEl.textContent = dashboard.formatCurrency(montadoTotalValue);
-        }
-
-        const diferencaTotalEl = document.getElementById('desmontagemDiferencaTotal');
-        if (diferencaTotalEl) {
-            const diffValue = finalTotal - montadoTotalValue;
-            diferencaTotalEl.textContent = dashboard.formatCurrency(diffValue);
-            if (montadoTotalValue === 0 && finalTotal === 0) {
-                diferencaTotalEl.style.color = 'var(--text-color)';
-            } else if (diffValue < 0) {
-                diferencaTotalEl.style.color = 'var(--error-color)'; // Vermelho
-            } else if (diffValue > 0) {
-                diferencaTotalEl.style.color = 'var(--success-color)'; // Verde
-            } else {
-                diferencaTotalEl.style.color = 'var(--text-color)'; // Padrão
-            }
-        }
-        
-        return goalReached;
-    },
-
-    reprintLabel(id) {
         const totalEtiquetasSpan = document.getElementById('desmontagemEtiquetasTotal');
         if (totalEtiquetasSpan) {
             totalEtiquetasSpan.textContent = dashboard.formatCurrency(this.totalValue);
@@ -1730,8 +1607,7 @@ const desmontagem = {
             let eventAssemblies;
             if (this.eventId) {
                 eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId);
-            }
-            if (!eventAssemblies || eventAssemblies.length === 0) {
+            } else {
                 eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
             }
             montadoTotalValue = eventAssemblies.reduce((acc, a) => acc + (parseFloat(a.total_value) || 0), 0);
@@ -1950,6 +1826,7 @@ const desmontagem = {
     novaEtiqueta() {
         // Pré-preencher o evento no labelEditor
         labelEditor.lastEventName = this.eventName;
+        labelEditor.lastEventId = this.eventId;
         labelEditor.openModal(null, 'desmontagem');
 
         // Após abrir, forçar o checkbox e campo de evento
@@ -1991,8 +1868,7 @@ const desmontagem = {
                     let evt = null;
                     if (this.eventId) {
                         evt = fluxo.find(e => e.event_id && String(e.event_id) === String(this.eventId));
-                    }
-                    if (!evt) {
+                    } else {
                         evt = fluxo.find(e => e.event_name && e.event_name.trim().toLowerCase() === this.eventName.trim().toLowerCase());
                     }
                     if (evt) {
