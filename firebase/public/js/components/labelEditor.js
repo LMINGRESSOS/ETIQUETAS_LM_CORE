@@ -61,7 +61,12 @@ async function printLabel(labelsData) {
         } else if (typeStr.toLowerCase() === 'moedas_miudas') {
             typeStr = 'Moedas Miúdas';
         }
-        ctx.font = 'bold 26px Arial';
+        // Moedas Miúdas usa fonte menor para caber no mesmo espaço das demais
+        if (typeStr === 'Moedas Miúdas') {
+            ctx.font = 'bold 17px Arial';
+        } else {
+            ctx.font = 'bold 26px Arial';
+        }
         
         ctx.fillText(`Tipo: ${typeStr}`, 0, 0);
         ctx.restore();
