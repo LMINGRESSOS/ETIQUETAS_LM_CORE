@@ -2,28 +2,58 @@ const express = require('express');
 const router = express.Router();
 const authService = require('../auth');
 const db = require('../database');
+const admin = require('firebase-admin');
+const firestore = admin.firestore();
 
-// === Proteções contra criação duplicada ===
-// Cache de idempotência: token → timestamp (expira em 60s)
-const _idempotencyCache = new Map();
+// === Proteções contra criação duplicada (persistentes no Firestore) ===
 const IDEMPOTENCY_TTL_MS = 60000; // 60 segundos
-
-// Cooldown por usuário+tipo: "userId:noteType" → timestamp
-const _cooldownCache = new Map();
 const COOLDOWN_MS = 5000; // 5 segundos
 
-// Limpar caches periodicamente (a cada 5 min)
-setInterval(() => {
-    const now = Date.now();
-    for (const [key, ts] of _idempotencyCache) {
-        if (now - ts > IDEMPOTENCY_TTL_MS) _idempotencyCache.delete(key);
+async function checkIdempotency(key) {
+    if (!key) return false; // Sem key = não verificar
+    const docRef = firestore.collection('_idempotency_keys').doc(key);
+    const doc = await docRef.get();
+    if (doc.exists) {
+        const data = doc.data();
+        // Verificar se ainda está dentro do TTL
+        if (data.created_at && data.created_at.toDate) {
+            const elapsed = Date.now() - data.created_at.toDate().getTime();
+            if (elapsed < IDEMPOTENCY_TTL_MS) {
+                return true; // DUPLICATA
+            }
+        } else {
+            return true; // Existe mas sem timestamp = considerar duplicata
+        }
     }
-    for (const [key, ts] of _cooldownCache) {
-        if (now - ts > COOLDOWN_MS) _cooldownCache.delete(key);
-    }
-}, 300000);
+    // Registrar a key
+    await docRef.set({ created_at: admin.firestore.FieldValue.serverTimestamp() });
+    return false;
+}
 
-// Todas as rotas requerem autenticaÃ§Ã£o
+async function checkCooldown(userId, noteType) {
+    const key = `${userId}_${noteType}`;
+    const docRef = firestore.collection('_cooldowns').doc(key);
+    const doc = await docRef.get();
+    if (doc.exists) {
+        const data = doc.data();
+        if (data.last_creation && data.last_creation.toDate) {
+            const elapsed = Date.now() - data.last_creation.toDate().getTime();
+            if (elapsed < COOLDOWN_MS) {
+                return Math.ceil((COOLDOWN_MS - elapsed) / 1000); // Segundos restantes
+            }
+        }
+    }
+    return 0; // Sem cooldown
+}
+
+async function setCooldown(userId, noteType) {
+    const key = `${userId}_${noteType}`;
+    await firestore.collection('_cooldowns').doc(key).set({
+        last_creation: admin.firestore.FieldValue.serverTimestamp()
+    });
+}
+
+// Todas as rotas requerem autenticação
 router.use(authService.authMiddleware.bind(authService));
 
 // Listar todas as etiquetas
@@ -42,13 +72,13 @@ router.get('/', async (req, res) => {
 
         // Filtro de origem removido para permitir leitura de qualquer etiqueta na desmontagem
 
-        // Blocagem, Montagem e Desmontagem: contagem/pesquisa universal (ignora filtro por usuÃ¡rio)
+        // Blocagem, Montagem e Desmontagem: contagem/pesquisa universal (ignora filtro por usuário)
         if (view === 'blocagem') {
             sql += " AND l.deleted_at IS NULL AND (l.status IS NULL OR l.status = '' OR l.status = 'em reutilizacao' OR l.status = 'aguardando' OR l.status = 'montada')";
         } else if (view === 'montagem' || view === 'desmontagem') {
             sql += ' AND l.deleted_at IS NULL';
         } else if (req.user.role !== 'master') {
-            // Se nÃ£o for master, esconde as deletadas (agora exibe de todos os usuÃ¡rios)
+            // Se não for master, esconde as deletadas (agora exibe de todos os usuários)
             sql += ' AND l.deleted_at IS NULL';
         } else {
             if (!show_deleted || show_deleted === 'false') {
@@ -226,7 +256,7 @@ router.get('/:id', async (req, res) => {
         );
 
         if (!label) {
-            return res.status(404).json({ error: 'Etiqueta nÃ£o encontrada' });
+            return res.status(404).json({ error: 'Etiqueta não encontrada' });
         }
 
         res.json(label);
@@ -242,27 +272,25 @@ router.post('/', async (req, res) => {
         const { note_type, generation_datetime, room_time, time_matches, barcode_data, event_name, quantity, source, idempotency_key } = req.body;
         const labelSource = source === 'etiqueta' ? 'etiqueta' : 'desmontagem';
 
-        // === Verificação de idempotência ===
+        // === Verificação de idempotência (PERSISTENTE no Firestore) ===
         if (idempotency_key) {
-            if (_idempotencyCache.has(idempotency_key)) {
+            const isDuplicate = await checkIdempotency(idempotency_key);
+            if (isDuplicate) {
                 console.warn(`[IDEMPOTENCY] Requisição duplicada bloqueada: ${idempotency_key} (user: ${req.user.id})`);
                 return res.status(409).json({ error: 'Requisição duplicada detectada. Etiqueta já foi criada.' });
             }
-            _idempotencyCache.set(idempotency_key, Date.now());
         }
 
-        // === Cooldown por usuário + tipo ===
-        const cooldownKey = `${req.user.id}:${note_type}`;
-        const lastCreation = _cooldownCache.get(cooldownKey);
-        if (lastCreation && (Date.now() - lastCreation) < COOLDOWN_MS) {
-            const remaining = Math.ceil((COOLDOWN_MS - (Date.now() - lastCreation)) / 1000);
-            console.warn(`[COOLDOWN] Criação bloqueada por cooldown: ${cooldownKey} (${remaining}s restantes)`);
-            return res.status(429).json({ error: `Aguarde ${remaining} segundo(s) antes de criar outra etiqueta do mesmo tipo.` });
+        // === Cooldown por usuário + tipo (PERSISTENTE no Firestore) ===
+        const cooldownRemaining = await checkCooldown(req.user.id, note_type);
+        if (cooldownRemaining > 0) {
+            console.warn(`[COOLDOWN] Criação bloqueada por cooldown: ${req.user.id}:${note_type} (${cooldownRemaining}s restantes)`);
+            return res.status(429).json({ error: `Aguarde ${cooldownRemaining} segundo(s) antes de criar outra etiqueta do mesmo tipo.` });
         }
 
         if (!note_type || !generation_datetime || time_matches === undefined) {
             return res.status(400).json({
-                error: 'note_type, generation_datetime e time_matches sÃ£o obrigatÃ³rios'
+                error: 'note_type, generation_datetime e time_matches são obrigatórios'
             });
         }
 
@@ -274,7 +302,7 @@ router.post('/', async (req, res) => {
         
         const qty = quantity ? parseInt(quantity, 10) : 1;
         if (isNaN(qty) || qty < 1 || qty > 100) {
-            return res.status(400).json({ error: 'Quantidade invÃ¡lida (deve ser entre 1 e 100)' });
+            return res.status(400).json({ error: 'Quantidade inválida (deve ser entre 1 e 100)' });
         }
 
         const userId = req.user.id;
@@ -395,8 +423,8 @@ router.post('/', async (req, res) => {
             createdLabels.push(...newLabels);
         }
 
-        // Registrar cooldown após criação bem-sucedida
-        _cooldownCache.set(cooldownKey, Date.now());
+        // Registrar cooldown após criação bem-sucedida (PERSISTENTE no Firestore)
+        await setCooldown(req.user.id, note_type);
 
         res.status(201).json({ success: true, labelId: createdLabels[0].id, label: createdLabels[0], labels: createdLabels });
     } catch (error) {
