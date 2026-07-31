@@ -246,6 +246,8 @@ router.get('/stats', async (req, res) => {
                 linked_trocos: 0,
                 breakages_count: 0,
                 total_breakage_value: 0,
+                tolerated_breakages_count: 0,
+                total_tolerated_value: 0,
                 replacement_count: 0,
                 total_replacement_value: 0,
                 events: []
@@ -270,6 +272,8 @@ router.get('/stats', async (req, res) => {
 
             // Quebra = total enviado - total desmontado (positivo = perda)
             const breakageValue = assemblyTotal > 0 ? Math.max(0, assemblyTotal - desmontadoTotal) : 0;
+            // Usar dados persistidos de tolerância quando disponíveis
+            const isWithinTolerance = d.within_tolerance != null ? (d.within_tolerance == 1) : (breakageValue > 0 && assemblyTotal > 0 && breakageValue <= assemblyTotal * 0.0025);
 
             for (const mid of mIds) {
                 const key = String(mid);
@@ -285,8 +289,13 @@ router.get('/stats', async (req, res) => {
                 stat.linked_trocos++;
 
                 if (breakageValue > 0) {
-                    stat.breakages_count++;
-                    stat.total_breakage_value += breakageValue;
+                    if (isWithinTolerance) {
+                        stat.tolerated_breakages_count++;
+                        stat.total_tolerated_value += breakageValue;
+                    } else {
+                        stat.breakages_count++;
+                        stat.total_breakage_value += breakageValue;
+                    }
                 }
 
                 stat.events.push({
@@ -295,6 +304,7 @@ router.get('/stats', async (req, res) => {
                     total_enviado: assemblyTotal,
                     total_desmontado: desmontadoTotal,
                     breakage_value: breakageValue,
+                    within_tolerance: isWithinTolerance,
                     date: d.created_at
                 });
             }

@@ -110,7 +110,7 @@ router.post('/auto-close-partials', async (req, res) => {
 // Salvar uma desmontagem
 router.post('/', async (req, res) => {
     try {
-        const { event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids } = req.body;
+        const { event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, breakage_value, within_tolerance } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
@@ -153,8 +153,8 @@ router.post('/', async (req, res) => {
             const newJustification = justification !== undefined ? justification : (existingRecord.justification || null);
             
             await db.run(
-                `UPDATE disassemblies SET event_id = COALESCE(?, event_id), total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, created_at = CURRENT_TIMESTAMP, created_by = ? WHERE id = ?`,
-                [event_id || null, newTotalValue, newLooseChange, mergedLabelsJson, newJustification, newIsTotal, newManagerIdsJson, req.user.id, existingRecord.id]
+                `UPDATE disassemblies SET event_id = COALESCE(?, event_id), total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, breakage_value = COALESCE(?, breakage_value), within_tolerance = COALESCE(?, within_tolerance), created_at = CURRENT_TIMESTAMP, created_by = ? WHERE id = ?`,
+                [event_id || null, newTotalValue, newLooseChange, mergedLabelsJson, newJustification, newIsTotal, newManagerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id, existingRecord.id]
             );
             
             disassemblyId = existingRecord.id;
@@ -165,9 +165,9 @@ router.post('/', async (req, res) => {
             );
         } else {
             const result = await db.run(
-                `INSERT INTO disassemblies (event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, created_at, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
-                [event_id || null, event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id]
+                `INSERT INTO disassemblies (event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, breakage_value, within_tolerance, created_at, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+                [event_id || null, event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id]
             );
 
             disassemblyId = result.id || result.lastID;
@@ -475,7 +475,7 @@ router.patch('/:id/complete', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const id = req.params.id;
-        const { event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids } = req.body;
+        const { event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, breakage_value, within_tolerance } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
             return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
@@ -490,9 +490,9 @@ router.put('/:id', async (req, res) => {
 
         await db.run(
             `UPDATE disassemblies 
-             SET event_id = COALESCE(?, event_id), event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, created_by = ? 
+             SET event_id = COALESCE(?, event_id), event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, breakage_value = ?, within_tolerance = ?, created_by = ? 
              WHERE id = ?`,
-            [event_id || null, event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, req.user.id, id]
+            [event_id || null, event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id, id]
         );
 
         // Registrar log de auditoria

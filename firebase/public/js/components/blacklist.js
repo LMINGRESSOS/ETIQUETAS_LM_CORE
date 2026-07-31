@@ -7,19 +7,19 @@ const blacklist = {
 
     async load() {
         const tbody = document.getElementById('blacklistTableBody');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="padding: 2rem; text-align: center;">Carregando...</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="padding: 2rem; text-align: center;">Carregando...</td></tr>';
         try {
             const response = await app.apiRequest('/api/blacklist/stats');
             if (!response.ok) {
                 const errText = await response.text();
-                if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="padding: 2rem; text-align: center; color: var(--error-color);">Erro ${response.status}: ${errText}</td></tr>`;
+                if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="padding: 2rem; text-align: center; color: var(--error-color);">Erro ${response.status}: ${errText}</td></tr>`;
                 return;
             }
             this._stats = await response.json();
             this.renderTable(this._stats);
         } catch (error) {
             console.error('Erro ao carregar black list:', error);
-            if (tbody) tbody.innerHTML = `<tr><td colspan="5" style="padding: 2rem; text-align: center; color: var(--error-color);">Erro: ${error.message}</td></tr>`;
+            if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="padding: 2rem; text-align: center; color: var(--error-color);">Erro: ${error.message}</td></tr>`;
         }
     },
 
@@ -40,7 +40,7 @@ const blacklist = {
         if (!tbody) return;
 
         if (!stats || stats.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding: 2rem;">Nenhum resultado encontrado.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding: 2rem;">Nenhum resultado encontrado.</td></tr>';
             return;
         }
 
@@ -63,13 +63,15 @@ const blacklist = {
                     <td style="text-align: center; font-weight: 600; color: ${hasTrocos ? 'var(--primary-color)' : 'var(--text-muted)'};">${hasTrocos ? s.linked_trocos : '-'}</td>
                     <td style="text-align: center;">${hasBreakages ? s.breakages_count : '-'}</td>
                     <td style="text-align: right; color: ${hasBreakages ? 'var(--error-color)' : 'var(--text-muted)'};">${hasBreakages ? 'R$ ' + (s.total_breakage_value || 0).toFixed(2) : '-'}</td>
+                    <td style="text-align: center; color: ${(s.tolerated_breakages_count || 0) > 0 ? 'var(--warning-color)' : 'var(--text-muted)'};">${(s.tolerated_breakages_count || 0) > 0 ? s.tolerated_breakages_count : '-'}</td>
+                    <td style="text-align: right; color: ${(s.total_tolerated_value || 0) > 0 ? 'var(--warning-color)' : 'var(--text-muted)'};">${(s.total_tolerated_value || 0) > 0 ? 'R$ ' + s.total_tolerated_value.toFixed(2) : '-'}</td>
                     <td style="text-align: right;">${replacementText}</td>
                 </tr>
             `;
 
             if (hasEvents) {
                 html += `<tr class="bl-detail" data-idx="${idx}" style="display: ${shouldExpand ? 'table-row' : 'none'};">
-                    <td colspan="5" style="padding: 0; border-top: none;">
+                    <td colspan="7" style="padding: 0; border-top: none;">
                         <div style="background: var(--bg-secondary, #1a1a1a); padding: 0.5rem 1rem; border-left: 3px solid var(--primary-color);">
                             <table style="width: 100%; font-size: 0.85rem;">
                                 <thead>
@@ -78,6 +80,7 @@ const blacklist = {
                                         <th style="padding: 4px 8px; text-align: right;">Enviado</th>
                                         <th style="padding: 4px 8px; text-align: right;">Desmontado</th>
                                         <th style="padding: 4px 8px; text-align: right;">Quebra</th>
+                                        <th style="padding: 4px 8px; text-align: center;">Tolerância</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -89,6 +92,9 @@ const blacklist = {
                                             <td style="padding: 4px 8px; text-align: right;">R$ ${(e.total_desmontado || 0).toFixed(2)}</td>
                                             <td style="padding: 4px 8px; text-align: right; color: ${e.breakage_value > 0 ? 'var(--error-color)' : 'var(--text-muted)'}; font-weight: ${e.breakage_value > 0 ? '600' : '400'};">
                                                 ${e.breakage_value > 0 ? 'R$ ' + e.breakage_value.toFixed(2) : '-'}
+                                            </td>
+                                            <td style="padding: 4px 8px; text-align: center; font-size: 0.8rem;">
+                                                ${e.breakage_value > 0 ? (e.within_tolerance ? '<span style="color: var(--success-color);">✔ Tolerada</span>' : '<span style="color: var(--error-color);">⚠ Excedeu</span>') : '-'}
                                             </td>
                                         </tr>`;
                                     }).join('')}

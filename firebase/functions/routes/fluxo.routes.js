@@ -193,9 +193,9 @@ router.get('/', async (req, res) => {
                     justificativas: justificativasMap[key] || []
                 };
             } else {
-                fluxoMap[targetKey].total_desmontado = d.total_desmontado;
-                fluxoMap[targetKey].is_finalized = d.is_finalized;
-                fluxoMap[targetKey].justificativas = justificativasMap[key] || [];
+                fluxoMap[targetKey].total_desmontado += d.total_desmontado;
+                fluxoMap[targetKey].is_finalized = fluxoMap[targetKey].is_finalized || d.is_finalized;
+                fluxoMap[targetKey].justificativas.push(...(justificativasMap[key] || []));
             }
         } 
 

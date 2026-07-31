@@ -499,8 +499,8 @@ const calculoTrocoModule = {
         for (let col = 1; col < row.length; col++) {
           const res = parseFloat(row[col]);
           if (row[col] !== null && !isNaN(res)) {
-            if (!this._fluxoMeta.maxValidResults[col] || key > this._fluxoMeta.maxValidVal) {
-              this._fluxoMeta.maxValidVal = key;
+            if (!this._fluxoMeta.maxValidResults[col] || key > this._fluxoMeta.maxValidResults[col].val) {
+              this._fluxoMeta.maxValidVal = Math.max(this._fluxoMeta.maxValidVal, key);
             }
             this._fluxoMeta.maxValidResults[col] = { val: key, res: res };
             
@@ -518,8 +518,11 @@ const calculoTrocoModule = {
   },
 
   vlookup(val, colIndex) {
-    if (!this._fluxoIndex || this._fluxoIndex.size === 0) {
-      if (window.fluxoData) this._buildFluxoIndex();
+    if (!this._fluxoIndex || this._fluxoIndex.size === 0 || this._lastFluxoData !== window.fluxoData) {
+      if (window.fluxoData) {
+        this._buildFluxoIndex();
+        this._lastFluxoData = window.fluxoData;
+      }
       if (!this._fluxoIndex || this._fluxoIndex.size === 0) return 0;
     }
     

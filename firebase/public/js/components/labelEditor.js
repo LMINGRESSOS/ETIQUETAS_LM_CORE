@@ -215,6 +215,7 @@ const labelEditor = {
     currentLabelId: null,
     lastEventName: '', // Persistir evento entre criações
     sourceModule: 'desmontagem', // Módulo de origem: 'desmontagem' ou 'etiqueta'
+    _idempotencyKey: null, // Token único por criação para prevenir duplicatas
 
     init() {
         // Initialize label editor and bind events
@@ -291,6 +292,14 @@ const labelEditor = {
         // Iniciar timer do relógio só quando modal está aberto
         if (this._clockInterval) clearInterval(this._clockInterval);
         this._clockInterval = setInterval(() => this.updateDateTime(), 1000);
+
+        // Gerar token de idempotência único para esta criação
+        if (!labelId) {
+            this._idempotencyKey = crypto.randomUUID ? crypto.randomUUID() : 
+                `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        } else {
+            this._idempotencyKey = null; // Edição não precisa
+        }
     },
 
     closeModal() {
@@ -376,6 +385,7 @@ const labelEditor = {
         const submitBtn = e.target.querySelector('button[type="submit"]');
         if (this._isSaving) return; // Já está salvando, ignorar
         this._isSaving = true;
+        this._creationSuccess = false; // Resetar flag de sucesso
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn._originalText = submitBtn.textContent;
@@ -418,8 +428,12 @@ const labelEditor = {
             event_name: document.getElementById('isFirstDesmontagem').checked
                 ? (document.getElementById('eventName').value.trim() || null)
                 : null,
+            event_id: document.getElementById('isFirstDesmontagem').checked
+                ? (this.lastEventId || null)
+                : null,
             quantity: formData.get('quantity') || 1,
-            source: this.sourceModule
+            source: this.sourceModule,
+            idempotency_key: this._idempotencyKey || null
         };
 
         if (this.currentLabelId && formData.get('status')) {
@@ -540,26 +554,44 @@ const labelEditor = {
 
                 // Perguntar se deseja criar outra etiqueta (apenas se não for edição e não tiver atingido a meta financeira da desmontagem)
                 if (!wasEditing && !goalReached) {
+                    this._creationSuccess = true; // Marcar sucesso para não resetar _isSaving no finally
                     setTimeout(() => {
                         if (confirm('Etiqueta criada com sucesso!\n\nDeseja criar outra etiqueta?')) {
+                            this._isSaving = false; // Resetar antes de abrir novo modal
                             this.openModal(null, this.sourceModule || 'desmontagem');
+                        } else {
+                            this._isSaving = false; // Resetar quando usuário recusa
                         }
                     }, 300);
+                } else {
+                    this._isSaving = false; // Resetar para edições ou quando meta atingida
                 }
             } else {
                 const errorData = await response.json();
-                utils.showError('labelFormError', errorData.error || 'Erro ao salvar etiqueta');
+                // Mensagem especial para duplicatas e cooldown
+                if (response.status === 409) {
+                    utils.showError('labelFormError', '⚠️ Esta etiqueta já foi criada. Verifique a lista.');
+                } else if (response.status === 429) {
+                    utils.showError('labelFormError', errorData.error || 'Aguarde alguns segundos antes de criar outra.');
+                } else {
+                    utils.showError('labelFormError', errorData.error || 'Erro ao salvar etiqueta');
+                }
             }
         } catch (error) {
             console.error('Erro ao salvar etiqueta:', error);
             utils.showError('labelFormError', 'Erro ao conectar com o servidor');
         } finally {
-            // === Desbloquear botão ===
-            this._isSaving = false;
+            // === Desbloquear botão (apenas se modal ainda está aberto) ===
+            // NÃO resetar _isSaving aqui — será resetado após o confirm dialog
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = submitBtn._originalText || 'Salvar Etiqueta';
                 submitBtn.style.opacity = '';
+            }
+            // Resetar _isSaving somente se não houve sucesso (erro no try/catch)
+            // Para criação com sucesso, o reset acontece após o confirm dialog
+            if (!this._creationSuccess) {
+                this._isSaving = false;
             }
         }
     },

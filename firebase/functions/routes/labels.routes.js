@@ -3,6 +3,26 @@ const router = express.Router();
 const authService = require('../auth');
 const db = require('../database');
 
+// === Proteções contra criação duplicada ===
+// Cache de idempotência: token → timestamp (expira em 60s)
+const _idempotencyCache = new Map();
+const IDEMPOTENCY_TTL_MS = 60000; // 60 segundos
+
+// Cooldown por usuário+tipo: "userId:noteType" → timestamp
+const _cooldownCache = new Map();
+const COOLDOWN_MS = 5000; // 5 segundos
+
+// Limpar caches periodicamente (a cada 5 min)
+setInterval(() => {
+    const now = Date.now();
+    for (const [key, ts] of _idempotencyCache) {
+        if (now - ts > IDEMPOTENCY_TTL_MS) _idempotencyCache.delete(key);
+    }
+    for (const [key, ts] of _cooldownCache) {
+        if (now - ts > COOLDOWN_MS) _cooldownCache.delete(key);
+    }
+}, 300000);
+
 // Todas as rotas requerem autenticaÃ§Ã£o
 router.use(authService.authMiddleware.bind(authService));
 
@@ -219,8 +239,26 @@ router.get('/:id', async (req, res) => {
 // Criar nova etiqueta (com suporte a lote)
 router.post('/', async (req, res) => {
     try {
-        const { note_type, generation_datetime, room_time, time_matches, barcode_data, event_name, quantity, source } = req.body;
+        const { note_type, generation_datetime, room_time, time_matches, barcode_data, event_name, quantity, source, idempotency_key } = req.body;
         const labelSource = source === 'etiqueta' ? 'etiqueta' : 'desmontagem';
+
+        // === Verificação de idempotência ===
+        if (idempotency_key) {
+            if (_idempotencyCache.has(idempotency_key)) {
+                console.warn(`[IDEMPOTENCY] Requisição duplicada bloqueada: ${idempotency_key} (user: ${req.user.id})`);
+                return res.status(409).json({ error: 'Requisição duplicada detectada. Etiqueta já foi criada.' });
+            }
+            _idempotencyCache.set(idempotency_key, Date.now());
+        }
+
+        // === Cooldown por usuário + tipo ===
+        const cooldownKey = `${req.user.id}:${note_type}`;
+        const lastCreation = _cooldownCache.get(cooldownKey);
+        if (lastCreation && (Date.now() - lastCreation) < COOLDOWN_MS) {
+            const remaining = Math.ceil((COOLDOWN_MS - (Date.now() - lastCreation)) / 1000);
+            console.warn(`[COOLDOWN] Criação bloqueada por cooldown: ${cooldownKey} (${remaining}s restantes)`);
+            return res.status(429).json({ error: `Aguarde ${remaining} segundo(s) antes de criar outra etiqueta do mesmo tipo.` });
+        }
 
         if (!note_type || !generation_datetime || time_matches === undefined) {
             return res.status(400).json({
@@ -274,6 +312,8 @@ router.post('/', async (req, res) => {
                 const timestamp = `${day}${month}${year}${hours}${minutes}${seconds}`;
                 const finalCode = `${labelId}U${userId}${timestamp}`;
                 
+                // WHERE inclui status='consumida' para atomicidade:
+                // se outra requisição já reciclou esta etiqueta, o UPDATE não altera nada
                 updates.push(db.run(
                     `UPDATE labels SET 
                         status = 'aguardando', 
@@ -286,7 +326,7 @@ router.post('/', async (req, res) => {
                         event_name = ?, 
                         source = ?,
                         created_by = ?
-                     WHERE id = ?`,
+                     WHERE id = ? AND status = 'consumida'`,
                     [generation_datetime, room_time || null, time_matches, barcode_data || null, finalCode, event_name || null, labelSource, req.user.id, labelId]
                 ));
                 
@@ -354,6 +394,9 @@ router.post('/', async (req, res) => {
             );
             createdLabels.push(...newLabels);
         }
+
+        // Registrar cooldown após criação bem-sucedida
+        _cooldownCache.set(cooldownKey, Date.now());
 
         res.status(201).json({ success: true, labelId: createdLabels[0].id, label: createdLabels[0], labels: createdLabels });
     } catch (error) {

@@ -396,12 +396,24 @@ const desmontagem = {
             // Usa a flag is_total. Como fallback para antigas, checamos a justificativa (pois só o Concluir pedia justificativa)
             const isTotal = d.is_total == 1 || (d.justification && d.justification.trim() !== '');
             const isMissing = d.justification && d.justification.trim() !== '';
+            const hasRecordedBreakage = d.breakage_value != null && d.breakage_value > 0;
 
             const borderColor = isTotal ? 'var(--success-color)' : 'var(--warning-color)';
             const gradientColor = isMissing ? 'rgba(231, 76, 60, 0.15)' : 'rgba(46, 204, 113, 0.12)';
             
             let missingWarning = '';
-            if (isMissing) {
+            if (hasRecordedBreakage) {
+                const toleranceLabel = d.within_tolerance 
+                    ? '<span style="color: var(--success-color); font-weight: 600;">✔ Dentro da tolerância</span>'
+                    : '<span style="color: var(--error-color); font-weight: 600;">⚠ Acima da tolerância</span>';
+                missingWarning = `<div style="margin-top: 0.5rem; font-size: 0.8rem;">
+                    <span style="color: var(--error-color);">Quebra: R$ ${parseFloat(d.breakage_value).toFixed(2)}</span>
+                    &nbsp;|&nbsp; ${toleranceLabel}
+                </div>`;
+                if (d.justification && d.justification.trim()) {
+                    missingWarning += `<div style="margin-top: 0.25rem; color: var(--text-muted); font-size: 0.75rem; font-style: italic;">📝 ${d.justification}</div>`;
+                }
+            } else if (isMissing) {
                 missingWarning = `<div style="margin-top: 0.5rem; color: var(--error-color); font-size: 0.8rem;">⚠ Justificativa de Quebra/Falta: ${d.justification}</div>`;
             }
 
@@ -865,8 +877,9 @@ const desmontagem = {
                     justification = `[Transacionado: R$ ${transactedValue.toFixed(2)} | Tolerância: R$ ${tolerance.toFixed(2)}] ` + justText;
                 }
 
+                const toleranceCalc = transactedValue * 0.0025;
                 overlay.remove();
-                resolve({ selectedManagerIds, transactedValue, justification });
+                resolve({ selectedManagerIds, transactedValue, justification, breakageValue: hasBreakage ? falta : 0, toleranceValue: hasBreakage ? toleranceCalc : 0, withinTolerance: hasBreakage ? (falta <= toleranceCalc) : null });
             };
 
             document.getElementById('managerConclusionCancel').onclick = () => {
@@ -1920,7 +1933,9 @@ const desmontagem = {
                 scanned_labels: labelsToSave,
                 justification: justification ? justification.trim() : null,
                 is_total: isTotal,
-                manager_ids: this.activeManagerIds || []
+                manager_ids: this.activeManagerIds || [],
+                breakage_value: hasBreakage ? falta : null,
+                within_tolerance: hasBreakage ? (conclusionData && conclusionData.withinTolerance) : null
             };
 
             const url = this.editingId ? `/api/disassemblies/${this.editingId}` : '/api/disassemblies';
