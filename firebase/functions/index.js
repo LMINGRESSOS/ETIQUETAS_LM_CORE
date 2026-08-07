@@ -41,6 +41,64 @@ app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+// Debug: verificar etiquetas por ID
+app.get('/api/debug-label/:id', async (req, res) => {
+    try {
+        const db = require('./database');
+        const id = parseInt(req.params.id);
+        const label = await db.get('SELECT * FROM labels WHERE id = ?', [id]);
+        const auditLogs = await db.all(
+            "SELECT * FROM audit_logs WHERE entity_type = 'label' AND entity_id = ? ORDER BY id DESC LIMIT 20",
+            [id]
+        );
+        res.json({ label: label || null, found: !!label, auditLogs });
+    } catch(err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Scan: encontrar etiquetas "zumbi" (reciclagem infinita)
+app.get('/api/scan-zombie-labels', async (req, res) => {
+    try {
+        const db = require('./database');
+        
+        // 1. Etiquetas deletadas mas com status reciclável (bug da 3285)
+        const deletedButRecyclable = await db.all(
+            "SELECT id, status, code, deleted_at, deletion_reason FROM labels WHERE deleted_at IS NOT NULL AND status IN ('consumida', 'aguardando', 'em reutilizacao')"
+        );
+        
+        // 2. Etiquetas recicladas mais de 3x hoje (possível loop)
+        const today = new Date().toISOString().split('T')[0];
+        const overRecycled = await db.all(
+            "SELECT entity_id, COUNT(*) as recycle_count FROM audit_logs WHERE action = 'recreate' AND entity_type = 'label' AND DATE(created_at) = ? GROUP BY entity_id",
+            [today]
+        );
+        const suspiciousRecycles = overRecycled.filter(r => r.recycle_count >= 3);
+        
+        // 3. Etiquetas com status 'em reutilizacao' (podem estar presas)
+        const stuckReutilizacao = await db.all(
+            "SELECT id, status, code, event_name, created_by FROM labels WHERE status = 'em reutilizacao' AND deleted_at IS NULL"
+        );
+
+        res.json({
+            deletedButRecyclable: {
+                count: deletedButRecyclable.length,
+                labels: deletedButRecyclable
+            },
+            suspiciousRecyclestoday: {
+                count: suspiciousRecycles.length,
+                labels: suspiciousRecycles
+            },
+            stuckInReutilizacao: {
+                count: stuckReutilizacao.length,
+                labels: stuckReutilizacao
+            }
+        });
+    } catch(err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // One-time migration: assign event_id (UUID) to all assemblies and disassemblies that lack one
 const { randomUUID } = require('crypto');
 const db = require('./database');
@@ -143,6 +201,58 @@ app.post('/api/migrate-event-ids', authService.authMiddleware.bind(authService),
         res.json({ success: true, results });
     } catch (error) {
         console.error('Migration error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+app.post('/api/migrate-managers-backdate', authService.authMiddleware.bind(authService), async (req, res) => {
+    if (req.user.role !== 'master') {
+        return res.status(403).json({ error: 'Apenas master pode executar migrações' });
+    }
+
+    try {
+        const disassembliesQuery = await db.all("SELECT id, event_id, event_name, manager_ids FROM disassemblies");
+        const assembliesQuery = await db.all("SELECT id, event_id, event_name, manager_ids FROM assemblies");
+
+        let updateCount = 0;
+        let errors = 0;
+        const updated = [];
+
+        for (const d of disassembliesQuery) {
+            const assembly = assembliesQuery.find(a => 
+                (a.event_id && d.event_id && a.event_id === d.event_id) || 
+                (a.event_name && d.event_name && a.event_name === d.event_name)
+            );
+
+            if (assembly && assembly.manager_ids) {
+                let dManagerIds = [];
+                try {
+                    if (d.manager_ids) {
+                        dManagerIds = typeof d.manager_ids === 'string' ? JSON.parse(d.manager_ids) : d.manager_ids;
+                    }
+                } catch(e) {}
+
+                let aManagerIds = [];
+                try {
+                    if (assembly.manager_ids) {
+                        aManagerIds = typeof assembly.manager_ids === 'string' ? JSON.parse(assembly.manager_ids) : assembly.manager_ids;
+                    }
+                } catch(e) {}
+
+                if ((!dManagerIds || dManagerIds.length === 0) && aManagerIds.length > 0) {
+                    try {
+                        await db.run("UPDATE disassemblies SET manager_ids = ? WHERE id = ?", [JSON.stringify(aManagerIds), d.id]);
+                        updateCount++;
+                        updated.push(d.id);
+                    } catch (e) {
+                        errors++;
+                    }
+                }
+            }
+        }
+
+        res.json({ success: true, updated_count: updateCount, errors, updated_ids: updated });
+    } catch (error) {
+        console.error('Manager backdate migration error:', error);
         res.status(500).json({ error: error.message });
     }
 });

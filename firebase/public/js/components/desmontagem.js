@@ -144,6 +144,7 @@ const desmontagem = {
                 created_at: a.created_at,
                 created_by_username: a.created_by_username,
                 client_name: a.client_name,
+                manager_names: a.manager_names,
                 event_parameters: a.event_parameters,
                 total_value_to_disassemble: a.total_value
             }));
@@ -165,6 +166,7 @@ const desmontagem = {
                 }
                 if (fullMatch) {
                     d.client_name = fullMatch.client_name || null;
+                    d.manager_names = fullMatch.manager_names || d.manager_names || null;
                     // Herdar event_parameters da montagem (contém event_date) se a desmontagem não tiver
                     if (!d.event_parameters && fullMatch.event_parameters) {
                         d.event_parameters = fullMatch.event_parameters;
@@ -173,6 +175,11 @@ const desmontagem = {
                     d.total_value_montado = parseFloat(fullMatch.total_value) || 0;
                     // Guardar a data de criação da montagem como fallback para data do evento
                     d.assembly_created_at = fullMatch.created_at;
+                    // Guardar IDs das etiquetas da montagem original para classificar "Novas Etiquetas" no detalhamento
+                    try {
+                        const assemblyLabels = fullMatch.scanned_labels ? JSON.parse(typeof fullMatch.scanned_labels === 'string' ? fullMatch.scanned_labels : JSON.stringify(fullMatch.scanned_labels)) : [];
+                        d._assemblyLabelIds = new Set(assemblyLabels.map(l => String(typeof l === 'object' && l !== null ? l.id : l)));
+                    } catch(e) { d._assemblyLabelIds = new Set(); }
                 } else {
                     d.client_name = null;
                 }
@@ -208,10 +215,10 @@ const desmontagem = {
         const listId = select.getAttribute('list');
         if (listId) {
             const datalist = document.getElementById(listId);
-            if (datalist) datalist.innerHTML = events.map(e => `<option value="${e.key}">`).join('');
+            if (datalist) datalist.innerHTML = events.map(e => `<option value="${e.name}">`).join('');
         } else {
             select.innerHTML = '<option value="">Todos os Eventos</option>' + events.map(e => `<option value="${e.key}">${e.name}</option>`).join('');
-            if (previousValue && events.some(e => e.key === previousValue)) {
+            if (previousValue && events.some(e => e.key === previousValue || e.name === previousValue)) {
                 select.value = previousValue;
             }
         }
@@ -457,18 +464,23 @@ const desmontagem = {
 
                 let sumLidas = 0, sumNovas = 0, sumConsumidas = 0;
                 const sumAvulso = parseFloat(d.loose_change) || 0;
+                const assemblyLabelIds = d._assemblyLabelIds || new Set();
                 allItems.forEach(item => {
                     const val = (typeof dashboard.getLabelValue === 'function') ? dashboard.getLabelValue(item.noteType) : 0;
-                    const st = (item.status || '').toLowerCase().trim();
-                    if (st === 'aguardando' || st === 'aguardando montagem') {
+                    // "Novas Etiquetas": etiquetas que NÃO estavam na montagem original
+                    if (assemblyLabelIds.size > 0 && !assemblyLabelIds.has(String(item.actualId))) {
                         sumNovas += val;
-                    } else if (st === 'consumida') {
-                        sumConsumidas += val;
                     } else {
                         sumLidas += val;
                     }
                 });
-                const totalRetornado = sumLidas + sumAvulso + sumNovas + sumConsumidas;
+
+                const isTotal = d.is_total == 1 || (d.justification && d.justification.trim() !== '');
+                if (isTotal && totalMontadoHistorico > 0) {
+                    sumConsumidas = Math.max(0, totalMontadoHistorico - sumLidas);
+                }
+
+                const totalRetornado = sumLidas + sumAvulso + sumNovas;
                 const pctLidas = ((sumLidas / divisor) * 100).toFixed(1);
                 const pctAvulso = ((sumAvulso / divisor) * 100).toFixed(1);
                 const pctNovas = ((sumNovas / divisor) * 100).toFixed(1);
@@ -665,7 +677,11 @@ const desmontagem = {
         document.getElementById('desmontagemEventError').classList.add('hidden');
         
         try {
-            const response = await app.apiRequest('/api/fluxo');
+            const d = new Date();
+            d.setDate(d.getDate() - 15);
+            const startDate = d.toISOString().split('T')[0];
+            const endDate = new Date().toISOString().split('T')[0];
+            const response = await app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}`);
             if (response.ok) {
                 this.fluxoData = await response.json();
                 this.populateSelect();
@@ -739,6 +755,19 @@ const desmontagem = {
         if (!hasOptions) {
             select.innerHTML = '<option value="" disabled selected>Nenhum evento pendente disponível</option>';
         }
+
+        select.onchange = (e) => {
+            const selectedEventIdOrName = e.target.value;
+            const eventInfo = this.fluxoData.find(evt => 
+                (evt.event_id && String(evt.event_id) === String(selectedEventIdOrName)) || 
+                (evt.event_name && evt.event_name === selectedEventIdOrName)
+            );
+            if (eventInfo && eventInfo.manager_ids && eventInfo.manager_ids.length > 0) {
+                this.populateManagersSelect('desmontagemEventManagers', eventInfo.manager_ids);
+            } else {
+                this.populateManagersSelect('desmontagemEventManagers', []);
+            }
+        };
     },
 
     closeModal() {
@@ -863,7 +892,9 @@ const desmontagem = {
 
                 if (hasBreakage) {
                     const transactedStr = document.getElementById('conclusionTransactedInput').value;
-                    transactedValue = parseFloat(transactedStr.replace(',', '.').replace(/[^0-9.-]+/g, "")) || 0;
+                    let val = transactedStr.replace(/\D/g, '');
+                    if (val === '') val = '0';
+                    transactedValue = parseInt(val, 10) / 100;
                     
                     const tolerance = transactedValue * 0.0025;
                     const rawJustification = document.getElementById('conclusionJustificationInput').value.trim();
@@ -950,7 +981,11 @@ const desmontagem = {
         app.showLoading('Carregando desmontagem...');
         // Obter os dados de fluxo primeiro, pois confirmStart e onScanSuccess precisam deles para validar
         try {
-            const response = await app.apiRequest('/api/fluxo');
+            const d = new Date();
+            d.setDate(d.getDate() - 15);
+            const startDate = d.toISOString().split('T')[0];
+            const endDate = new Date().toISOString().split('T')[0];
+            const response = await app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}`);
             if (response.ok) {
                 this.fluxoData = await response.json();
             }
@@ -984,8 +1019,12 @@ const desmontagem = {
 
     async loadAssembliesAndInitScanner() {
         try {
-            // Carregar montagens prévias para validar as etiquetas
-            let assembliesUrl = '/api/assemblies?_t=' + Date.now();
+            // Carregar montagens prévias para validar as etiquetas (limite 90 dias para otimização)
+            const d = new Date();
+            d.setDate(d.getDate() - 15);
+            const startDate = d.toISOString().split('T')[0];
+            const endDate = new Date().toISOString().split('T')[0];
+            let assembliesUrl = `/api/assemblies?_t=${Date.now()}&start_date=${startDate}&end_date=${endDate}`;
             if (this.eventId) assembliesUrl += `&event_id=${encodeURIComponent(this.eventId)}`;
             const response = await app.apiRequest(assembliesUrl);
             if (response.ok) {
@@ -1569,7 +1608,7 @@ const desmontagem = {
             alert('Digite um valor maior que zero.');
             return;
         }
-        this.looseChangeEntries.push({ id: this._lcNextId++, value: value, isLoaded: false });
+        this.looseChangeEntries.unshift({ id: this._lcNextId++, value: value, isLoaded: false });
         input.value = '';
         input.focus();
         this.renderLooseChangeEntries();
@@ -1872,10 +1911,15 @@ const desmontagem = {
         let hasBreakage = false;
         let falta = 0;
         let justification = null;
+        let conclusionData = null;
 
         if (isTotal) {
             try {
-                const res = await app.apiRequest('/api/fluxo');
+                const d = new Date();
+                d.setDate(d.getDate() - 15);
+                const startDate = d.toISOString().split('T')[0];
+                const endDate = new Date().toISOString().split('T')[0];
+                const res = await app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}`);
                 if (res.ok) {
                     const fluxo = await res.json();
                     let evt = null;
@@ -1906,7 +1950,7 @@ const desmontagem = {
                 falta = (roundedMontado - roundedDesmontado) / 100;
             }
 
-            const conclusionData = await this._showConclusionModal(hasBreakage, falta, totalMontado, projectedFinalTotal);
+            conclusionData = await this._showConclusionModal(hasBreakage, falta, totalMontado, projectedFinalTotal);
             
             if (conclusionData === null) {
                 // Usuário cancelou o modal

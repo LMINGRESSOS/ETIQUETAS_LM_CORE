@@ -451,7 +451,11 @@ const etiquetaModule = {
         const endEl = document.getElementById('etq-filterEndDate');
         const now = new Date();
 
-        if (value === 'semana_atual') {
+        if (value === 'hoje') {
+            const todayStr = now.toISOString().split('T')[0];
+            startEl.value = todayStr;
+            endEl.value = todayStr;
+        } else if (value === 'semana_atual') {
             // Segunda a Domingo da semana atual
             const day = now.getDay();
             const diffToMonday = (day === 0) ? -6 : 1 - day;

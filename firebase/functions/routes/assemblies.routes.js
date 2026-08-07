@@ -42,7 +42,11 @@ router.post('/', async (req, res) => {
         try {
             const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
             for (const labelId of assembledIds) {
-                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', labelId]);
+                await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ? WHERE id = ?', ['montada', event_name, event_id || null, labelId]);
+                await db.run(
+                    'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                    [req.user.id, 'update', 'label', labelId, JSON.stringify({ status: 'montada', event_name })]
+                );
             }
         } catch (statusError) {
             console.error('Erro ao atualizar status das etiquetas (nÃ£o fatal):', statusError);
@@ -95,7 +99,11 @@ router.put('/:id', async (req, res) => {
         try {
             const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
             for (const labelId of assembledIds) {
-                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', labelId]);
+                await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ? WHERE id = ?', ['montada', event_name, event_id || null, labelId]);
+                await db.run(
+                    'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                    [req.user.id, 'update', 'label', labelId, JSON.stringify({ status: 'montada', event_name })]
+                );
             }
         } catch (statusError) {
             console.error('Erro ao atualizar status das etiquetas (nÃ£o fatal):', statusError);
@@ -250,9 +258,8 @@ router.get('/', async (req, res) => {
             a.photo_count = photoCounts[a.id] || 0;
         });
 
-        // OPTIMIZATION: Fetch full label data only when viewing a specific assembly
-        if (req.query.id) {
-            // Buscar informaÃ§Ãµes bÃ¡sicas APENAS das etiquetas usadas para enriquecer o histÃ³rico
+        // Enriquecer dados de etiquetas para exibir tipos corretos nos detalhes
+        {
             const labelIds = new Set();
             assemblies.forEach(a => {
                 if (a.scanned_labels) {
@@ -271,7 +278,7 @@ router.get('/', async (req, res) => {
             const labelMap = {};
             const idArray = Array.from(labelIds);
             
-            // Buscar as etiquetas em lotes de 30 (limite nativo do Firestore IN)
+            // Buscar as etiquetas em lotes de 30
             const chunkSize = 30;
             for (let i = 0; i < idArray.length; i += chunkSize) {
                 const chunk = idArray.slice(i, i + chunkSize);

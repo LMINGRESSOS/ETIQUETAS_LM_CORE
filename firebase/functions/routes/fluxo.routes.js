@@ -29,48 +29,61 @@ router.get('/', async (req, res) => {
         let montagensRaw = [];
         let desmontagensRaw = [];
 
+        // Helper to fetch in chunks without OR clauses to hit native Firestore IN
+        const fetchInChunks = async (tableName, ids, names, selectFields) => {
+            let results = [];
+            
+            // Fetch by IDs (chunks of 30)
+            if (ids && ids.length > 0) {
+                const uniqueIds = [...new Set(ids)];
+                for (let i = 0; i < uniqueIds.length; i += 30) {
+                    const chunk = uniqueIds.slice(i, i + 30);
+                    const placeholders = chunk.map(() => '?').join(',');
+                    const chunkResults = await db.all(`SELECT ${selectFields} FROM ${tableName} WHERE event_id IN (${placeholders})`, chunk);
+                    results = results.concat(chunkResults);
+                }
+            }
+            
+            // Fetch by names (for legacy records without IDs)
+            if (names && names.length > 0) {
+                const uniqueNames = [...new Set(names)];
+                for (let i = 0; i < uniqueNames.length; i += 30) {
+                    const chunk = uniqueNames.slice(i, i + 30);
+                    const placeholders = chunk.map(() => '?').join(',');
+                    const chunkResults = await db.all(`SELECT ${selectFields} FROM ${tableName} WHERE event_name IN (${placeholders})`, chunk);
+                    results = results.concat(chunkResults);
+                }
+            }
+            
+            // Deduplicate (Firestore documents might overlap if we search by both ID and Name)
+            const seen = new Set();
+            return results.filter(r => {
+                const key = r.id || (r.event_id + '-' + r.event_name);
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+        };
+
+        const assemblyFields = 'event_name, event_id, total_value, client_name, created_at, manager_ids, event_parameters';
+        const disassemblyFields = 'event_name, event_id, total_value, is_total, justification, created_at';
+
         if (date_type === 'desmontagem' && start_date && end_date) {
-            desmontagensRaw = await db.all(`SELECT event_name, event_id, total_value, is_total, justification, created_at FROM disassemblies ${dateFilter}`, params);
-            // UUID: Cross-reference by event_id first, fallback to event_name
+            desmontagensRaw = await db.all(`SELECT ${disassemblyFields} FROM disassemblies ${dateFilter}`, params);
             const eventIds = desmontagensRaw.map(d => d.event_id).filter(Boolean);
             const eventNames = desmontagensRaw.filter(d => !d.event_id).map(d => d.event_name).filter(Boolean);
-            const orClauses = [];
-            const queryParams = [];
-            if (eventIds.length > 0) {
-                orClauses.push(`event_id IN (${eventIds.map(() => '?').join(',')})`);
-                queryParams.push(...eventIds);
-            }
-            if (eventNames.length > 0) {
-                orClauses.push(`event_name IN (${eventNames.map(() => '?').join(',')})`);
-                queryParams.push(...eventNames);
-            }
-            if (orClauses.length > 0) {
-                montagensRaw = await db.all(`SELECT event_name, event_id, total_value, client_name, created_at FROM assemblies WHERE ${orClauses.join(' OR ')}`, queryParams);
-            }
+            montagensRaw = await fetchInChunks('assemblies', eventIds, eventNames, assemblyFields);
         } else if (date_type === 'montagem' && start_date && end_date) {
-            montagensRaw = await db.all(`SELECT event_name, event_id, total_value, client_name, created_at FROM assemblies ${dateFilter}`, params);
-            // UUID: Cross-reference by event_id first, fallback to event_name
+            montagensRaw = await db.all(`SELECT ${assemblyFields} FROM assemblies ${dateFilter}`, params);
             const eventIds = montagensRaw.map(m => m.event_id).filter(Boolean);
             const eventNames = montagensRaw.filter(m => !m.event_id).map(m => m.event_name).filter(Boolean);
-            const orClauses = [];
-            const queryParams = [];
-            if (eventIds.length > 0) {
-                orClauses.push(`event_id IN (${eventIds.map(() => '?').join(',')})`);
-                queryParams.push(...eventIds);
-            }
-            if (eventNames.length > 0) {
-                orClauses.push(`event_name IN (${eventNames.map(() => '?').join(',')})`);
-                queryParams.push(...eventNames);
-            }
-            if (orClauses.length > 0) {
-                desmontagensRaw = await db.all(`SELECT event_name, event_id, total_value, is_total, justification, created_at FROM disassemblies WHERE ${orClauses.join(' OR ')}`, queryParams);
-            }
+            desmontagensRaw = await fetchInChunks('disassemblies', eventIds, eventNames, disassemblyFields);
         } else {
             if (!dateFilter) {
                 // Performance: run queries in parallel
                 [montagensRaw, desmontagensRaw] = await Promise.all([
-                    db.all(`SELECT event_name, event_id, total_value, client_name, created_at FROM assemblies`),
-                    db.all(`SELECT event_name, event_id, total_value, is_total, justification, created_at FROM disassemblies`)
+                    db.all(`SELECT ${assemblyFields} FROM assemblies`),
+                    db.all(`SELECT ${disassemblyFields} FROM disassemblies`)
                 ]);
             } else {
                 // Performance: run queries in parallel
@@ -79,33 +92,18 @@ router.get('/', async (req, res) => {
                     db.all(`SELECT event_name, event_id FROM disassemblies ${dateFilter}`, params)
                 ]);
                 
-                // UUID: collect both event_ids and event_names
                 const activeEventIds = new Set();
                 const activeEventNames = new Set();
                 activeMontagens.forEach(m => { if (m.event_id) activeEventIds.add(m.event_id); else if (m.event_name) activeEventNames.add(m.event_name); });
                 activeDesmontagens.forEach(d => { if (d.event_id) activeEventIds.add(d.event_id); else if (d.event_name) activeEventNames.add(d.event_name); });
 
-                const orClauses = [];
-                const queryParams = [];
-                if (activeEventIds.size > 0) {
-                    const ids = Array.from(activeEventIds);
-                    orClauses.push(`event_id IN (${ids.map(() => '?').join(',')})`);
-                    queryParams.push(...ids);
-                }
-                if (activeEventNames.size > 0) {
-                    const names = Array.from(activeEventNames);
-                    orClauses.push(`event_name IN (${names.map(() => '?').join(',')})`);
-                    queryParams.push(...names);
-                }
+                const ids = Array.from(activeEventIds);
+                const names = Array.from(activeEventNames);
 
-                if (orClauses.length > 0) {
-                    const whereClause = `WHERE ${orClauses.join(' OR ')}`;
-                    // Performance: run queries in parallel
-                    [montagensRaw, desmontagensRaw] = await Promise.all([
-                        db.all(`SELECT event_name, event_id, total_value, client_name, created_at FROM assemblies ${whereClause}`, queryParams),
-                        db.all(`SELECT event_name, event_id, total_value, is_total, justification, created_at FROM disassemblies ${whereClause}`, queryParams)
-                    ]);
-                }
+                [montagensRaw, desmontagensRaw] = await Promise.all([
+                    fetchInChunks('assemblies', ids, names, assemblyFields),
+                    fetchInChunks('disassemblies', ids, names, disassemblyFields)
+                ]);
             }
         }
 
@@ -118,10 +116,27 @@ router.get('/', async (req, res) => {
              const key = getGroupKey(m);
              const name = m.event_name ? String(m.event_name).trim() : 'Sem Nome';
              if(!montagensGrouped[key]) {
-                 montagensGrouped[key] = { event_name: name, event_id: m.event_id || null, total_montado: 0, client_name: m.client_name || null, last_updated: m.created_at };
+                 montagensGrouped[key] = { event_name: name, event_id: m.event_id || null, total_montado: 0, client_name: m.client_name || null, last_updated: m.created_at, manager_ids: [] };
              }
              montagensGrouped[key].total_montado += parseFloat(m.total_value || 0);
              if (m.client_name && !montagensGrouped[key].client_name) montagensGrouped[key].client_name = m.client_name;
+             
+             let mIdsRaw = m.manager_ids;
+             if (!mIdsRaw && m.event_parameters) {
+                 try {
+                     const params = typeof m.event_parameters === 'string' ? JSON.parse(m.event_parameters) : m.event_parameters;
+                     if (params.manager_ids) mIdsRaw = JSON.stringify(params.manager_ids);
+                 } catch(e) {}
+             }
+             if (mIdsRaw && montagensGrouped[key].manager_ids.length === 0) {
+                 try {
+                     const ids = JSON.parse(mIdsRaw);
+                     if (Array.isArray(ids)) {
+                         montagensGrouped[key].manager_ids = ids.map(id => String(id));
+                     }
+                 } catch(e) {}
+             }
+
              if (m.created_at && (!montagensGrouped[key].last_updated || new Date(m.created_at) > new Date(montagensGrouped[key].last_updated))) {
                  montagensGrouped[key].last_updated = m.created_at;
              }
@@ -167,7 +182,8 @@ router.get('/', async (req, res) => {
                 is_finalized: false,
                 last_updated: m.last_updated || new Date().toISOString(),
                 observacao: observacaoMap[m.event_id] || observacaoMap[`name:${m.event_name}`] || '',
-                justificativas: justificativasMap[key] || []
+                justificativas: justificativasMap[key] || [],
+                manager_ids: m.manager_ids || []
             };
         }
 
@@ -250,6 +266,70 @@ router.post('/observacao', async (req, res) => {
     } catch (error) {
         console.error('Erro ao salvar observação:', error);
         res.status(500).json({ error: 'Erro ao salvar observação' });
+    }
+});
+
+// TEMPORARY: Endpoint to find and optionally fix anomalies
+router.post('/fix_anomalies', async (req, res) => {
+    if (req.user.role !== 'master') return res.status(403).json({error: 'Acesso negado'});
+    
+    try {
+        const { apply_fix } = req.body;
+        
+        const montagensRaw = await db.all('SELECT * FROM assemblies');
+        const desmontagensRaw = await db.all('SELECT * FROM disassemblies');
+        
+        const getGroupKey = (record) => record.event_id || `name:${(record.event_name || 'Sem Nome').trim()}`;
+        
+        const montagensMap = {};
+        for (const m of montagensRaw) {
+            const key = getGroupKey(m);
+            if (!montagensMap[key]) montagensMap[key] = { event_name: m.event_name, event_id: m.event_id, total: 0 };
+            montagensMap[key].total += parseFloat(m.total_value || 0);
+        }
+        
+        const desmontagensMap = {};
+        for (const d of desmontagensRaw) {
+            const key = getGroupKey(d);
+            if (!desmontagensMap[key]) desmontagensMap[key] = { event_name: d.event_name, event_id: d.event_id, total: 0 };
+            desmontagensMap[key].total += parseFloat(d.total_value || 0);
+        }
+        
+        const allKeys = new Set([...Object.keys(montagensMap), ...Object.keys(desmontagensMap)]);
+        const anomalies = [];
+        
+        for (const key of allKeys) {
+            const m = montagensMap[key] || { event_name: '', event_id: null, total: 0 };
+            const d = desmontagensMap[key] || { event_name: '', event_id: null, total: 0 };
+            const event_name = m.event_name || d.event_name;
+            const event_id = m.event_id || d.event_id;
+            
+            const diff = m.total - d.total;
+            
+            if (Math.abs(diff) >= 500) {
+                anomalies.push({
+                    event_name,
+                    event_id,
+                    montado: m.total,
+                    desmontado: d.total,
+                    diferenca: diff,
+                    tipo: diff > 0 ? 'sobra' : 'quebra'
+                });
+                
+                if (apply_fix) {
+                    // Create an adjusting disassembly entry to zero out the difference
+                    const adjustAmount = diff;
+                    await db.run(
+                        `INSERT INTO disassemblies (event_name, event_id, total_value, justification, created_by) VALUES (?, ?, ?, ?, ?)`,
+                        [event_name, event_id, adjustAmount, 'Ajuste de sistema para zerar discrepância legada', req.user.id]
+                    );
+                }
+            }
+        }
+        
+        res.json({ success: true, count: anomalies.length, anomalies, fixed: !!apply_fix });
+    } catch(e) {
+        res.status(500).json({ error: e.message });
     }
 });
 

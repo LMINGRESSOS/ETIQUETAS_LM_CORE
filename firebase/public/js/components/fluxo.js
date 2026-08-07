@@ -1,6 +1,7 @@
 const fluxo = {
     data: [],
-
+    sortColumn: 'event_name',
+    sortDirection: 'asc',
     initialized: false,
 
     async load() {
@@ -88,6 +89,16 @@ const fluxo = {
         this.applyPresetFilter();
     },
 
+    setSort(column) {
+        if (this.sortColumn === column) {
+            this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            this.sortColumn = column;
+            this.sortDirection = 'asc';
+        }
+        this.render();
+    },
+
     render() {
         let totalMontado = 0;
         let totalDesmontado = 0;
@@ -95,11 +106,66 @@ const fluxo = {
 
         const tbody = document.getElementById('fluxoTableBody');
         let html = '';
+        
+        // Reset sort icons
+        ['event_name', 'total_montado', 'total_desmontado', 'diferenca'].forEach(col => {
+            const el = document.getElementById(`fluxoSortIcon_${col}`);
+            if (el) el.innerHTML = '';
+        });
+        const currentIconEl = document.getElementById(`fluxoSortIcon_${this.sortColumn}`);
+        if (currentIconEl) {
+            currentIconEl.innerHTML = this.sortDirection === 'asc' ? '▲' : '▼';
+        }
 
-        if (this.data.length === 0) {
+        const filterVal = document.getElementById('fluxoFilterDiferenca') ? document.getElementById('fluxoFilterDiferenca').value : 'todos';
+        
+        let countAguardando = 0;
+        let countZero = 0;
+        let countQuebra = 0;
+        let countSobra = 0;
+
+        let processedData = this.data.filter(item => {
+            const diff = item.diferenca;
+            const isAguardando = !item.is_finalized && item.total_desmontado === 0 && item.total_montado > 0;
+            
+            if (isAguardando) countAguardando++;
+            if (diff === 0 && item.total_montado > 0) countZero++;
+            if (diff < 0) countQuebra++;
+            if (diff > 0) countSobra++;
+
+            if (filterVal === 'positivos' && diff <= 0) return false;
+            if (filterVal === 'negativos' && diff >= 0) return false;
+            if (filterVal === 'zero' && diff !== 0) return false;
+            if (filterVal === 'aguardando' && !isAguardando) return false;
+            return true;
+        });
+        
+        if (document.getElementById('fluxoCountAguardando')) document.getElementById('fluxoCountAguardando').innerText = countAguardando;
+        if (document.getElementById('fluxoCountZero')) document.getElementById('fluxoCountZero').innerText = countZero;
+        if (document.getElementById('fluxoCountQuebra')) document.getElementById('fluxoCountQuebra').innerText = countQuebra;
+        if (document.getElementById('fluxoCountSobra')) document.getElementById('fluxoCountSobra').innerText = countSobra;
+
+        processedData.sort((a, b) => {
+            let valA = a[this.sortColumn];
+            let valB = b[this.sortColumn];
+            
+            if (this.sortColumn === 'event_name') {
+                valA = String(valA || '').toLowerCase();
+                valB = String(valB || '').toLowerCase();
+                if (valA < valB) return this.sortDirection === 'asc' ? -1 : 1;
+                if (valA > valB) return this.sortDirection === 'asc' ? 1 : -1;
+                return 0;
+            } else {
+                valA = Number(valA) || 0;
+                valB = Number(valB) || 0;
+                return this.sortDirection === 'asc' ? valA - valB : valB - valA;
+            }
+        });
+
+        if (processedData.length === 0) {
             html = `<tr><td colspan="5" class="text-center text-muted">Nenhuma movimentação financeira encontrada.</td></tr>`;
         } else {
-            this.data.forEach(item => {
+            processedData.forEach(item => {
                 totalMontado += item.total_montado;
                 totalDesmontado += item.total_desmontado;
                 totalDiferenca += item.diferenca;

@@ -96,8 +96,11 @@ const app = {
         this.stopBlocagemAlert();
         // Primeira verificação após 5 segundos (dar tempo de carregar)
         setTimeout(() => this.checkBlocagem(), 5000);
-        // Repetir a cada 1h
-        this._blocagemTimer = setInterval(() => this.checkBlocagem(), this.BLOCAGEM_CHECK_INTERVAL);
+        // Repetir a cada 2h (reduzido para economizar leituras)
+        this._blocagemTimer = setInterval(() => {
+            if (document.hidden) return; // Não verificar em aba background
+            this.checkBlocagem();
+        }, 2 * 60 * 60 * 1000);
     },
 
     stopBlocagemAlert() {
@@ -211,7 +214,7 @@ const app = {
             } catch (error) {
                 console.error('Erro no monitor de sessão:', error);
             }
-        }, 30000);
+        }, 3600000); // 1 hora
     },
 
     stopSessionMonitor() {

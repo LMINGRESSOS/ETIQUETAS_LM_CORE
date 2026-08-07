@@ -58,10 +58,24 @@ const mainDashboard = {
     async loadData() {
         try {
             this.updateTitles();
+            
+            const dates = this.getDatesFromFilter();
+            const [responseLabels, responseFluxo, responseAssemblies, responseDisassemblies] = await Promise.all([
+                app.apiRequest(`/api/labels?start_date=${dates.start}&end_date=${dates.end}`),
+                app.apiRequest(`/api/fluxo?start_date=${dates.start}&end_date=${dates.end}`),
+                app.apiRequest(`/api/assemblies?start_date=${dates.start}&end_date=${dates.end}`),
+                app.apiRequest(`/api/disassemblies?start_date=${dates.start}&end_date=${dates.end}`)
+            ]);
+
+            const labelsData = responseLabels.ok ? await responseLabels.json() : [];
+            const fluxoData = responseFluxo.ok ? await responseFluxo.json() : [];
+            const assembliesData = responseAssemblies.ok ? await responseAssemblies.json() : [];
+            const disassembliesData = responseDisassemblies.ok ? await responseDisassemblies.json() : [];
+
             await Promise.all([
-                this.loadKpis(),
-                this.loadCharts(),
-                this.loadTables(),
+                this.loadKpis(labelsData, fluxoData, assembliesData, disassembliesData, dates),
+                this.loadCharts(labelsData),
+                this.loadTables(assembliesData, fluxoData),
                 this.loadCalendarSummary()
             ]);
         } catch (error) {
@@ -71,11 +85,12 @@ const mainDashboard = {
 
     async loadCalendarSummary() {
         try {
-            const response = await app.apiRequest('/api/calendario');
+            const todayStr = new Date().toISOString().split('T')[0];
+            const endDate90 = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+            const response = await app.apiRequest(`/api/calendario?start_date=${todayStr}&end_date=${endDate90}`);
             if (response.ok) {
                 const data = await response.json();
                 
-                const todayStr = new Date().toISOString().split('T')[0];
                 const todayObj = new Date(todayStr + 'T12:00:00');
                 
                 const upcomingProv = data.filter(p => p.date && p.date >= todayStr && p.status === 'pendente').sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
@@ -178,50 +193,38 @@ const mainDashboard = {
         if (elFin) elFin.innerText = `Composição Financeira ${suffix}`;
     },
 
-    async loadKpis() {
+    async loadKpis(labelsData, fluxoData, assembliesData, disassembliesData, dates) {
         try {
-            const dates = this.getDatesFromFilter();
             const monthParam = dates.start.slice(0, 7);
 
-            // Fetch all 6 endpoints in parallel instead of sequentially
-            const [responseLabels, responseFluxo, responseBlocados, responseBlocagemStatus, resAssemblies, resDisassemblies] = await Promise.all([
-                app.apiRequest(`/api/labels?start_date=${dates.start}&end_date=${dates.end}`),
-                app.apiRequest(`/api/fluxo?start_date=${dates.start}&end_date=${dates.end}`),
+            const [responseBlocados, responseBlocagemStatus] = await Promise.all([
                 app.apiRequest(`/api/labels?status=blocado&start_date=${dates.start}&end_date=${dates.end}`),
-                app.apiRequest(`/api/blocagem/status?month=${monthParam}`),
-                app.apiRequest(`/api/assemblies?start_date=${dates.start}&end_date=${dates.end}`),
-                app.apiRequest(`/api/disassemblies?start_date=${dates.start}&end_date=${dates.end}`)
+                app.apiRequest(`/api/blocagem/status?month=${monthParam}`)
             ]);
 
             // --- Labels KPI ---
             let totalEtiquetas = 0, valorMovimentado = 0;
-            if (responseLabels.ok) {
-                const labels = await responseLabels.json();
-                if (Array.isArray(labels)) {
-                    totalEtiquetas = labels.length;
-                    valorMovimentado = labels.reduce((acc, l) => {
-                        const type = String(l.note_type).toLowerCase();
-                        if (type === '2') return acc + 200;
-                        if (type === '5' || type === '10') return acc + 300;
-                        if (type === 'bloco') return acc + 250;
-                        return acc;
-                    }, 0);
-                }
+            if (Array.isArray(labelsData)) {
+                totalEtiquetas = labelsData.length;
+                valorMovimentado = labelsData.reduce((acc, l) => {
+                    const type = String(l.note_type).toLowerCase();
+                    if (type === '2') return acc + 200;
+                    if (type === '5' || type === '10') return acc + 300;
+                    if (type === 'bloco') return acc + 250;
+                    return acc;
+                }, 0);
             }
             document.getElementById('dashKpiEtiquetas').innerText = totalEtiquetas;
             document.getElementById('dashKpiValor').innerText = valorMovimentado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
             // --- Fluxo KPI ---
             let fluxosPendentes = 0;
-            if (responseFluxo.ok) {
-                const fluxos = await responseFluxo.json();
-                if (Array.isArray(fluxos)) {
-                    fluxosPendentes = fluxos.filter(f => {
-                        const montado = f.total_montado || 0;
-                        const desmontado = f.total_desmontado || 0;
-                        return !(f.is_finalized || (desmontado >= montado && montado > 0));
-                    }).length;
-                }
+            if (Array.isArray(fluxoData)) {
+                fluxosPendentes = fluxoData.filter(f => {
+                    const montado = f.total_montado || 0;
+                    const desmontado = f.total_desmontado || 0;
+                    return !(f.is_finalized || (desmontado >= montado && montado > 0));
+                }).length;
             }
             document.getElementById('dashKpiFluxos').innerText = fluxosPendentes;
 
@@ -271,10 +274,9 @@ const mainDashboard = {
 
             // --- Montagens KPI ---
             try {
-                if (resAssemblies.ok) {
-                    const asms = await resAssemblies.json();
+                if (Array.isArray(assembliesData)) {
                     let mAguardando = 0, mParcial = 0, mConcluida = 0;
-                    asms.forEach(a => {
+                    assembliesData.forEach(a => {
                         const labelObj = a.scanned_labels ? JSON.parse(a.scanned_labels) : {};
                         const labelCount = a.label_count !== undefined ? a.label_count : (Array.isArray(labelObj) ? labelObj.length : Object.keys(labelObj).length);
                         const hasLabels = labelCount > 0;
@@ -293,10 +295,9 @@ const mainDashboard = {
 
             // --- Desmontagens KPI ---
             try {
-                if (resDisassemblies.ok) {
-                    const dis = await resDisassemblies.json();
+                if (Array.isArray(disassembliesData)) {
                     let dAguardando = 0, dParcial = 0, dConcluida = 0;
-                    dis.forEach(d => {
+                    disassembliesData.forEach(d => {
                         const isTotal = d.is_total == 1 || d.is_total == true;
                         if (isTotal) dConcluida++; else dParcial++;
                     });
@@ -315,7 +316,7 @@ const mainDashboard = {
         }
     },
 
-    async loadCharts() {
+    async loadCharts(labelsData) {
         if (typeof Chart === 'undefined') {
             console.warn("Chart.js não está carregado");
             return;
@@ -333,11 +334,8 @@ const mainDashboard = {
         let v2 = 0, v5 = 0, v10 = 0, vBloco = 0, vMoedas = 0, vMoedasMiudas = 0;
         
         try {
-            const dates = this.getDatesFromFilter();
-            const response = await app.apiRequest(`/api/labels?start_date=${dates.start}&end_date=${dates.end}`);
-            if (response.ok) {
-                const labels = await response.json();
-                labels.forEach(l => {
+            if (Array.isArray(labelsData)) {
+                labelsData.forEach(l => {
                     const typeRaw = String(l.note_type).toLowerCase();
                     const typeLabel = typeRaw === '2' ? 'Nota 2' :
                                   typeRaw === '5' ? 'Nota 5' :
@@ -500,19 +498,14 @@ const mainDashboard = {
         }
     },
 
-    async loadTables() {
+    async loadTables(assembliesData, fluxoData) {
         try {
-            const dates = this.getDatesFromFilter();
-            
             // Tabela de Montagem
             const tbMontagem = document.getElementById('dashMontagemTableBody');
-            if (tbMontagem) {
-                const res = await app.apiRequest(`/api/assemblies?start_date=${dates.start}&end_date=${dates.end}`);
-                if (res.ok) {
-                    const assemblies = await res.json();
+            if (tbMontagem && Array.isArray(assembliesData)) {
                     let html = '';
                     // Mostrar os 10 mais recentes
-                    assemblies.slice(0, 10).forEach(a => {
+                    assembliesData.slice(0, 10).forEach(a => {
                         const labelObj = a.scanned_labels ? JSON.parse(a.scanned_labels) : {};
                         const labelCount = a.label_count !== undefined ? a.label_count : Object.keys(labelObj).length;
                         const isParcial = a.status === 'parcial';
@@ -528,23 +521,19 @@ const mainDashboard = {
                         </tr>`;
                     });
                     tbMontagem.innerHTML = html || '<tr><td colspan="2" class="text-center text-muted">Nenhuma montagem encontrada</td></tr>';
-                }
             }
 
             // Tabela de Desmontagem
             const tbDesmontagem = document.getElementById('dashDesmontagemTableBody');
-            if (tbDesmontagem) {
-                const resFluxo = await app.apiRequest(`/api/fluxo?start_date=${dates.start}&end_date=${dates.end}`);
-                if (resFluxo.ok) {
-                    const fluxos = await resFluxo.json();
+            if (tbDesmontagem && Array.isArray(fluxoData)) {
                     let html = '';
-                    fluxos.slice(0, 10).forEach(f => {
+                    fluxoData.slice(0, 10).forEach(f => {
                         const montado = f.total_montado || 0;
                         const desmontado = f.total_desmontado || 0;
                         
                         let statusHtml = '';
-                        if (desmontado >= montado && montado > 0) {
-                            statusHtml = '<span style="color: var(--success-color); font-weight: 600;">✅ Desmontado</span>';
+                        if (f.is_finalized || (desmontado >= montado && montado > 0)) {
+                            statusHtml = '<span style="color: var(--success-color); font-weight: 600;">✅ Concluído</span>';
                         } else if (desmontado > 0) {
                             statusHtml = '<span style="color: var(--primary); font-weight: 600;">⚠️ Parcial</span>';
                         } else {
@@ -557,7 +546,6 @@ const mainDashboard = {
                         </tr>`;
                     });
                     tbDesmontagem.innerHTML = html || '<tr><td colspan="2" class="text-center text-muted">Nenhum evento encontrado</td></tr>';
-                }
             }
 
             // Tabela Blacklist
@@ -578,9 +566,9 @@ const mainDashboard = {
                     stats.slice(0, 5).forEach(s => {
                         const count = s.replacement_count || 0;
                         const val = s.total_replacement_value || 0;
-                        let text = count > 0 ? `${count}x (R$ ${val.toFixed(2)})` : '-';
+                        let text = count > 1 ? `${count} substituições` : `${count} substituição`;
                         html += `<tr>
-                            <td><strong>${s.manager_name || 'Desconhecido'}</strong></td>
+                            <td><strong>${app.escapeHtml(s.manager_name || 'Desconhecido')}</strong></td>
                             <td>${text}</td>
                         </tr>`;
                     });

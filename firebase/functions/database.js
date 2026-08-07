@@ -2,6 +2,10 @@ const admin = require('firebase-admin');
 const bcrypt = require('bcrypt');
 const { FieldValue } = require('firebase-admin/firestore');
 
+// Cache em memória para JOINs
+const joinCache = new Map();
+const CACHE_TTL = 5 * 60 * 1000; // 5 minutos
+
 // Inicializar Firebase Admin SDK
 admin.initializeApp();
 const firestore = admin.firestore();
@@ -138,6 +142,12 @@ class Database {
                 updateData[col] = FieldValue.increment(1);
             } else if (val === 'NULL') {
                 updateData[col] = null;
+            } else if (val && val.match(/^'(.+)'$/)) {
+                // Literal string: status = 'aguardando'
+                updateData[col] = val.match(/^'(.+)'$/)[1];
+            } else if (val && val.match(/^\d+$/)) {
+                // Literal numérico: print_count = 1
+                updateData[col] = parseInt(val, 10);
             }
         });
 
@@ -527,20 +537,23 @@ class Database {
     }
 
     async _resolveJoins(results, joins, mainAlias) {
-        // Cache de tabelas para JOINs
-        const cache = {};
-
         for (const join of joins) {
-            if (!cache[join.table]) {
+            const now = Date.now();
+            const cachedEntry = joinCache.get(join.table);
+            let joinData;
+
+            if (cachedEntry && (now - cachedEntry.timestamp < CACHE_TTL)) {
+                joinData = cachedEntry.data;
+            } else {
                 const snap = await this.db.collection(join.table).get();
-                cache[join.table] = snap.docs.map(doc => ({
+                joinData = snap.docs.map(doc => ({
                     ...doc.data(),
                     id: doc.data()._numericId || doc.id,
                     _docId: doc.id
                 }));
+                joinCache.set(join.table, { data: joinData, timestamp: now });
             }
 
-            const joinData = cache[join.table];
             const rightCol = join.rightCol;
             const leftCol = join.leftCol;
 
@@ -590,30 +603,64 @@ class Database {
         let query = this.db.collection(table);
         let paramIndex = 0;
 
-        // Parse simples: "id = ?" ou "campo = ? AND campo2 = ?"
+        // Parse simples: "id = ?" ou "campo = ? AND campo2 = 'valor'"
         const conditions = whereStr.split(/\s+AND\s+/gi);
 
         for (const cond of conditions) {
-            const match = cond.trim().match(/([\w.]+)\s*=\s*\?/);
-            if (match) {
-                const field = match[1].includes('.') ? match[1].split('.')[1] : match[1];
+            // Primeiro tentar match com placeholder ?
+            const matchPlaceholder = cond.trim().match(/([\w.]+)\s*=\s*\?/);
+            // Depois tentar match com valor literal string 'valor'
+            const matchLiteral = cond.trim().match(/([\w.]+)\s*=\s*'([^']+)'/);
+
+            if (matchPlaceholder) {
+                const field = matchPlaceholder[1].includes('.') ? matchPlaceholder[1].split('.')[1] : matchPlaceholder[1];
                 const val = params[paramIndex++];
 
                 if (field === 'id') {
-                    // Buscar por _numericId
                     query = query.where('_numericId', '==', typeof val === 'string' ? parseInt(val) : val);
                 } else {
                     query = query.where(field, '==', val);
+                }
+            } else if (matchLiteral) {
+                const field = matchLiteral[1].includes('.') ? matchLiteral[1].split('.')[1] : matchLiteral[1];
+                const val = matchLiteral[2];
+
+                if (field === 'id') {
+                    query = query.where('_numericId', '==', parseInt(val));
+                } else {
+                    query = query.where(field, '==', val);
+                }
+            } else {
+                // IS NULL: filtrar em memória após busca
+                const isNullMatch = cond.trim().match(/([\w.]+)\s+IS\s+NULL/i);
+                if (isNullMatch) {
+                    // Firestore não suporta IS NULL nativamente, marcar para filtrar depois
+                    this._pendingNullFilters = this._pendingNullFilters || [];
+                    const field = isNullMatch[1].includes('.') ? isNullMatch[1].split('.')[1] : isNullMatch[1];
+                    this._pendingNullFilters.push(field);
                 }
             }
         }
 
         const snapshot = await query.get();
-        return snapshot.docs.map(doc => ({
+        let results = snapshot.docs.map(doc => ({
             ref: doc.ref,
             data: doc.data(),
             id: doc.data()._numericId || doc.id
         }));
+
+        // Aplicar filtros IS NULL em memória
+        if (this._pendingNullFilters && this._pendingNullFilters.length > 0) {
+            results = results.filter(doc => {
+                return this._pendingNullFilters.every(field => {
+                    const val = doc.data[field];
+                    return val === null || val === undefined;
+                });
+            });
+            this._pendingNullFilters = [];
+        }
+
+        return results;
     }
 
     async _getNextId(table) {

@@ -19,6 +19,16 @@ const montagem = {
     photosCache: {},  // { assemblyId: [photos] }
 
     init() {
+        if (this.isScanning) {
+            setTimeout(() => {
+                const header = document.getElementById('montagemActiveHeader');
+                if (header) {
+                    header.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }, 100);
+            return; // Já está na tela de escaneamento, não precisa carregar o histórico
+        }
+
         if (!this.initialized) {
             this.initialized = true;
             return this.applyPresetFilter();
@@ -121,10 +131,10 @@ const montagem = {
         const listId = select.getAttribute('list');
         if (listId) {
             const datalist = document.getElementById(listId);
-            if (datalist) datalist.innerHTML = events.map(e => `<option value="${e.key}">`).join('');
+            if (datalist) datalist.innerHTML = events.map(e => `<option value="${e.name}">`).join('');
         } else {
             select.innerHTML = '<option value="">Todos os Eventos</option>' + events.map(e => `<option value="${e.key}">${e.name}</option>`).join('');
-            if (previousValue && events.some(e => e.key === previousValue)) {
+            if (previousValue && events.some(e => e.key === previousValue || e.name === previousValue)) {
                 select.value = previousValue;
             }
         }
@@ -182,6 +192,30 @@ const montagem = {
         } else {
             this.expandedAssemblies.add(id);
             this.renderAssemblies(); // Render immediately to expand
+
+            // Buscar dados completos das etiquetas para exibir tipos corretos
+            const assembly = this.historyData.find(a => String(a.id) === id);
+            if (assembly && !assembly._labelsFetched) {
+                try {
+                    const labelIds = assembly.scanned_labels ? JSON.parse(assembly.scanned_labels) : [];
+                    const actualIds = labelIds.map(lid => typeof lid === 'object' && lid !== null ? lid.id : lid).filter(x => x !== null && x !== undefined && String(x).trim() !== '');
+                    if (actualIds.length > 0) {
+                        const labelsRes = await app.apiRequest(`/api/labels?view=montagem&ids=${actualIds.join(',')}`);
+                        if (labelsRes.ok) {
+                            const fetchedLabels = await labelsRes.json();
+                            console.log('[expandDetails] Fetched labels para assembly', id, ':', fetchedLabels.length, 'etiquetas');
+                            assembly.scanned_labels_data = fetchedLabels;
+                            assembly._labelsFetched = true;
+                            if (this.expandedAssemblies.has(id)) {
+                                this.renderAssemblies();
+                            }
+                        }
+                    }
+                } catch(e) {
+                    console.error('Erro ao buscar dados de etiquetas:', e);
+                }
+            }
+
             if (!this.photosCache[id]) {
                 this._loadPhotos(id).then(() => {
                     if (this.expandedAssemblies.has(id)) {
@@ -300,79 +334,86 @@ const montagem = {
             typeMap[tc.key].total += item.valor;
         });
 
-        // Parse Metas
         const metas = {};
+        const metaValues = {};
         if (previsaoMeta && Array.isArray(previsaoMeta)) {
             previsaoMeta.forEach(p => {
                 if (p.tipo && p.blocos !== undefined) {
                     const tc = this._getTypeConfig(p.tipo);
                     metas[tc.key] = (metas[tc.key] || 0) + (parseFloat(p.blocos) || 0);
+                    metaValues[tc.key] = (metaValues[tc.key] || 0) + (parseFloat(p.valor) || 0);
                     if (!typeMap[tc.key]) typeMap[tc.key] = { count: 0, total: 0, config: tc };
                 }
             });
         }
 
-        let metasHtml = '';
-        let resumoHtml = '';
-
+        let cardsHtml = '';
         Object.keys(typeMap).forEach(key => {
             const data = typeMap[key];
             const tc = data.config;
             const metaBlocos = metas[key] || 0;
+            const metaTotalValue = metaValues[key] || 0;
             
-            // Build metas html if there's a meta or it was scanned
             if (metaBlocos > 0 || data.count > 0) {
-                let statusMeta = '';
-                let statusColor = '';
+                let statusText = '';
+                let statusColor = 'var(--text-muted)';
+                let statusBg = 'transparent';
+                
                 if (metaBlocos > 0) {
                     if (data.count === metaBlocos) {
-                        statusMeta = 'Concluiu';
+                        statusText = '✅ Meta Atingida';
                         statusColor = 'var(--success-color)';
+                        statusBg = 'rgba(46, 204, 113, 0.1)';
                     } else if (data.count < metaBlocos) {
-                        statusMeta = `Faltou ${metaBlocos - data.count}`;
+                        statusText = `Faltam ${metaBlocos - data.count}`;
                         statusColor = 'var(--error-color)';
+                        statusBg = 'rgba(231, 76, 60, 0.1)';
                     } else {
-                        statusMeta = `Ultrapassou +${data.count - metaBlocos}`;
+                        statusText = `Passou +${data.count - metaBlocos}`;
                         statusColor = 'var(--warning-color)';
+                        statusBg = 'rgba(241, 196, 15, 0.1)';
                     }
                 } else if (data.count > 0) {
-                     statusMeta = `Adicional +${data.count}`;
+                     statusText = `Extra +${data.count}`;
                      statusColor = 'var(--warning-color)';
+                     statusBg = 'rgba(241, 196, 15, 0.1)';
                 }
-                let statusBg = 'var(--bg-card)';
-                if (statusColor === 'var(--success-color)') statusBg = 'rgba(46, 204, 113, 0.1)';
-                else if (statusColor === 'var(--error-color)') statusBg = 'rgba(231, 76, 60, 0.1)';
-                else if (statusColor === 'var(--warning-color)') statusBg = 'rgba(241, 196, 15, 0.1)';
 
-                if (statusMeta) {
-                     metasHtml += `<div style="display:inline-block; margin-right:1rem; margin-top:0.3rem; font-size:0.85rem; padding: 0.3rem 0.8rem; border-radius: 4px; background: ${statusBg}; border: 1px solid ${statusColor}; border-left: 4px solid ${statusColor};">
-                         <strong style="color:var(--text-primary);">${tc.label}:</strong> Meta ${metaBlocos} 
-                         <span style="color:${statusColor}; font-weight:bold; margin-left: 0.3rem;">(${statusMeta})</span>
-                     </div>`;
-                }
-            }
-
-            // Build resumo html
-            if (data.count > 0) {
                 const isActive = activeTypeFilter === key;
-                const bgColor = isActive ? 'var(--primary)' : tc.bg;
-                const textColor = isActive ? '#fff' : tc.text;
-                const borderColor = isActive ? 'var(--primary)' : 'var(--border-color)';
-                
-                resumoHtml += `<div onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${key}')" style="cursor:pointer; transition: all 0.15s ease; display:inline-flex; align-items:center; gap:0.4rem; margin-right:1rem; margin-top:0.3rem; background: ${bgColor}; color: ${textColor}; padding: 0.3rem 0.7rem; border-radius:6px; border: 1px solid ${borderColor}; border-left:3px solid ${isActive ? '#fff' : 'transparent'}; font-size:0.85rem;">
-                    <strong>${tc.label} = ${dashboard.formatCurrency(data.total)} (${data.count})</strong>
+                const cardBorder = isActive ? 'var(--primary)' : 'var(--border-color)';
+                const btnColor = isActive ? '#fff' : 'var(--text-muted)';
+                const btnBg = isActive ? 'var(--primary)' : 'transparent';
+
+                cardsHtml += `
+                <div style="background: var(--bg-card); border-radius: 8px; border: 1px solid ${cardBorder}; padding: 1rem; position: relative; overflow: hidden; border-left: 4px solid ${tc.bg}; flex: 1 1 200px; min-width: 200px; max-width: 250px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
+                        <strong style="color: var(--text-primary); font-size: 0.95rem;">${tc.label}</strong>
+                        <button onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${key}')" style="background: ${btnBg}; border: 1px solid ${isActive ? 'var(--primary)' : 'var(--border-color)'}; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; color: ${btnColor}; cursor: pointer; transition: all 0.2s;">
+                            ${isActive ? 'Remover Filtro' : 'Filtrar'}
+                        </button>
+                    </div>
+                    
+                    <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.2rem;">
+                        <span>Meta: <strong style="color:var(--text-primary);">${metaBlocos}</strong></span>
+                        <span>Lido: <strong style="color:var(--text-primary);">${data.count}</strong></span>
+                    </div>
+                    
+                    <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.8rem;">
+                        <span>${dashboard.formatCurrency(metaTotalValue)}</span>
+                        <span>${dashboard.formatCurrency(data.total)}</span>
+                    </div>
+                    
+                    <div style="background: ${statusBg}; color: ${statusColor}; padding: 0.4rem; border-radius: 4px; text-align: center; font-size: 0.85rem; font-weight: bold; border: 1px solid ${statusColor}40;">
+                        ${statusText}
+                    </div>
                 </div>`;
             }
         });
 
-        let finalHtml = '';
-        if (metasHtml) {
-             finalHtml += `<div style="margin-bottom:0.6rem;"><strong style="font-size:0.85rem; color:var(--text-primary);">🎯 Metas do Troco vs Escaneado:</strong><br>${metasHtml}</div>`;
+        if (cardsHtml) {
+             return `<div style="display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 0.5rem;">${cardsHtml}</div>`;
         }
-        if (resumoHtml) {
-             finalHtml += `<div><strong style="font-size:0.85rem; color:var(--text-primary);">📊 Resumo (Valor e Quantidade):</strong><br>${resumoHtml}</div>`;
-        }
-        return finalHtml;
+        return '';
     },
 
     renderAssemblies() {
@@ -398,11 +439,10 @@ const montagem = {
                 const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
                 const labelCount = labelIds.length;
                 const isParcial = a.status === 'parcial';
-                const isConcluded = !isParcial && labelCount > 0;
-                
+                const isConcluded = a.status === 'concluido' || (!isParcial && labelCount > 0);
                 if (this.statusFilter === 'concluido') return isConcluded;
-                if (this.statusFilter === 'aguardando') return !isConcluded;
                 if (this.statusFilter === 'parcial') return isParcial;
+                if (this.statusFilter === 'aguardando') return !isConcluded && !isParcial;
                 return true;
             });
         }
@@ -474,8 +514,8 @@ const montagem = {
             const labelCount = a.label_count !== undefined ? a.label_count : labelIds.length;
             
             const isParcial = a.status === 'parcial';
-            // Se tiver labels e não for parcial, é concluído. Mantém retrocompatibilidade pra quem não tem status.
-            const isConcluded = !isParcial && labelCount > 0;
+            // Se tiver status 'concluido', é concluído. Senão, se tiver labels e não for parcial, é concluído.
+            const isConcluded = a.status === 'concluido' || (!isParcial && labelCount > 0);
             
             if (isConcluded) montadosCount++;
             else {
@@ -596,25 +636,13 @@ const montagem = {
                     if (previsaoMeta) {
                         if (Array.isArray(previsaoMeta)) {
                             const totalMeta = previsaoMeta.reduce((sum, item) => sum + (item ? parseFloat(item.valor) || 0 : 0), 0);
-                            const itemsHtml = previsaoMeta.map(item => {
-                                if (!item || !item.tipo || String(item.tipo).toLowerCase() === 'desconhecido') return '';
-                                const tc = this._getTypeConfig(item.tipo);
-                                const q = item.blocos ? parseInt(item.blocos) : 0;
-                                return `<span style="background: ${tc.bg}; border: 1px solid var(--border-color); padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.85rem; color: ${tc.text}; display: inline-block;"><strong>${tc.label}</strong> = ${dashboard.formatCurrency(item.valor || 0)} (${q})</span>`;
-                            }).join('');
-
                             metaPrevistaHtml = `
                                 <tr class="row-sub-item" style="background-color: var(--bg-surface);">
                                     <td colspan="9" style="padding: 0.8rem 1rem; border-bottom: 1px solid var(--border-color);">
-                                        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-                                            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                                <span style="font-size: 1.1rem;">🎯</span>
-                                                <strong style="color: var(--text-primary); font-size: 0.95rem;">Meta Prevista Total:</strong>
-                                                <span style="color: var(--warning-color); font-weight: bold; font-size: 1.05rem;">${dashboard.formatCurrency(totalMeta)}</span>
-                                            </div>
-                                            <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-left: 1.6rem;">
-                                                ${itemsHtml}
-                                            </div>
+                                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                            <span style="font-size: 1.1rem;">🎯</span>
+                                            <strong style="color: var(--text-primary); font-size: 0.95rem;">Meta Prevista Total:</strong>
+                                            <span style="color: var(--warning-color); font-weight: bold; font-size: 1.05rem;">${dashboard.formatCurrency(totalMeta)}</span>
                                         </div>
                                     </td>
                                 </tr>
@@ -1268,9 +1296,7 @@ const montagem = {
         }
         if (typeof labelEditor !== 'undefined') {
             labelEditor.lastEventId = this.eventId;
-        }
-        if (typeof etiquetaModule !== 'undefined' && typeof etiquetaModule.openCreateModal === 'function') {
-            etiquetaModule.openCreateModal('montagem', null, this.eventName);
+            labelEditor.openModal(null, 'montagem');
         } else {
             alert('Módulo de criação de etiquetas não carregado.');
         }
@@ -1309,7 +1335,12 @@ const montagem = {
             input.focus();
             
             setTimeout(() => {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                const header = document.getElementById('montagemActiveHeader');
+                if (header) {
+                    header.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
             }, 100);
 
             // Focar no input sempre que clicar na tela para nao perder a leitura
@@ -2435,6 +2466,37 @@ const montagem = {
             }
         }
 
+        const typeSummaryEl = document.getElementById('montagemTypeSummary');
+        if (typeSummaryEl) {
+            const typeCounts = {};
+            this.scannedLabels.forEach(l => {
+                const type = l.note_type || 'Desconhecido';
+                if (!typeCounts[type]) typeCounts[type] = { count: 0, value: 0 };
+                typeCounts[type].count++;
+                typeCounts[type].value += dashboard.getLabelValue(type);
+            });
+            const getColor = (type) => {
+                const t = String(type).toLowerCase();
+                if (t === '2' || t.includes('tipo 2')) return '#3498db';
+                if (t === '5' || t.includes('tipo 5')) return '#9b59b6';
+                if (t === '10' || t.includes('tipo 10')) return '#722f37';
+                if (t === 'moedas') return '#f1c40f';
+                if (t === 'moedas miudas' || t === 'moedas miúdas' || t === 'moeda miuda') return '#d35400';
+                if (t.includes('bloco')) return '#e67e22';
+                return '#95a5a6';
+            };
+            const sortedTypes = Object.entries(typeCounts).sort((a, b) => b[1].value - a[1].value);
+            if (sortedTypes.length > 0) {
+                typeSummaryEl.innerHTML = sortedTypes.map(([type, data]) => {
+                    return `<span style="background:var(--bg-card); padding:0.2rem 0.5rem; border-radius:4px; border-left:3px solid ${getColor(type)}; display:inline-flex; align-items:center; gap:0.3rem;">
+                        <strong style="color:${getColor(type)};">Tipo ${type}</strong> = ${dashboard.formatCurrency(data.value)} <span style="color:var(--text-muted);">(${data.count})</span>
+                    </span>`;
+                }).join('');
+            } else {
+                typeSummaryEl.innerHTML = '';
+            }
+        }
+
         this.updateMetaUI();
 
         const tbody = document.getElementById('montagemTableBody');
@@ -2488,7 +2550,7 @@ const montagem = {
                     <td><strong>${label.note_type}</strong></td>
                     <td>${dashboard.formatCurrency(valor)}</td>
                     <td style="text-align: center;">
-                        <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="montagem.removeLabel(${label.id})" title="Remover da lista">✖</button>
+                        <button class="btn btn-error" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;" onclick="montagem.removeLabel('${label.id}')" title="Remover da lista">✖</button>
                     </td>
                 </tr>`;
         });
@@ -2615,11 +2677,62 @@ const montagem = {
         if (this._isMetaFullyMet && !this._metaConclusionOffered && (this.scannedLabels.length > 0 || trocoAvulsoValor > 0)) {
             this._metaConclusionOffered = true;
             setTimeout(() => {
-                  if (confirm('Meta atingida perfeitamente! Deseja concluir a montagem agora?')) {
-                      this.concluirMontagem();
-                  }
+                this._showAutoConclusionModal();
             }, 300);
         }
+    },
+
+    _showAutoConclusionModal() {
+        const old = document.getElementById('montagemAutoConclusionModal');
+        if (old) old.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'montagemAutoConclusionModal';
+        overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:10000;display:flex;align-items:center;justify-content:center;';
+
+        const modal = document.createElement('div');
+        modal.style.cssText = 'background:var(--bg-card, #1e1e1e);border-radius:12px;padding:2rem;max-width:400px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.5);border:1px solid var(--border-color, #333);text-align:center;';
+
+        modal.innerHTML = `
+            <div style="font-size: 3rem; margin-bottom: 1rem;">🎯</div>
+            <h3 style="margin:0 0 1rem 0;color:var(--text-color, #fff);">Metas Atingidas!</h3>
+            <p style="margin:0 0 1.5rem 0;color:var(--text-muted, #aaa);font-size:1rem;">
+                Todas as metas e previsões estipuladas para este troco foram alcançadas ou superadas.<br><br>
+                Deseja concluir a montagem agora?
+            </p>
+            <div style="display:flex;gap:1rem;justify-content:center;">
+                <button id="montagemAutoCancel" class="btn btn-secondary" style="padding:0.6rem 1.2rem;flex:1;">Continuar Lendo</button>
+                <button id="montagemAutoConfirm" class="btn btn-success" style="padding:0.6rem 1.2rem;flex:1;">Concluir Montagem</button>
+            </div>
+        `;
+
+        overlay.appendChild(modal);
+        document.body.appendChild(overlay);
+
+        const confirmBtn = document.getElementById('montagemAutoConfirm');
+        const cancelBtn = document.getElementById('montagemAutoCancel');
+
+        cancelBtn.addEventListener('click', () => {
+            overlay.remove();
+        });
+
+        confirmBtn.addEventListener('click', () => {
+            overlay.remove();
+            this.concluirMontagem();
+        });
+
+        overlay.tabIndex = -1;
+        overlay.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                confirmBtn.click();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                cancelBtn.click();
+            }
+        });
+        
+        setTimeout(() => confirmBtn.focus(), 50);
     },
 
     async salvarMontagem(status, finalize = false) {

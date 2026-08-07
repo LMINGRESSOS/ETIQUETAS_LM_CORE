@@ -48,6 +48,19 @@ router.get('/', async (req, res) => {
             query = query.where('status', '==', req.query.status);
         }
 
+        // Filtro por data direto no Firestore (evita scan completo)
+        if (req.query.month && req.query.year) {
+            const m = parseInt(req.query.month);
+            const y = parseInt(req.query.year);
+            // Pegar mês anterior e próximo para capturar withdrawal_dates que caem no mês visualizado
+            const startDate = `${y}-${String(Math.max(1, m - 1)).padStart(2, '0')}-01`;
+            const lastDay = new Date(y, Math.min(12, m + 1), 0).getDate();
+            const endDate = `${y}-${String(Math.min(12, m + 1)).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+            query = query.where('date', '>=', startDate).where('date', '<=', endDate);
+        } else if (req.query.start_date && req.query.end_date) {
+            query = query.where('date', '>=', req.query.start_date).where('date', '<=', req.query.end_date);
+        }
+
         const snapshot = await query.get();
         let results = [];
         snapshot.forEach(doc => {
@@ -64,16 +77,21 @@ router.get('/', async (req, res) => {
             });
         });
 
-        // Filtro por mês/ano no frontend (client-side) ou aqui
+        // Filtro refinado por mês/ano em memória (para o mês exato após range expandido)
         if (req.query.month && req.query.year) {
             const m = parseInt(req.query.month);
             const y = parseInt(req.query.year);
             results = results.filter(r => {
                 const d = new Date(r.date + 'T00:00:00');
-                return d.getMonth() + 1 === m && d.getFullYear() === y;
+                const matchDate = d.getMonth() + 1 === m && d.getFullYear() === y;
+                // Também incluir se withdrawal_date cai nesse mês
+                if (r.withdrawal_date) {
+                    const wd = new Date(r.withdrawal_date + 'T00:00:00');
+                    const matchWithdrawal = wd.getMonth() + 1 === m && wd.getFullYear() === y;
+                    return matchDate || matchWithdrawal;
+                }
+                return matchDate;
             });
-        } else if (req.query.start_date && req.query.end_date) {
-            results = results.filter(r => r.date >= req.query.start_date && r.date <= req.query.end_date);
         }
 
         res.json(results);

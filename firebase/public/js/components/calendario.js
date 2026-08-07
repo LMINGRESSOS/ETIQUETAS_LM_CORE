@@ -111,8 +111,8 @@ Grato pela atenção`;
     async loadData() {
         try {
             const params = new URLSearchParams();
-            // params.append('month', this.currentMonth + 1);
-            // params.append('year', this.currentYear);
+            params.append('month', this.currentMonth + 1);
+            params.append('year', this.currentYear);
 
             const statusFilter = document.getElementById('calendarioFilterStatus');
             if (statusFilter && statusFilter.value !== 'todos') {

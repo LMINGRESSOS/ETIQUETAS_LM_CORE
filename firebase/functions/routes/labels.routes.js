@@ -104,12 +104,12 @@ router.get('/', async (req, res) => {
             }
         }
 
-        if (start_date) {
+        if (start_date && !req.query.search) {
             sql += ' AND l.generation_datetime >= ?';
             params.push(start_date + 'T00:00:00');
         }
 
-        if (end_date) {
+        if (end_date && !req.query.search) {
             sql += ' AND l.generation_datetime <= ?';
             params.push(end_date + 'T23:59:59');
         }
@@ -150,16 +150,35 @@ router.get('/', async (req, res) => {
                 let labels = await db.all(sql, params);
         
         if (view === 'desmontagem') {
-            const montagensRaw = await db.all('SELECT event_name, event_id, created_at FROM assemblies');
+            const uniqueEventIds = [...new Set(labels.map(l => l.event_id).filter(Boolean))];
+            const uniqueEventNames = [...new Set(labels.map(l => l.event_name).filter(Boolean))];
+            
             const eventDates = {};
-            for (const m of montagensRaw) {
-                const key = m.event_id || m.event_name;
-                if (key && m.created_at) {
-                    if (!eventDates[key] || m.created_at > eventDates[key]) {
-                        eventDates[key] = m.created_at;
+            
+            const fetchAssemblies = async (keys, field) => {
+                for (let i = 0; i < keys.length; i += 30) {
+                    const chunk = keys.slice(i, i + 30);
+                    const placeholders = chunk.map(() => '?').join(',');
+                    const montagens = await db.all(`SELECT event_name, event_id, created_at FROM assemblies WHERE ${field} IN (${placeholders})`, chunk);
+                    for (const m of montagens) {
+                        const key = m.event_id || m.event_name; // Store by preferred key (event_id if available)
+                        if (key && m.created_at) {
+                            if (!eventDates[key] || m.created_at > eventDates[key]) {
+                                eventDates[key] = m.created_at;
+                            }
+                        }
+                        // Also store by the specific queried field to ensure matching works
+                        if (m[field] && m.created_at) {
+                            if (!eventDates[m[field]] || m.created_at > eventDates[m[field]]) {
+                                eventDates[m[field]] = m.created_at;
+                            }
+                        }
                     }
                 }
-            }
+            };
+            
+            if (uniqueEventIds.length > 0) await fetchAssemblies(uniqueEventIds, 'event_id');
+            if (uniqueEventNames.length > 0) await fetchAssemblies(uniqueEventNames, 'event_name');
             
             labels = labels.filter(l => {
                 let d = l.generation_datetime;
@@ -301,8 +320,8 @@ router.post('/', async (req, res) => {
         }
         
         const qty = quantity ? parseInt(quantity, 10) : 1;
-        if (isNaN(qty) || qty < 1 || qty > 100) {
-            return res.status(400).json({ error: 'Quantidade inválida (deve ser entre 1 e 100)' });
+        if (isNaN(qty) || qty < 1 || qty > 30) {
+            return res.status(400).json({ error: 'Quantidade inválida (deve ser entre 1 e 30)' });
         }
 
         const userId = req.user.id;
@@ -315,8 +334,8 @@ router.post('/', async (req, res) => {
         const minutes = pad(genDate.getMinutes());
         
         const consumedLabels = await db.all(
-            `SELECT id FROM labels WHERE status = 'consumida' AND note_type = ? LIMIT ${qty}`,
-            [note_type]
+            `SELECT id FROM labels WHERE status = ? AND note_type = ? AND deleted_at IS NULL LIMIT ${qty}`,
+            ['consumida', note_type]
         );
         const consumedIds = consumedLabels.map(l => l.id);
         const recycleCount = consumedIds.length;
@@ -327,7 +346,7 @@ router.post('/', async (req, res) => {
         // 1. Reciclar etiquetas consumidas
         if (recycleCount > 0) {
             const placeholders = consumedIds.map(() => '?').join(',');
-            const checks = await db.all(`SELECT id, status, event_name FROM labels WHERE id IN (${placeholders}) AND status = 'consumida'`, consumedIds);
+            const checks = await db.all(`SELECT id, status, event_name FROM labels WHERE id IN (${placeholders}) AND status = ?`, [...consumedIds, 'consumida']);
             const validIds = checks.map(c => c.id);
             const invalidCount = recycleCount - validIds.length;
             
@@ -344,18 +363,21 @@ router.post('/', async (req, res) => {
                 // se outra requisição já reciclou esta etiqueta, o UPDATE não altera nada
                 updates.push(db.run(
                     `UPDATE labels SET 
-                        status = 'aguardando', 
+                        status = ?, 
                         generation_datetime = ?, 
                         room_time = ?, 
                         time_matches = ?, 
                         barcode_data = ?, 
                         code = ?, 
-                        print_count = 1, 
+                        print_count = ?, 
                         event_name = ?, 
                         source = ?,
-                        created_by = ?
-                     WHERE id = ? AND status = 'consumida'`,
-                    [generation_datetime, room_time || null, time_matches, barcode_data || null, finalCode, event_name || null, labelSource, req.user.id, labelId]
+                        created_by = ?,
+                        deleted_at = ?,
+                        deleted_by = ?,
+                        deletion_reason = ?
+                     WHERE id = ? AND status = ?`,
+                    ['aguardando', generation_datetime, room_time || null, time_matches, barcode_data || null, finalCode, 1, event_name || null, labelSource, req.user.id, null, null, null, labelId, 'consumida']
                 ));
                 
                 logs.push(db.run(

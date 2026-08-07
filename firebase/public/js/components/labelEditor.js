@@ -400,6 +400,22 @@ const labelEditor = {
 
         utils.hideError('labelFormError');
 
+        // === Validação de quantidade ===
+        const qtyInput = document.getElementById('labelQuantity');
+        if (qtyInput && !this.currentLabelId) {
+            const qtyVal = parseInt(qtyInput.value, 10);
+            if (isNaN(qtyVal) || qtyVal < 1 || qtyVal > 30) {
+                utils.showError('labelFormError', 'Quantidade deve ser entre 1 e 30');
+                this._isSaving = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = submitBtn._originalText || 'Salvar Etiqueta';
+                    submitBtn.style.opacity = '';
+                }
+                return;
+            }
+        }
+
         const formData = new FormData(e.target);
         const noteType = formData.get('note_type');
         // Se o usuário não escolher, assume "sim" (timeMatches = true)
@@ -524,6 +540,12 @@ const labelEditor = {
                             });
                             montagem.playBeep();
                             montagem.updateTable();
+                            // Mostrar modal de contagem de tipo para a última etiqueta criada
+                            const lastLabel = responseData.labels[responseData.labels.length - 1];
+                            if (lastLabel) {
+                                montagem.showBlockPopup(lastLabel);
+                                montagem.checkMetaAfterScan(lastLabel.note_type);
+                            }
                         }
                     } else if (responseData.label) {
                         printLabel(responseData.label);
@@ -545,7 +567,9 @@ const labelEditor = {
                                 montagem.scannedLabels.unshift(responseData.label);
                                 montagem.totalValue += dashboard.getLabelValue(responseData.label.note_type);
                                 montagem.playTypeBeep(responseData.label.note_type);
+                                montagem.showBlockPopup(responseData.label);
                                 montagem.updateTable();
+                                montagem.checkMetaAfterScan(responseData.label.note_type);
                             }
                         }
                     }
