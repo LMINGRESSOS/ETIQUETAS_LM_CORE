@@ -108,7 +108,7 @@ const mainDashboard = {
                         upcomingProv.forEach(prov => {
                             const dateObj = new Date(prov.date + 'T12:00:00');
                             const diffDays = Math.ceil((dateObj - todayObj) / (1000 * 60 * 60 * 24));
-                            const bgStyle = diffDays <= 4 ? 'background: linear-gradient(135deg, rgba(241, 196, 15, 0.15) 0%, rgba(243, 156, 18, 0.35) 100%);' : 'background: var(--bg-card);';
+                            const alertClass = diffDays <= 4 ? 'alert-card' : '';
                             
                             const dateStr = dateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
                             const weekday = dateObj.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
@@ -116,7 +116,7 @@ const mainDashboard = {
                             const valueStr = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(prov.total_value || 0);
                             
                             html += `
-                                <div style="min-width: 140px; ${bgStyle} border-radius: 8px; border-left: 4px solid var(--info); padding: 0.75rem; border: 1px solid var(--border-color); flex-shrink: 0;">
+                                <div class="summary-card ${alertClass}" style="border-left: 4px solid var(--info);" onclick="app.switchTab('calendario')">
                                     <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">${weekday}, ${dateStr}</div>
                                     <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">${valueStr}</div>
                                     <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.3rem;">
@@ -141,7 +141,7 @@ const mainDashboard = {
                         upcomingSaque.forEach(saq => {
                             const dateObj = new Date(saq.withdrawal_date + 'T12:00:00');
                             const diffDays = Math.ceil((dateObj - todayObj) / (1000 * 60 * 60 * 24));
-                            const bgStyle = diffDays <= 4 ? 'background: linear-gradient(135deg, rgba(241, 196, 15, 0.15) 0%, rgba(243, 156, 18, 0.35) 100%);' : 'background: var(--bg-card);';
+                            const alertClass = diffDays <= 4 ? 'alert-card' : '';
                             
                             const dateStr = dateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
                             const weekday = dateObj.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
@@ -149,7 +149,7 @@ const mainDashboard = {
                             const valueStr = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(saq.total_value || 0);
                             
                             html += `
-                                <div style="min-width: 140px; ${bgStyle} border-radius: 8px; border-left: 4px solid #9b59b6; padding: 0.75rem; border: 1px solid var(--border-color); flex-shrink: 0;">
+                                <div class="summary-card ${alertClass}" style="border-left: 4px solid #9b59b6;" onclick="app.switchTab('calendario')">
                                     <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">${weekday}, ${dateStr}</div>
                                     <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">${valueStr}</div>
                                     <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.3rem;">

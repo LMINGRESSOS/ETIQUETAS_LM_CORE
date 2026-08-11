@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles/main.css??v=20260801_1205">
+  <link rel="stylesheet" href="/styles/main.css?v=20260807_1814">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels" defer></script>
@@ -160,7 +160,7 @@
       
       <!-- Nova View: Dashboard (Principal) -->
       <div id="dashboardView" class="view-content">
-        <div class="card">
+        <div style="background: transparent; border: none; box-shadow: none; padding-top: 0;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
             <h2 style="margin: 0;">Visão Geral da Operação</h2>
             <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
@@ -182,7 +182,7 @@
             </div>
             <!-- Resumo do Calendário -->
             <div style="display: flex; flex-direction: column; gap: 1.5rem; margin-bottom: 2rem;">
-              <div id="dashCalendarSummaryContainer" style="display: none;">
+              <div id="dashCalendarSummaryContainer" class="summary-container" style="display: none;">
                 <div style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
                   <i class="fas fa-calendar-alt"></i> Próximas Provisões Pendentes
                 </div>
@@ -191,7 +191,7 @@
                 </div>
               </div>
 
-              <div id="dashSaqueSummaryContainer" style="display: none;">
+              <div id="dashSaqueSummaryContainer" class="summary-container" style="display: none;">
                 <div style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;">
                   <i class="fas fa-money-bill-wave"></i> Próximos Saques Pendentes
                 </div>
@@ -202,39 +202,58 @@
             </div>
           </div>
           
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
-              <div id="titleKpiEtiquetas" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Etiquetas Geradas</div>
-              <div id="dashKpiEtiquetas" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">0</div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+            <!-- KPI 1: Etiquetas -->
+            <div class="dash-card dash-primary" style="cursor: pointer;" onclick="app.switchTab('labels')">
+              <div class="dash-kpi-header">
+                <div id="titleKpiEtiquetas" class="dash-kpi-title">Etiquetas Geradas</div>
+                <div class="dash-kpi-icon"><i class="fas fa-tags"></i></div>
+              </div>
+              <div id="dashKpiEtiquetas" class="dash-kpi-value text-gradient-primary">0</div>
             </div>
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--success-color);">
-              <div id="titleKpiValor" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Valor Movimentado</div>
-              <div id="dashKpiValor" style="font-size: 1.8rem; font-weight: 700; color: var(--success-color);">R$ 0,00</div>
+            
+            <!-- KPI 2: Valor -->
+            <div class="dash-card dash-success" style="cursor: pointer;" onclick="app.switchTab('fluxo')">
+              <div class="dash-kpi-header">
+                <div id="titleKpiValor" class="dash-kpi-title">Valor Movimentado</div>
+                <div class="dash-kpi-icon"><i class="fas fa-dollar-sign"></i></div>
+              </div>
+              <div id="dashKpiValor" class="dash-kpi-value text-gradient-success">R$ 0,00</div>
             </div>
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--warning-color);">
-              <div id="titleKpiBlocados" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Lotes Blocados</div>
-              <div id="dashKpiBlocados" style="font-size: 1.8rem; font-weight: 700; color: var(--warning-color);">0</div>
-              <div style="margin-top: 0.5rem;">
-                <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.2rem;">
+
+            <!-- KPI 3: Blocados -->
+            <div class="dash-card dash-warning" style="cursor: pointer;" onclick="app.switchTab('blocagem')">
+              <div class="dash-kpi-header">
+                <div id="titleKpiBlocados" class="dash-kpi-title">Lotes Blocados</div>
+                <div class="dash-kpi-icon"><i class="fas fa-cubes"></i></div>
+              </div>
+              <div id="dashKpiBlocados" class="dash-kpi-value text-gradient-warning">0</div>
+              <div style="margin-top: 1rem;">
+                <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.4rem;">
                   <span>Progresso da Meta</span>
-                  <span id="dashKpiBlocadosMetaText">0 / 0</span>
+                  <span id="dashKpiBlocadosMetaText" style="font-weight: 600;">0 / 0</span>
                 </div>
-                <div style="width: 100%; background: rgba(255,255,255,0.1); border-radius: 4px; height: 6px; overflow: hidden; margin-bottom: 0.8rem;">
-                  <div id="dashKpiBlocadosProgressBar" style="width: 0%; height: 100%; background: var(--warning-color); transition: width 0.3s ease;"></div>
+                <div style="width: 100%; background: rgba(0,0,0,0.3); border-radius: 6px; height: 8px; overflow: hidden; margin-bottom: 0.8rem; box-shadow: inset 0 1px 3px rgba(0,0,0,0.5);">
+                  <div id="dashKpiBlocadosProgressBar" style="width: 0%; height: 100%; background: linear-gradient(90deg, #fbbf24, #f59e0b); transition: width 0.5s ease; border-radius: 6px;"></div>
                 </div>
                 <div id="dashKpiBlocadosCheckboxes" style="display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: space-between;"></div>
               </div>
             </div>
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--info);">
-              <div id="titleKpiFluxos" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Fluxos Pendentes</div>
-              <div id="dashKpiFluxos" style="font-size: 1.8rem; font-weight: 700; color: var(--info);">0</div>
+
+            <!-- KPI 4: Fluxos -->
+            <div class="dash-card dash-info" style="cursor: pointer;" onclick="app.switchTab('fluxo')">
+              <div class="dash-kpi-header">
+                <div id="titleKpiFluxos" class="dash-kpi-title">Fluxos Pendentes</div>
+                <div class="dash-kpi-icon"><i class="fas fa-exchange-alt"></i></div>
+              </div>
+              <div id="dashKpiFluxos" class="dash-kpi-value text-gradient-info">0</div>
             </div>
           </div>
 
           <!-- Resumo de Status Montagem e Desmontagem -->
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
             <!-- Status de Montagem -->
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
+            <div class="dash-card dash-primary" style="cursor: pointer;" onclick="app.switchTab('montagem')">
               <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; margin-bottom: 1rem;">Status de Montagem</div>
               <div style="display: flex; justify-content: space-between; gap: 1rem;">
                 <div style="text-align: center; flex: 1;">
@@ -253,7 +272,7 @@
             </div>
 
             <!-- Status de Desmontagem -->
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--danger);">
+            <div class="dash-card dash-warning" style="cursor: pointer;" onclick="app.switchTab('desmontagem')">
               <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; margin-bottom: 1rem;">Status de Desmontagem</div>
               <div style="display: flex; justify-content: space-between; gap: 1rem;">
                 <div style="text-align: center; flex: 1;">
@@ -1820,26 +1839,26 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 
-  <script src="/js/app.js??v=20260801_1205"></script>
-  <script src="/js/utils.js??v=20260801_1205"></script>
-  <script src="/js/components/login.js??v=20260801_1205"></script>
-  <script src="/js/components/dashboard.js??v=20260801_1205"></script>
-  <script src="/js/components/labelEditor.js??v=20260801_1205"></script>
-  <script src="/js/components/desmontagem.js??v=20260801_1205"></script>
-  <script src="/js/components/montagem.js??v=20260801_1205"></script>
-  <script src="/js/components/userManagement.js??v=20260801_1205"></script>
-  <script src="/js/components/auditLogs.js??v=20260801_1205"></script>
-  <script src="/js/components/calculator.js??v=20260801_1205"></script>
-  <script src="/js/components/blocagem.js??v=20260801_1205"></script>
-  <script src="/js/components/etiqueta.js??v=20260801_1205"></script>
-  <script src="/js/components/mainDashboard.js??v=20260801_1205"></script>
-  <script src="/js/components/fluxo.js??v=20260801_1205"></script>
-  <script src="/js/components/fluxoData.js??v=20260801_1205"></script>
-  <script src="/js/components/calculoTroco.js??v=20260801_1205"></script>
-  <script src="/js/components/clientes.js??v=20260801_1205"></script>
-  <script src="/js/components/b2b.js??v=20260801_1205"></script>
-  <script src="/js/components/blacklist.js??v=20260801_1205"></script>
-  <script src="/js/components/calendario.js??v=20260801_1205"></script>
+  <script src="/js/app.js?v=20260807_1814"></script>
+  <script src="/js/utils.js?v=20260807_1814"></script>
+  <script src="/js/components/login.js?v=20260807_1814"></script>
+  <script src="/js/components/dashboard.js?v=20260807_1814"></script>
+  <script src="/js/components/labelEditor.js?v=20260807_1814"></script>
+  <script src="/js/components/desmontagem.js?v=20260807_1814"></script>
+  <script src="/js/components/montagem.js?v=20260807_1814"></script>
+  <script src="/js/components/userManagement.js?v=20260807_1814"></script>
+  <script src="/js/components/auditLogs.js?v=20260807_1814"></script>
+  <script src="/js/components/calculator.js?v=20260807_1814"></script>
+  <script src="/js/components/blocagem.js?v=20260807_1814"></script>
+  <script src="/js/components/etiqueta.js?v=20260807_1814"></script>
+  <script src="/js/components/mainDashboard.js?v=20260807_1814"></script>
+  <script src="/js/components/fluxo.js?v=20260807_1814"></script>
+  <script src="/js/components/fluxoData.js?v=20260807_1814"></script>
+  <script src="/js/components/calculoTroco.js?v=20260807_1814"></script>
+  <script src="/js/components/clientes.js?v=20260807_1814"></script>
+  <script src="/js/components/b2b.js?v=20260807_1814"></script>
+  <script src="/js/components/blacklist.js?v=20260807_1814"></script>
+  <script src="/js/components/calendario.js?v=20260807_1814"></script>
 </body>
 </html>
 

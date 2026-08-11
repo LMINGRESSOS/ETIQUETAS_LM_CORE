@@ -1198,6 +1198,70 @@ const montagem = {
         }
     },
 
+    getAvailableManagersList(targetDateObj, currentAssemblyId, currentManagerIds = []) {
+        const managers = window._activeManagers || [];
+        if (!managers.length) return [];
+        
+        const getYYYYMMDD = (d) => {
+            if (!d || isNaN(d.getTime())) return null;
+            return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+        };
+        
+        const targetDateStr = getYYYYMMDD(targetDateObj);
+        
+        const frequencies = {};
+        managers.forEach(m => frequencies[m.id] = 0);
+        
+        const busyManagerIds = new Set();
+        
+        (this.historyData || []).forEach(a => {
+            let assemblyManagers = [];
+            if (a.event_parameters) {
+                try {
+                    const ep = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                    if (ep.manager_ids) assemblyManagers = ep.manager_ids;
+                } catch(e) {}
+            }
+            
+            assemblyManagers.forEach(mId => {
+                if (frequencies[mId] !== undefined) frequencies[mId]++;
+            });
+            
+            if (targetDateStr && String(a.id) !== String(currentAssemblyId)) {
+                let aDateObj;
+                try {
+                    if (a.event_parameters) {
+                        const ep = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                        if (ep.event_date) {
+                            const parts = ep.event_date.split('-');
+                            if (parts.length === 3) aDateObj = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+                        }
+                    }
+                } catch(e) {}
+                if (!aDateObj) aDateObj = new Date(a.created_at || 0);
+                
+                if (getYYYYMMDD(aDateObj) === targetDateStr) {
+                    assemblyManagers.forEach(mId => busyManagerIds.add(String(mId)));
+                }
+            }
+        });
+        
+        const available = managers.filter(m => {
+            const isBusy = busyManagerIds.has(String(m.id));
+            const isCurrentlySelected = currentManagerIds.some(id => String(id) === String(m.id));
+            return !isBusy || isCurrentlySelected;
+        });
+        
+        available.sort((a, b) => {
+            const freqA = frequencies[a.id] || 0;
+            const freqB = frequencies[b.id] || 0;
+            if (freqB !== freqA) return freqB - freqA;
+            return a.name.localeCompare(b.name);
+        });
+        
+        return available;
+    },
+
     start() {
         this.editingId = null;
         this.eventId = null;
@@ -1214,7 +1278,8 @@ const montagem = {
         
         // Populate manager select in the start modal
         if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
-            utils.renderManagerSelector('montagemEventManagers', []);
+            const availableManagers = this.getAvailableManagersList(new Date(), null, []);
+            utils.renderManagerSelector('montagemEventManagers', [], null, availableManagers);
         }
 
         document.getElementById('montagemEventModal').classList.add('active');
@@ -1846,7 +1911,7 @@ const montagem = {
     },
 
     removeLabel(id) {
-        const index = this.scannedLabels.findIndex(l => l.id === id);
+        const index = this.scannedLabels.findIndex(l => String(l.id) === String(id));
         if (index > -1) {
             const label = this.scannedLabels[index];
             this.totalValue -= dashboard.getLabelValue(label.note_type);
@@ -2035,7 +2100,7 @@ const montagem = {
             ctx.fillText(cName, widthPx - 4, heightPx * 0.05);
         }
 
-        const dataUrl = canvas.toDataURL('image/png');
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
 
         printWindow.document.open();
         printWindow.document.write(`
@@ -2122,7 +2187,7 @@ const montagem = {
             ctx.fillText(cName, widthPx - 4, heightPx * 0.05);
         }
 
-        const dataUrl = canvas.toDataURL('image/png');
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
 
         printWindow.document.open();
         printWindow.document.write(`
@@ -2200,7 +2265,7 @@ const montagem = {
 
             // Date and time removed as requested
 
-            images.push(canvas.toDataURL('image/png'));
+            images.push(canvas.toDataURL('image/jpeg', 0.6));
         }
 
         this._openPrintWindow(images, `Reimprimir Total - ${a.event_name}`);
@@ -2256,7 +2321,7 @@ const montagem = {
             const numStr = String(b.box).padStart(2, '0');
             ctx.fillText(numStr, widthPx - 8, heightPx * 0.90);
 
-            images.push(canvas.toDataURL('image/png'));
+            images.push(canvas.toDataURL('image/jpeg', 0.6));
         });
 
         this._openPrintWindow(images, `Reimprimir Subtotal - ${a.event_name}`);
@@ -2868,9 +2933,25 @@ const montagem = {
 
                     let selected = [];
                     if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
+                        let targetDate = new Date();
+                        if (this.editingId && this.historyData) {
+                            const currentAssembly = this.historyData.find(a => String(a.id) === String(this.editingId));
+                            if (currentAssembly) {
+                                try {
+                                    if (currentAssembly.event_parameters) {
+                                        const ep = typeof currentAssembly.event_parameters === 'string' ? JSON.parse(currentAssembly.event_parameters) : currentAssembly.event_parameters;
+                                        if (ep.event_date) {
+                                            const parts = ep.event_date.split('-');
+                                            if (parts.length === 3) targetDate = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+                                        }
+                                    }
+                                } catch(e) {}
+                            }
+                        }
+                        const availableManagers = this.getAvailableManagersList(targetDate, this.editingId, []);
                         utils.renderManagerSelector('tempManagerSelect', [], (ids) => {
                             selected = ids;
-                        });
+                        }, availableManagers);
                     }
 
                     document.getElementById('btnTempManagerConfirm').onclick = () => {
@@ -2890,6 +2971,9 @@ const montagem = {
                 console.error("Erro ao selecionar gerente:", e);
             }
         }
+        
+        app.showLoading('Concluindo montagem e gerando etiquetas...');
+        await new Promise(r => setTimeout(r, 50));
 
         try {
             const { finalBoxCount: savedBoxCount, openBoxTotal: lastBoxTotal } = await this.salvarMontagem('concluido', true);
@@ -2945,7 +3029,7 @@ const montagem = {
                         ctxSub.fillText(cName, widthPx - 4, heightPx * 0.05);
                     }
 
-                    images.push(canvasSub.toDataURL('image/png'));
+                    images.push(canvasSub.toDataURL('image/jpeg', 0.6));
                 }
 
                 for (let i = 1; i <= savedBoxCount; i++) {
@@ -2984,12 +3068,14 @@ const montagem = {
                         ctx.fillText(cName, widthPx - 4, heightPx * 0.05);
                     }
 
-                    images.push(canvas.toDataURL('image/png'));
+                    images.push(canvas.toDataURL('image/jpeg', 0.6));
                 }
 
+                app.hideLoading();
                 this._openPrintWindow(images, `Etiquetas Total - ${this.eventName}`);
             }
 
+            app.hideLoading();
             alert('Montagem concluída com sucesso!');
             
             this.isScanning = false;
@@ -3006,6 +3092,7 @@ const montagem = {
             this.loadAssemblies();
             
         } catch (error) {
+            app.hideLoading();
             console.error('Erro ao salvar montagem:', error);
             alert('Falha ao tentar concluir a montagem: ' + error.message);
         }

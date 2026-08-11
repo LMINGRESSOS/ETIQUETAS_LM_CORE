@@ -107,7 +107,7 @@ utils.drawEventName = function(ctx, text, widthPx, heightPx, yPosition) {
  * @param {Array} selectedIds - IDs dos gerentes já selecionados
  * @param {Function} onChangeCallback - Callback chamado quando a seleção muda
  */
-utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCallback) {
+utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCallback, customManagers = null) {
     const container = document.getElementById(containerId);
     if (!container) return;
     
@@ -140,7 +140,7 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
     container.style.alignItems = 'center';
     container.style.minHeight = '32px';
 
-    const managers = window._activeManagers || [];
+    const managers = customManagers || window._activeManagers || [];
     
     // Renderiza chips/tags
     selectedIds.forEach(id => {
@@ -169,7 +169,7 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
             e.stopPropagation();
             const current = container.getSelectedIds();
             const next = current.filter(x => String(x) !== String(id));
-            utils.renderManagerSelector(containerId, next, onChangeCallback);
+            utils.renderManagerSelector(containerId, next, onChangeCallback, customManagers);
             if (onChangeCallback) onChangeCallback(next);
         };
         
@@ -257,7 +257,7 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
                             
                             const current = container.getSelectedIds();
                             current.push(res.id);
-                            utils.renderManagerSelector(containerId, current, onChangeCallback);
+                            utils.renderManagerSelector(containerId, current, onChangeCallback, customManagers);
                             if (onChangeCallback) onChangeCallback(current);
                             
                             setTimeout(() => {
@@ -296,7 +296,7 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
                     e.preventDefault();
                     const current = container.getSelectedIds();
                     current.push(m.id);
-                    utils.renderManagerSelector(containerId, current, onChangeCallback);
+                    utils.renderManagerSelector(containerId, current, onChangeCallback, customManagers);
                     if (onChangeCallback) onChangeCallback(current);
                     
                     setTimeout(() => {

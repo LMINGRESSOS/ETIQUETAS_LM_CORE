@@ -173,7 +173,7 @@ async function printLabel(labelsData) {
             ctx.fillText(`Esse bloco contém ${valueText}`, textX, valueY);
         }
 
-        dataUrls.push(canvas.toDataURL('image/png'));
+        dataUrls.push(canvas.toDataURL('image/jpeg', 0.6));
     }
 
     if (printWindow) {

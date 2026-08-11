@@ -22,7 +22,7 @@ router.post('/', async (req, res) => {
         const clientId = client_id ? String(client_id) : null;
         const clientName = client_name || null;
         const eventParamsJson = event_parameters ? JSON.stringify(event_parameters) : null;
-        const assemblyStatus = status || 'concluido';
+        const assemblyStatus = status || 'aguardando';
 
         const result = await db.run(
             `INSERT INTO assemblies (event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, created_by, client_id, client_name, event_parameters, status)
@@ -80,7 +80,7 @@ router.put('/:id', async (req, res) => {
         const clientId = client_id ? String(client_id) : null;
         const clientName = client_name || null;
         const eventParamsJson = event_parameters ? JSON.stringify(event_parameters) : null;
-        const assemblyStatus = status || 'concluido';
+        const assemblyStatus = status || 'aguardando';
 
         await db.run(
             `UPDATE assemblies 

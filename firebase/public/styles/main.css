@@ -1235,3 +1235,139 @@ input[type="text"]:not(#username), input[type="search"], textarea { text-transfo
 ::-webkit-scrollbar-thumb:hover {
   background: #555;
 }
+
+/* ==========================================================================
+   DASHBOARD PREMIUM UX/UI
+   ========================================================================== */
+
+/* Glassmorphism Card */
+.dash-card {
+  background: rgba(20, 20, 22, 0.6);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 1.5rem;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.dash-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--primary), var(--secondary));
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.dash-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), 0 0 15px rgba(99, 102, 241, 0.2);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.dash-card:hover::before {
+  opacity: 1;
+}
+
+/* Variante Success/Warning/Info */
+.dash-card.dash-success::before { background: linear-gradient(90deg, #10b981, #059669); }
+.dash-card.dash-success:hover { box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), 0 0 15px rgba(16, 185, 129, 0.2); }
+
+.dash-card.dash-warning::before { background: linear-gradient(90deg, #f59e0b, #d97706); }
+.dash-card.dash-warning:hover { box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), 0 0 15px rgba(245, 158, 11, 0.2); }
+
+.dash-card.dash-info::before { background: linear-gradient(90deg, #3b82f6, #2563eb); }
+.dash-card.dash-info:hover { box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), 0 0 15px rgba(59, 130, 246, 0.2); }
+
+/* Conteúdo do KPI */
+.dash-kpi-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.dash-kpi-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.dash-kpi-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.dash-primary .dash-kpi-icon { background: rgba(99, 102, 241, 0.15); color: var(--primary-light); }
+.dash-success .dash-kpi-icon { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+.dash-warning .dash-kpi-icon { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+.dash-info .dash-kpi-icon { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
+
+.dash-kpi-value {
+  font-size: 2.2rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text-primary);
+  margin-bottom: 0.5rem;
+}
+
+/* Gradients Text */
+.text-gradient {
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.text-gradient-primary { background-image: linear-gradient(135deg, var(--primary-light), var(--primary)); }
+.text-gradient-success { background-image: linear-gradient(135deg, #34d399, #10b981); }
+.text-gradient-warning { background-image: linear-gradient(135deg, #fbbf24, #f59e0b); }
+.text-gradient-info { background-image: linear-gradient(135deg, #60a5fa, #3b82f6); }
+
+/* Calendario e Saque Summary */
+.summary-container {
+  background: rgba(10, 10, 10, 0.4);
+  border-radius: 12px;
+  padding: 1rem;
+  border: 1px solid rgba(255,255,255,0.05);
+}
+
+.summary-card {
+  min-width: 140px;
+  background: rgba(20, 20, 25, 0.8);
+  backdrop-filter: blur(8px);
+  border-radius: 10px;
+  padding: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.summary-card:hover {
+  transform: translateY(-2px);
+  background: rgba(30, 30, 35, 0.9);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.summary-card.alert-card {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(217, 119, 6, 0.2) 100%);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+.summary-card.alert-card:hover {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(217, 119, 6, 0.25) 100%);
+  border-color: rgba(245, 158, 11, 0.5);
+  box-shadow: 0 4px 15px rgba(245, 158, 11, 0.15);
+}

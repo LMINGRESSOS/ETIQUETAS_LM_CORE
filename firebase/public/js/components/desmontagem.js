@@ -2074,7 +2074,7 @@ const desmontagem = {
         ctx.fillStyle = '#000000';
         ctx.fillText("TROCO", widthPx - 8, heightPx * 0.90);
 
-        const dataUrl = canvas.toDataURL('image/png');
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
 
         printWindow.document.open();
         printWindow.document.write(`
