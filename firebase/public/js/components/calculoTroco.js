@@ -52,6 +52,12 @@ const calculoTrocoModule = {
             </div>
           </div>
 
+          <div style="margin-bottom: 0.8rem;">
+            <label style="font-size: 0.8rem; display: flex; align-items: center; gap: 0.4rem; cursor: pointer;">
+              <input type="checkbox" id="ct-chkMaisDias" onchange="calculoTrocoModule.calculate()">
+              <strong>EVENTO COM MAIS DIAS (TROCO ÚNICO GERENTE MONTA NO LOCAL)</strong>
+            </label>
+          </div>
           <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem;">
             <div class="input-group" style="margin-bottom: 0;">
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Fluxo Espécie</label>
@@ -600,6 +606,9 @@ const calculoTrocoModule = {
 
     const K = this.vars;
 
+    let isMaisDias = document.getElementById('ct-chkMaisDias') && document.getElementById('ct-chkMaisDias').checked;
+    let factorMaisDias = (b3 === K.K12 && isMaisDias) ? 0.57 : 1;
+
     let results = {
       moedasMiudas: { label: 'Moedas Miudas', minR: 0, idealR: 0, qtd: 0, arred: 0 },
       moeda050: { label: 'Moeda - R$ 0,50', minR: 0, idealR: 0, qtd: 0, arred: 0 },
@@ -639,6 +648,9 @@ const calculoTrocoModule = {
     if (b5 === 1) {
       i3 += 10;
     }
+    
+    i3 *= factorMaisDias;
+    
     results.moedasMiudas.qtd = i3;
     results.moedasMiudas.idealR = b4 === 0 ? 0 : i3 / b4;
     results.moedasMiudas.arred = i3 === 0 ? 0 : (Math.floor(i3*0.6/i3) ? i3*0.6 : Math.ceil(i3*0.6/50)*50);
@@ -654,6 +666,7 @@ const calculoTrocoModule = {
       const v = this.vlookup(Math.floor(b4/2) === 0 ? 1 : Math.floor(b4/2), 24);
       i4 += countCards(0.5) * v;
     }
+    i4 *= factorMaisDias;
     results.moeda050.qtd = i4;
     results.moeda050.idealR = b4 === 0 ? 0 : i4 / b4; // Note: formula M4
     results.moeda050.arred = i4 === 0 ? 0 : (Math.floor(i4*0.6/i4) ? i4*0.6 : Math.ceil(i4*0.6/50)*50);
@@ -668,6 +681,8 @@ const calculoTrocoModule = {
     if (hasCard(1)) i5 += countCards(1) * this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 24);
     if (b15 === 'Sim') i5 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 24);
     if (b5 > 0) i5 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 24);
+    
+    i5 *= factorMaisDias;
     results.moeda100.qtd = i5;
     results.moeda100.idealR = b4 === 0 ? 0 : i5 / b4;
     results.moeda100.arred = i5 === 0 ? 0 : (Math.floor(i5*0.6/i5) ? i5*0.6 : Math.ceil(i5*0.6/50)*50);
@@ -681,6 +696,8 @@ const calculoTrocoModule = {
 
     if (b15 === 'Sim') i6 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 27);
     if (b5 > 0) i6 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 27);
+    
+    i6 *= factorMaisDias;
     results.nota2.qtd = i6;
     results.nota2.idealR = b4 === 0 ? 0 : i6 / b4;
     results.nota2.arred = i6 === 0 ? 0 : (Math.floor(i6*0.6/i6) ? i6*0.6 : Math.ceil(i6*0.6/300)*300);
@@ -699,6 +716,8 @@ const calculoTrocoModule = {
     if (b15 === 'Sim') i7 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 30);
     if (b5 > 0) i7 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 30);
     if (b4 === 0 || b5 === 0) i7 += K.K7 * b6; // Or b7? Spreadsheet says K7*B6
+    
+    i7 *= factorMaisDias;
     results.nota5.qtd = i7;
     results.nota5.idealR = (b4 === 0 ? 0 : i7 / b4) + (b4 === 0 && b6 > 0 ? i7 / b6 : 0);
     results.nota5.arred = i7 === 0 ? 0 : (Math.floor(i7*0.6/i7) ? i7*0.6 : Math.ceil(i7*0.6/300)*300);
@@ -717,6 +736,8 @@ const calculoTrocoModule = {
     if (b15 === 'Sim') i8 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 33);
     if (b5 > 0) i8 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 33);
     if (b4 === 0 || b5 === 0) i8 += K.K7 * b7;
+    
+    i8 *= factorMaisDias;
     results.nota10.qtd = i8;
     results.nota10.idealR = (b4 === 0 ? 0 : i8 / b4) + (b4 === 0 && b6 > 0 ? i8 / b6 : 0);
     results.nota10.arred = i8 === 0 ? 0 : (Math.floor(i8*0.6/i8) ? i8*0.6 : Math.ceil(i8*0.6/300)*300);
@@ -729,6 +750,8 @@ const calculoTrocoModule = {
     if (hasCard(20)) {
       i9 += 100 * (b7 + b6) * countCards(20);
     }
+    
+    i9 *= factorMaisDias;
     results.nota20.qtd = i9;
     results.nota20.idealR = (b4 === 0 ? 0 : i9 / b4) + (b4 === 0 && b6 > 0 ? i9 / b6 : 0);
     // Nota 20 arredondada formula wasn't present, we'll keep it 0 or follow same pattern?
@@ -739,20 +762,23 @@ const calculoTrocoModule = {
     if (b3 === K.K12 || true) {
       i10 = (b4 + b5) * K.K10;
     }
+    
+    i10 *= factorMaisDias;
     results.bloco.qtd = i10;
     results.bloco.idealR = b4 === 0 ? 0 : i10 / b4;
     results.bloco.arred = i10 === 0 ? 0 : (Math.floor(i10*0.6/i10) ? i10*0.6 : Math.ceil(i10*0.6/250)*250);
 
     // Mins (H column equivalents * something)
-    // Actually the MinR$ is fixed or dependent on I
-    results.moedasMiudas.minR = results.moedasMiudas.qtd / 1;
-    results.moeda050.minR = results.moeda050.qtd / 5;
-    results.moeda100.minR = results.moeda100.qtd / 50;
-    results.nota2.minR = results.nota2.qtd / K.K6;
-    results.nota5.minR = results.nota5.qtd / K.K7;
-    results.nota10.minR = results.nota10.qtd / K.K8;
-    results.nota20.minR = results.nota20.qtd / K.K9;
-    results.bloco.minR = results.bloco.qtd / K.K10;
+    // Mins (H column equivalents * something)
+    // Se isMaisDias for true e gerou algum valor, garante no mínimo 1 bloco se a regra geral era gerar algo.
+    results.moedasMiudas.minR = (factorMaisDias < 1 && results.moedasMiudas.qtd > 0) ? Math.max(1, results.moedasMiudas.qtd / 1) : results.moedasMiudas.qtd / 1;
+    results.moeda050.minR = (factorMaisDias < 1 && results.moeda050.qtd > 0) ? Math.max(1, results.moeda050.qtd / 5) : results.moeda050.qtd / 5;
+    results.moeda100.minR = (factorMaisDias < 1 && results.moeda100.qtd > 0) ? Math.max(1, results.moeda100.qtd / 50) : results.moeda100.qtd / 50;
+    results.nota2.minR = (factorMaisDias < 1 && results.nota2.qtd > 0) ? Math.max(1, results.nota2.qtd / K.K6) : results.nota2.qtd / K.K6;
+    results.nota5.minR = (factorMaisDias < 1 && results.nota5.qtd > 0) ? Math.max(1, results.nota5.qtd / K.K7) : results.nota5.qtd / K.K7;
+    results.nota10.minR = (factorMaisDias < 1 && results.nota10.qtd > 0) ? Math.max(1, results.nota10.qtd / K.K8) : results.nota10.qtd / K.K8;
+    results.nota20.minR = (factorMaisDias < 1 && results.nota20.qtd > 0) ? Math.max(1, results.nota20.qtd / K.K9) : results.nota20.qtd / K.K9;
+    results.bloco.minR = (factorMaisDias < 1 && results.bloco.qtd > 0) ? Math.max(1, results.bloco.qtd / K.K10) : results.bloco.qtd / K.K10;
 
     // Apply manual overrides
     const factors = {
