@@ -792,6 +792,13 @@ const calculoTrocoModule = {
       bloco: K.K10
     };
 
+    if (factorMaisDias < 1) {
+      for (const k of Object.keys(results)) {
+         results[k].minR = Math.round(results[k].minR);
+         results[k].qtd = results[k].minR * factors[k];
+      }
+    }
+
     if (this._manualOverrides) {
       for (const k of Object.keys(results)) {
         if (this._manualOverrides[k] !== undefined) {
