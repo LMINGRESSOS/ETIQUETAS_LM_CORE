@@ -995,6 +995,17 @@ const desmontagem = {
 
         this.eventName = eventName;
         this.eventId = eventId || null;
+
+        if ((!this.activeManagerIds || this.activeManagerIds.length === 0) && this.fluxoData) {
+            const evtInfo = this.fluxoData.find(e => 
+                (e.event_id && String(e.event_id) === String(this.eventId)) || 
+                (e.event_name && e.event_name.trim().toLowerCase() === String(this.eventName).trim().toLowerCase())
+            );
+            if (evtInfo && evtInfo.manager_ids) {
+                this.activeManagerIds = evtInfo.manager_ids.map(id => String(id));
+            }
+        }
+
         this.totalValue = 0;
         this.scannedLabels = [];
         this.looseChangeEntries = [];
@@ -1893,6 +1904,7 @@ const desmontagem = {
     },
 
     async save(isTotal = false) {
+        this.updateActiveManagers();
         const loose_change = this.getLooseChangeTotal();
         const labelsToSave = this.scannedLabels.filter(l => !l.isLoaded || l.isLoadedFromCurrentEdit);
         
@@ -1931,6 +1943,9 @@ const desmontagem = {
                     if (evt) {
                         totalMontado = parseFloat(evt.total_montado) || 0;
                         totalDesmontadoAnterior = parseFloat(evt.total_desmontado) || 0;
+                        if ((!this.activeManagerIds || this.activeManagerIds.length === 0) && evt.manager_ids) {
+                            this.activeManagerIds = evt.manager_ids.map(id => String(id));
+                        }
                     }
                 }
             } catch(e) {}

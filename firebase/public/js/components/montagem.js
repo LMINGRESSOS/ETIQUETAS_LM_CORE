@@ -107,9 +107,15 @@ const montagem = {
                 this.historyData = await response.json();
                 this._populateEventFilter();
                 this.renderAssemblies();
+            } else {
+                const errText = await response.text();
+                console.error("Erro na API de assemblies:", errText);
+                if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: red;">Erro ao carregar montagens: ${app.escapeHtml(errText)}</td></tr>`;
             }
         } catch (error) {
             console.error('Erro ao buscar historico de montagens:', error);
+            const tbody = document.getElementById('montagemHistoryTableBody');
+            if (tbody) tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: red;">Falha de conexão: ${error.message}</td></tr>`;
         }
     },
 
@@ -1273,9 +1279,20 @@ const montagem = {
         this._lcNextId = 1;
         this.boxCount = 0;
         this.manager_ids = [];
-        document.getElementById('montagemEventInput').value = '';
+        
+        const select = document.getElementById('montagemEventSelect');
+        const input = document.getElementById('montagemEventInput');
+        if (select) {
+            select.innerHTML = '<option value="" disabled selected>Carregando...</option>';
+            select.value = '';
+        }
+        if (input) {
+            input.value = '';
+            input.style.display = 'none';
+        }
         document.getElementById('montagemEventError').classList.add('hidden');
         
+        this.populateStartSelect();
         // Populate manager select in the start modal
         if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
             const availableManagers = this.getAvailableManagersList(new Date(), null, []);
@@ -1283,7 +1300,37 @@ const montagem = {
         }
 
         document.getElementById('montagemEventModal').classList.add('active');
-        setTimeout(() => document.getElementById('montagemEventInput').focus(), 100);
+        // O select será focado após popular
+    },
+
+    populateStartSelect() {
+        const select = document.getElementById('montagemEventSelect');
+        if (!select) return;
+        
+        select.innerHTML = '<option value="" disabled selected>Selecione um evento...</option>';
+        select.innerHTML += '<option value="AVULSO" style="font-weight:bold; color:var(--primary);">[+] NOVO EVENTO AVULSO</option>';
+        
+        if (this.historyData) {
+            const aguardando = this.historyData.filter(a => a.status === 'aguardando' || a.status === 'parcial');
+            aguardando.forEach(a => {
+                const opt = document.createElement('option');
+                opt.value = a.id;
+                opt.textContent = `${a.event_name} (${a.client_name || 'Sem Parceiro'}) - ${dashboard.formatCurrency(a.total_value)}`;
+                select.appendChild(opt);
+            });
+        }
+        setTimeout(() => select.focus(), 100);
+    },
+
+    onEventSelectChange() {
+        const select = document.getElementById('montagemEventSelect');
+        const input = document.getElementById('montagemEventInput');
+        if (select && select.value === 'AVULSO') {
+            input.style.display = '';
+            input.focus();
+        } else if (input) {
+            input.style.display = 'none';
+        }
     },
 
     closeModal() {
@@ -1291,20 +1338,43 @@ const montagem = {
     },
 
     async confirmStart() {
-        const input = document.getElementById('montagemEventInput').value.trim();
+        const select = document.getElementById('montagemEventSelect');
+        const input = document.getElementById('montagemEventInput');
         const err = document.getElementById('montagemEventError');
         
-        if (!input) {
-            err.textContent = 'O nome do evento é obrigatório.';
+        let eventName = '';
+        let selectedId = null;
+
+        if (select && select.value === 'AVULSO') {
+            eventName = input.value.trim();
+            if (!eventName) {
+                err.textContent = 'O nome do evento avulso é obrigatório.';
+                err.classList.remove('hidden');
+                return;
+            }
+        } else if (select && select.value) {
+            selectedId = select.value;
+            const a = this.historyData ? this.historyData.find(x => String(x.id) === String(selectedId)) : null;
+            if (a) eventName = a.event_name;
+        } else {
+            err.textContent = 'Selecione um evento ou crie um avulso.';
             err.classList.remove('hidden');
             return;
         }
 
         app.showLoading('Iniciando montagem...');
 
+        if (select && select.value !== 'AVULSO') {
+            // Se for um evento existente, usaremos a lógica de edição que já faz tudo!
+            app.hideLoading();
+            this.closeModal();
+            this.editAssembly(selectedId);
+            return;
+        }
+
         try {
             // Verificar se o evento já foi finalizado (desmontado) no passado
-            let url = `/api/disassemblies/check-finalized?event_name=${encodeURIComponent(input)}`;
+            let url = `/api/disassemblies/check-finalized?event_name=${encodeURIComponent(eventName)}`;
             if (this.eventId) url += `&event_id=${encodeURIComponent(this.eventId)}`;
             const res = await app.apiRequest(url);
             if (res.ok) {
@@ -1321,7 +1391,7 @@ const montagem = {
         }
 
         this.eventId = utils.generateUUID();
-        this.eventName = input;
+        this.eventName = eventName;
         this.totalValue = 0;
         this.scannedLabels = [];
         
@@ -1968,10 +2038,24 @@ const montagem = {
         // Temporarily increment boxCount to save the state correctly
         this.boxCount++;
         
+        const btn = document.getElementById('btnFecharCaixa');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Fechando...';
+        }
+        
+        app.showLoading('Fechando caixa e gerando etiqueta...');
+        await new Promise(r => setTimeout(r, 150));
+        
         try {
             await this.salvarMontagem('parcial', false);
         } catch (e) {
             this.boxCount--; // Revert if failed
+            app.hideLoading();
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '📦 Fechar Caixa';
+            }
             alert('Erro ao salvar progresso parcial: ' + e.message);
             return;
         }
@@ -1981,11 +2065,19 @@ const montagem = {
         // Disparar impressão da etiqueta de caixa automaticamente
         this.printBoxLabel(this.eventName, this.boxCount, openBoxTotal);
 
-        alert(`📦 Caixa ${this.boxCount} fechada com sucesso e salva como rascunho!\nContinue bipando para a próxima caixa ou conclua a montagem.`);
+        app.hideLoading();
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '📦 Fechar Caixa';
+        }
         
-        // Retornar o foco ao scanner
-        const input = document.getElementById('montagemScannerInput');
-        if (input) input.focus();
+        setTimeout(() => {
+            alert(`📦 Caixa ${this.boxCount} fechada com sucesso e salva como rascunho!\nContinue bipando para a próxima caixa ou conclua a montagem.`);
+            
+            // Retornar o foco ao scanner
+            const input = document.getElementById('montagemScannerInput');
+            if (input) input.focus();
+        }, 100);
     },
 
     abrirCaixa() {
@@ -2034,7 +2126,7 @@ const montagem = {
         this.boxCount--;
         this.updateTable();
 
-        alert(`&#128230; Caixa ${boxToReopen} reaberta com sucesso! As etiquetas dessa caixa agora estão na caixa aberta.`);
+        alert(`📦 Caixa ${boxToReopen} reaberta com sucesso! As etiquetas dessa caixa agora estão na caixa aberta.`);
 
         const input = document.getElementById('montagemScannerInput');
         if (input) input.focus();
@@ -2970,10 +3062,16 @@ const montagem = {
             } catch (e) {
                 console.error("Erro ao selecionar gerente:", e);
             }
+        } // Fechamento do if (!this.manager_ids || this.manager_ids.length === 0)
+
+        const btn = document.getElementById('btnConcluirMontagem');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Concluindo...';
         }
         
         app.showLoading('Concluindo montagem e gerando etiquetas...');
-        await new Promise(r => setTimeout(r, 50));
+        await new Promise(r => setTimeout(r, 150));
 
         try {
             const { finalBoxCount: savedBoxCount, openBoxTotal: lastBoxTotal } = await this.salvarMontagem('concluido', true);
@@ -3076,23 +3174,34 @@ const montagem = {
             }
 
             app.hideLoading();
-            alert('Montagem concluída com sucesso!');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '✅ Concluir Troco';
+            }
             
-            this.isScanning = false;
-            document.getElementById('btnStartMontagem').classList.remove('hidden');
-            document.getElementById('montagemHistoryContainer').classList.remove('hidden');
-            document.getElementById('montagemContent').classList.add('hidden');
-            
-            const activeHeader = document.getElementById('montagemActiveHeader');
-            if (activeHeader) activeHeader.classList.add('hidden');
-            
-            const prevHeader = document.getElementById('montagemPrevisaoHeader');
-            if (prevHeader) prevHeader.classList.add('hidden');
-            
-            this.loadAssemblies();
+            setTimeout(() => {
+                alert('Montagem concluída com sucesso!');
+                
+                this.isScanning = false;
+                document.getElementById('btnStartMontagem').classList.remove('hidden');
+                document.getElementById('montagemHistoryContainer').classList.remove('hidden');
+                document.getElementById('montagemContent').classList.add('hidden');
+                
+                const activeHeader = document.getElementById('montagemActiveHeader');
+                if (activeHeader) activeHeader.classList.add('hidden');
+                
+                const prevHeader = document.getElementById('montagemPrevisaoHeader');
+                if (prevHeader) prevHeader.classList.add('hidden');
+                
+                this.loadAssemblies();
+            }, 100);
             
         } catch (error) {
             app.hideLoading();
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '✅ Concluir Troco';
+            }
             console.error('Erro ao salvar montagem:', error);
             alert('Falha ao tentar concluir a montagem: ' + error.message);
         }

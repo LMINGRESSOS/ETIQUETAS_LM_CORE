@@ -109,6 +109,60 @@ router.get('/debug-breakages', async (req, res) => {
     }
 });
 
+router.get('/force-delete-duplicates', async (req, res) => {
+    try {
+        const firestore = db.db;
+        const snapshot = await firestore.collection('managers').get();
+        const docs = snapshot.docs;
+        
+        // Group by name
+        const groups = {};
+        docs.forEach(doc => {
+            const data = doc.data();
+            const name = (data.name || '').trim().toUpperCase();
+            if (!groups[name]) groups[name] = [];
+            groups[name].push({ ref: doc.ref, id: data._numericId || doc.id, data });
+        });
+
+        const logs = [];
+        const batch = firestore.batch();
+        let deletedCount = 0;
+
+        for (const [name, group] of Object.entries(groups)) {
+            if (group.length > 1) {
+                // Keep the one that is active, or the oldest one
+                group.sort((a, b) => {
+                    const statusA = a.data.status;
+                    const statusB = b.data.status;
+                    if (statusA === 'active' && statusB !== 'active') return -1;
+                    if (statusA !== 'active' && statusB === 'active') return 1;
+                    return parseInt(a.id || 0) - parseInt(b.id || 0);
+                });
+                
+                const primary = group[0];
+                const duplicates = group.slice(1);
+
+                for (const dup of duplicates) {
+                    logs.push(`DELETING duplicate doc ${dup.ref.id} (numericId: ${dup.id}) for ${name}, keeping ${primary.ref.id}`);
+                    batch.delete(dup.ref);
+                    deletedCount++;
+                }
+            }
+        }
+
+        if (deletedCount > 0) {
+            await batch.commit();
+            logs.push(`Committed ${deletedCount} deletes.`);
+        } else {
+            logs.push('No duplicates found.');
+        }
+
+        res.json({ success: true, deletedCount, logs });
+    } catch (e) {
+        res.status(500).json({ error: e.message, stack: e.stack });
+    }
+});
+
 // === AUTH MIDDLEWARE (tudo abaixo requer login) ===
 router.use(authService.authMiddleware.bind(authService));
 
@@ -116,20 +170,8 @@ router.use(authService.authMiddleware.bind(authService));
 router.get('/managers', async (req, res) => {
     try {
         const managers = await db.all("SELECT * FROM managers WHERE status = 'active'");
-        
-        // Deduplicar pelo nome (ignorando maiúsculas/minúsculas)
-        const uniqueManagersMap = new Map();
-        managers.forEach(m => {
-            const nameKey = (m.name || '').trim().toUpperCase();
-            if (!uniqueManagersMap.has(nameKey)) {
-                uniqueManagersMap.set(nameKey, m);
-            }
-        });
-        
-        const uniqueManagers = Array.from(uniqueManagersMap.values());
-        uniqueManagers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-        
-        res.json(uniqueManagers);
+        managers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        res.json(managers);
     } catch (error) {
         console.error('Erro ao buscar gerentes:', error);
         res.status(500).json({ error: 'Erro ao buscar gerentes' });

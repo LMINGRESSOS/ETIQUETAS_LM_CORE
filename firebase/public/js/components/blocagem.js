@@ -37,7 +37,9 @@ const blocagem = {
             // Usar MESMA fonte de dados do alerta: /api/blocagem/status
             const statusResponse = await app.apiRequest(`/api/blocagem/status?month=${selectedMonth}`);
             if (!statusResponse.ok) {
-                console.error('Erro ao carregar dados de blocagem');
+                const err = await statusResponse.text();
+                console.error('Erro ao carregar dados de blocagem:', err);
+                document.getElementById('blocagemSummaryCards').innerHTML = `<div style="color: red; padding: 1rem;">Erro ao carregar dados: ${app.escapeHtml(err)}</div>`;
                 return;
             }
             const data = await statusResponse.json();
@@ -48,6 +50,7 @@ const blocagem = {
             this.render(sistemaCounts, montadaCounts, selectedMonth);
         } catch (error) {
             console.error('Erro ao carregar blocagem:', error);
+            document.getElementById('blocagemSummaryCards').innerHTML = `<div style="color: red; padding: 1rem;">Falha de conexão: ${error.message}</div>`;
         }
     },
 
