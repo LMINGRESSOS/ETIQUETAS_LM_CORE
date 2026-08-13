@@ -1291,9 +1291,6 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                 Nova Provisão
               </button>
-              <button class="btn btn-secondary" onclick="calendario.openCloneModal()" style="display: inline-flex; align-items: center; gap: 0.3rem;">
-                <i class="fas fa-copy"></i> Clonar
-              </button>
               <button class="btn btn-secondary" onclick="calendario.openImportModal()" style="display: inline-flex; align-items: center; gap: 0.3rem;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 Importar Excel
@@ -1396,7 +1393,12 @@
             <div style="margin-bottom: 1rem;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                 <label style="font-weight: 600;">Itens (Tipos e Quantidades)</label>
-                <button class="btn btn-secondary" onclick="calendario.addItemRow()" style="padding: 0.2rem 0.5rem; font-size: 0.8rem;">+ Tipo</button>
+                <div style="display: flex; gap: 0.5rem;">
+                  <button class="btn btn-secondary" onclick="calendario.openCloneModal()" style="padding: 0.2rem 0.5rem; font-size: 0.8rem; background-color: var(--primary); color: white; border: none;">
+                    <i class="fas fa-copy"></i> Clonar Anterior
+                  </button>
+                  <button class="btn btn-secondary" onclick="calendario.addItemRow()" style="padding: 0.2rem 0.5rem; font-size: 0.8rem;">+ Tipo</button>
+                </div>
               </div>
               <div id="calendarioModalItems"></div>
               <div style="text-align: right; margin-top: 0.5rem; padding: 0.5rem; background: var(--bg-surface); border-radius: 6px;">
