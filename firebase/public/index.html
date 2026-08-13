@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles/main.css?v=20260813_1816">
+  <link rel="stylesheet" href="/styles/main.css?v=1786657447791">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels" defer></script>
@@ -1291,6 +1291,9 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                 Nova Provisão
               </button>
+              <button class="btn btn-secondary" onclick="calendario.openCloneModal()" style="display: inline-flex; align-items: center; gap: 0.3rem;">
+                <i class="fas fa-copy"></i> Clonar
+              </button>
               <button class="btn btn-secondary" onclick="calendario.openImportModal()" style="display: inline-flex; align-items: center; gap: 0.3rem;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 Importar Excel
@@ -1415,6 +1418,28 @@
             <button class="btn btn-secondary" onclick="calendario.closeModal()">Cancelar</button>
             <button class="btn btn-secondary" onclick="calendario.copyBankRequest()" id="calendarioBtnCopyBank" style="background-color: #f39c12; color: white; border-color: #e67e22; margin-right: auto;" title="Copiar texto padrão para solicitar o troco ao banco"><i class="fas fa-copy"></i> Copiar Solicitação</button>
             <button class="btn btn-primary" onclick="calendario.save()">Salvar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Clone Modal -->
+      <div id="calendarioCloneModal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+          <div class="modal-header">
+            <h3 id="calendarioCloneModalTitle">Clonar Provisão Anterior</h3>
+            <button class="modal-close" onclick="calendario.closeCloneModal()">&times;</button>
+          </div>
+          <div class="modal-body">
+            <div class="form-group">
+              <label>Selecione a provisão (últimos 90 dias):</label>
+              <select id="calendarioCloneSelect" class="form-control" style="width: 100%;">
+                <option value="">Carregando...</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer" style="margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: 0.5rem;">
+            <button class="btn btn-secondary" onclick="calendario.closeCloneModal()">Cancelar</button>
+            <button class="btn btn-primary" onclick="calendario.confirmClone()">Clonar Selecionada</button>
           </div>
         </div>
       </div>
@@ -1833,26 +1858,26 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 
-  <script src="/js/app.js?v=20260813_1816"></script>
-  <script src="/js/utils.js?v=20260813_1816"></script>
-  <script src="/js/components/login.js?v=20260813_1816"></script>
-  <script src="/js/components/dashboard.js?v=20260813_1816"></script>
-  <script src="/js/components/labelEditor.js?v=20260813_1816"></script>
-  <script src="/js/components/desmontagem.js?v=20260813_1816"></script>
-  <script src="/js/components/montagem.js?v=20260813_1816"></script>
-  <script src="/js/components/userManagement.js?v=20260813_1816"></script>
-  <script src="/js/components/auditLogs.js?v=20260813_1816"></script>
-  <script src="/js/components/calculator.js?v=20260813_1816"></script>
-  <script src="/js/components/blocagem.js?v=20260813_1816"></script>
-  <script src="/js/components/etiqueta.js?v=20260813_1816"></script>
-  <script src="/js/components/mainDashboard.js?v=20260813_1816"></script>
-  <script src="/js/components/fluxo.js?v=20260813_1816"></script>
-  <script src="/js/components/fluxoData.js?v=20260813_1816"></script>
-  <script src="/js/components/calculoTroco.js?v=20260813_1816"></script>
-  <script src="/js/components/clientes.js?v=20260813_1816"></script>
-  <script src="/js/components/b2b.js?v=20260813_1816"></script>
-  <script src="/js/components/blacklist.js?v=20260813_1816"></script>
-  <script src="/js/components/calendario.js?v=20260813_1816"></script>
+  <script src="/js/app.js?v=1786657447791"></script>
+  <script src="/js/utils.js?v=1786657447791"></script>
+  <script src="/js/components/login.js?v=1786657447791"></script>
+  <script src="/js/components/dashboard.js?v=1786657447791"></script>
+  <script src="/js/components/labelEditor.js?v=1786657447791"></script>
+  <script src="/js/components/desmontagem.js?v=1786657447791"></script>
+  <script src="/js/components/montagem.js?v=1786657447791"></script>
+  <script src="/js/components/userManagement.js?v=1786657447791"></script>
+  <script src="/js/components/auditLogs.js?v=1786657447791"></script>
+  <script src="/js/components/calculator.js?v=1786657447791"></script>
+  <script src="/js/components/blocagem.js?v=1786657447791"></script>
+  <script src="/js/components/etiqueta.js?v=1786657447791"></script>
+  <script src="/js/components/mainDashboard.js?v=1786657447791"></script>
+  <script src="/js/components/fluxo.js?v=1786657447791"></script>
+  <script src="/js/components/fluxoData.js?v=1786657447791"></script>
+  <script src="/js/components/calculoTroco.js?v=1786657447791"></script>
+  <script src="/js/components/clientes.js?v=1786657447791"></script>
+  <script src="/js/components/b2b.js?v=1786657447791"></script>
+  <script src="/js/components/blacklist.js?v=1786657447791"></script>
+  <script src="/js/components/calendario.js?v=1786657447791"></script>
 </body>
 </html>
 

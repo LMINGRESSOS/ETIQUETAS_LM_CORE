@@ -432,6 +432,81 @@ Grato pela atenção`;
     },
 
     // === Modal Criar/Editar ===
+    // === Clonagem de Provisão ===
+    async openCloneModal() {
+        const modal = document.getElementById('calendarioCloneModal');
+        const select = document.getElementById('calendarioCloneSelect');
+        modal.style.display = 'flex';
+        select.innerHTML = '<option value="">Carregando...</option>';
+        try {
+            const d = new Date();
+            d.setMonth(d.getMonth() - 3);
+            const start_date = d.toISOString().split('T')[0];
+            const today = new Date().toISOString().split('T')[0];
+            const response = await app.apiRequest(`/api/calendario?start_date=${start_date}&end_date=${today}`);
+            
+            if (response.ok) {
+                this.cloneData = await response.json();
+                if (this.cloneData.length === 0) {
+                    select.innerHTML = '<option value="">Nenhuma provisão nos últimos 90 dias</option>';
+                } else {
+                    select.innerHTML = '<option value="">-- Selecione --</option>';
+                    this.cloneData.sort((a,b) => new Date(b.date) - new Date(a.date)).forEach(p => {
+                        const opt = document.createElement('option');
+                        opt.value = p.id;
+                        const desc = p.description ? ` - ${p.description}` : '';
+                        opt.textContent = `${this.formatDate(p.date)}${desc} (R$ ${this.formatCurrency(p.total_value || 0)})`;
+                        select.appendChild(opt);
+                    });
+                }
+            } else {
+                select.innerHTML = '<option value="">Erro ao carregar provisões</option>';
+            }
+        } catch (err) {
+            console.error(err);
+            select.innerHTML = '<option value="">Erro de conexão</option>';
+        }
+    },
+
+    closeCloneModal() {
+        document.getElementById('calendarioCloneModal').style.display = 'none';
+    },
+
+    confirmClone() {
+        const select = document.getElementById('calendarioCloneSelect');
+        const id = select.value;
+        if (!id) return utils.showToast('Selecione uma provisão para clonar', 'warning');
+        
+        const p = this.cloneData.find(x => x.id === id);
+        if (!p) return;
+        
+        this.closeCloneModal();
+        this.openCreateModal();
+        
+        // Preencher os dados
+        document.getElementById('calendarioModalDate').value = new Date().toISOString().split('T')[0];
+        document.getElementById('calendarioModalWithdrawalDate').value = p.withdrawal_date || '';
+        document.getElementById('calendarioModalDescription').value = p.description ? `${p.description} (Clone)` : '';
+        document.getElementById('calendarioModalNotes').value = p.notes || '';
+        
+        const container = document.getElementById('calendarioModalItems');
+        container.innerHTML = '';
+        this.itemRowCounter = 0;
+        
+        if (p.items && p.items.length > 0) {
+            p.items.forEach(item => {
+                const rowId = this.addItemRow();
+                const row = document.getElementById(rowId);
+                if (row) {
+                    row.querySelector('.cal-item-type').value = item.type;
+                    row.querySelector('.cal-item-qty').value = item.qty;
+                }
+            });
+        }
+        
+        this.updateModalTotal();
+    },
+
     openCreateModal(dateStr) {
         this.editingId = null;
         this.itemRowCounter = 0;
