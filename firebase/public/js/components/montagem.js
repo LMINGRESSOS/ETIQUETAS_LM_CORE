@@ -1293,12 +1293,7 @@ const montagem = {
         document.getElementById('montagemEventError').classList.add('hidden');
         
         this.populateStartSelect();
-        // Populate manager select in the start modal
-        if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
-            const availableManagers = this.getAvailableManagersList(new Date(), null, []);
-            utils.renderManagerSelector('montagemEventManagers', [], null, availableManagers);
-        }
-
+        
         document.getElementById('montagemEventModal').classList.add('active');
         // O select será focado após popular
     },
@@ -1394,13 +1389,7 @@ const montagem = {
         this.eventName = eventName;
         this.totalValue = 0;
         this.scannedLabels = [];
-        
-        const managerSelect = document.getElementById('montagemEventManagers');
-        if (managerSelect && typeof managerSelect.getSelectedIds === 'function') {
-            this.manager_ids = managerSelect.getSelectedIds().map(id => String(id));
-        } else {
-            this.manager_ids = [];
-        }
+        this.manager_ids = [];
 
         this.closeModal();
 
