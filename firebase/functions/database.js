@@ -13,8 +13,7 @@ const firestore = admin.firestore();
 class Database {
     constructor() {
         this.db = firestore;
-        console.log('Conectado ao Firestore');
-        this.initialize();
+        // Removido this.initialize() no construtor para evitar timeout e gRPC hanging durante o firebase deploy
     }
 
     async initialize() {
