@@ -1061,6 +1061,9 @@
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
             <h2>Fluxo Financeiro</h2>
+            <div style="flex: 1; margin: 0 2rem;">
+              <input type="text" id="fluxoFilterSearch" class="form-control" placeholder="🔍 Pesquisar nome do evento..." style="width: 100%; padding: 0.5rem;" oninput="debouncedCall('fluxoSearch', () => fluxo.render())">
+            </div>
             <button class="btn btn-secondary" onclick="fluxo.load()" title="Atualizar">🔄</button>
           </div>
 

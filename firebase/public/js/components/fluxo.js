@@ -118,6 +118,7 @@ const fluxo = {
         }
 
         const filterVal = document.getElementById('fluxoFilterDiferenca') ? document.getElementById('fluxoFilterDiferenca').value : 'todos';
+        const searchVal = document.getElementById('fluxoFilterSearch') ? document.getElementById('fluxoFilterSearch').value.toLowerCase().trim() : '';
         
         let countAguardando = 0;
         let countZero = 0;
@@ -125,6 +126,8 @@ const fluxo = {
         let countSobra = 0;
 
         let processedData = this.data.filter(item => {
+            if (searchVal && (!item.event_name || !item.event_name.toLowerCase().includes(searchVal))) return false;
+
             const diff = item.diferenca;
             const isAguardando = !item.is_finalized && item.total_desmontado === 0 && item.total_montado > 0;
             
