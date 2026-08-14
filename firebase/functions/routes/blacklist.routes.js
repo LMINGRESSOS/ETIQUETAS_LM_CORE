@@ -310,11 +310,15 @@ router.get('/stats', async (req, res) => {
             // Find matching assembly for this event using event_id
             const eventId = d.event_id || d.event_name;
             const matchingAssemblies = assemblyByEvent[eventId] || [];
-            const assemblyTotal = matchingAssemblies.reduce((sum, a) => sum + (a.total_value || 0) + (a.loose_change || 0), 0);
-            const desmontadoTotal = (d.total_value || 0) + (d.loose_change || 0);
+            // total_value already includes loose_change when saved, so don't add it again
+            const assemblyTotal = matchingAssemblies.reduce((sum, a) => sum + (a.total_value || 0), 0);
+            const desmontadoTotal = (d.total_value || 0);
 
             // Quebra = total enviado - total desmontado (positivo = perda)
-            const breakageValue = assemblyTotal > 0 ? Math.max(0, assemblyTotal - desmontadoTotal) : 0;
+            // Use o breakage_value salvo no banco se existir, senao calcula
+            const calculatedBreakage = assemblyTotal > 0 ? Math.max(0, assemblyTotal - desmontadoTotal) : 0;
+            const breakageValue = d.breakage_value != null ? parseFloat(d.breakage_value) : calculatedBreakage;
+            
             // Usar dados persistidos de tolerância quando disponíveis
             const isWithinTolerance = d.within_tolerance != null ? (d.within_tolerance == 1) : (breakageValue > 0 && assemblyTotal > 0 && breakageValue <= assemblyTotal * 0.0025);
 
