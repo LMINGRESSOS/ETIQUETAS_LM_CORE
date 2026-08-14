@@ -1066,10 +1066,6 @@
 
           <!-- Filtros -->
           <div class="filters" style="margin-bottom: 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem;">
-            <div class="input-group" style="flex: 1; min-width: 250px;">
-              <label>Pesquisar Evento</label>
-              <input type="text" id="fluxoFilterSearch" class="form-control" placeholder="🔍 Buscar por nome do evento..." oninput="debouncedCall('fluxoSearch', () => fluxo.render())">
-            </div>
             <div class="input-group" style="flex: unset; width: auto;">
               <label>Período Rápido</label>
               <select id="fluxoFilterPreset" onchange="fluxo.applyPresetFilter()">
@@ -1133,6 +1129,11 @@
           </div>
 
           <!-- Tabela de eventos -->
+          <div style="display: flex; justify-content: flex-end; margin-bottom: 1rem;">
+            <div class="input-group" style="width: 100%; max-width: 400px; margin: 0;">
+              <input type="text" id="fluxoFilterSearch" class="form-control" placeholder="🔍 Digite para filtrar eventos..." oninput="fluxo.render()" style="padding: 0.6rem; font-size: 1rem; width: 100%;">
+            </div>
+          </div>
           <div style="overflow-x: auto;">
             <table id="fluxoTable">
               <thead>
@@ -1877,7 +1878,7 @@
   <script src="/js/components/blocagem.js?v=20260814_0150"></script>
   <script src="/js/components/etiqueta.js?v=20260814_0150"></script>
   <script src="/js/components/mainDashboard.js?v=20260814_0150"></script>
-  <script src="/js/components/fluxo.js?v=114"></script>
+  <script src="/js/components/fluxo.js?v=115"></script>
   <script src="/js/components/fluxoData.js?v=20260814_0150"></script>
   <script src="/js/components/calculoTroco.js?v=20260814_0150"></script>
   <script src="/js/components/clientes.js?v=20260814_0150"></script>
