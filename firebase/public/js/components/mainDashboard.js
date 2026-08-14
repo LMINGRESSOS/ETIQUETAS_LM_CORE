@@ -254,13 +254,23 @@ const mainDashboard = {
                     const totalMetas = 5;
                     
                     const contagemPorTipo = {
-                        '2': sistema.tipo_2 || 0,
-                        '5': sistema.tipo_5 || 0,
-                        '10': sistema.tipo_10 || 0,
-                        'bloco': sistema.tipo_bloco || 0,
-                        'moedas': sistema.tipo_moedas || 0,
-                        'moedas_miudas': sistema.tipo_moedas_miudas || 0
+                        '2': 0, '5': 0, '10': 0, 'bloco': 0, 'moedas': 0, 'moedas_miudas': 0
                     };
+                    
+                    if (Array.isArray(labelsData)) {
+                        labelsData.forEach(l => {
+                            const status = String(l.status || '').toLowerCase();
+                            if (status !== 'consumida' && status !== 'desfeita') {
+                                const type = String(l.note_type).toLowerCase();
+                                if (type === '2') contagemPorTipo['2']++;
+                                else if (type === '5') contagemPorTipo['5']++;
+                                else if (type === '10') contagemPorTipo['10']++;
+                                else if (type === 'bloco') contagemPorTipo['bloco']++;
+                                else if (type === 'moedas') contagemPorTipo['moedas']++;
+                                else if (type === 'moedas_miudas' || type === 'moedas miudas') contagemPorTipo['moedas_miudas']++;
+                            }
+                        });
+                    }
                     
                     totalBlocados = Object.values(contagemPorTipo).reduce((a, b) => a + b, 0);
                     document.getElementById('dashKpiBlocados').innerText = totalBlocados;
