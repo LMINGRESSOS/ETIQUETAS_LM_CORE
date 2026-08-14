@@ -57,6 +57,12 @@ const mainDashboard = {
 
     async loadData() {
         try {
+            const dashboardView = document.getElementById('dashboardView');
+            if (dashboardView) {
+                dashboardView.style.transition = 'opacity 0.2s ease-in-out';
+                dashboardView.style.opacity = '0.5';
+                dashboardView.style.pointerEvents = 'none';
+            }
             this.updateTitles();
             
             const dates = this.getDatesFromFilter();
@@ -78,6 +84,15 @@ const mainDashboard = {
                 this.loadTables(assembliesData, fluxoData),
                 this.loadCalendarSummary()
             ]);
+            
+            // Pequeno delay artificial para dar feedback visual de atualização
+            await new Promise(resolve => setTimeout(resolve, 300));
+
+            const dashboardView = document.getElementById('dashboardView');
+            if (dashboardView) {
+                dashboardView.style.opacity = '1';
+                dashboardView.style.pointerEvents = 'auto';
+            }
         } catch (error) {
             console.error("Erro ao carregar dados do dashboard principal", error);
         }
@@ -198,7 +213,7 @@ const mainDashboard = {
             const monthParam = dates.start.slice(0, 7);
 
             const [responseBlocados, responseBlocagemStatus] = await Promise.all([
-                app.apiRequest(`/api/labels?status=blocado&start_date=${dates.start}&end_date=${dates.end}`),
+                app.apiRequest(`/api/labels?status=blocado`),
                 app.apiRequest(`/api/blocagem/status?month=${monthParam}`)
             ]);
 
