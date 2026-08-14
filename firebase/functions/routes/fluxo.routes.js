@@ -13,16 +13,16 @@ router.get('/', async (req, res) => {
         let dateFilter = '';
         const params = [];
 
-        // Performance: usar comparações de string ISO ao invés de DATE() para filtro nativo Firestore
+        // Compatibilidade com SQLite/Firestore Fallback: usar date() para contornar problemas de tipos mistos
         if (start_date && end_date) {
-            dateFilter = `WHERE created_at >= ? AND created_at <= ?`;
-            params.push(start_date + 'T00:00:00', end_date + 'T23:59:59');
+            dateFilter = `WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)`;
+            params.push(start_date, end_date);
         } else if (start_date) {
-            dateFilter = `WHERE created_at >= ?`;
-            params.push(start_date + 'T00:00:00');
+            dateFilter = `WHERE date(created_at) >= date(?)`;
+            params.push(start_date);
         } else if (end_date) {
-            dateFilter = `WHERE created_at <= ?`;
-            params.push(end_date + 'T23:59:59');
+            dateFilter = `WHERE date(created_at) <= date(?)`;
+            params.push(end_date);
         }
 
         // Include event_id in all queries for proper grouping
