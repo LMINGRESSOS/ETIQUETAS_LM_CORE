@@ -288,6 +288,7 @@ router.get('/stats', async (req, res) => {
                 linked_trocos: 0,
                 breakages_count: 0,
                 total_breakage_value: 0,
+                net_difference: 0,
                 tolerated_breakages_count: 0,
                 total_tolerated_value: 0,
                 replacement_count: 0,
@@ -341,6 +342,7 @@ router.get('/stats', async (req, res) => {
                 }
 
                 const differenceValue = desmontadoTotal - assemblyTotal;
+                stat.net_difference += differenceValue;
 
                 stat.events.push({
                     event_id: eventId,
@@ -388,6 +390,7 @@ router.get('/stats', async (req, res) => {
                 stat.linked_trocos++;
                 const totalEnviado = (a.total_value || 0) + (a.loose_change || 0);
                 const differenceValue = 0 - totalEnviado;
+                stat.net_difference += differenceValue;
 
                 stat.events.push({
                     event_id: aEventId,
@@ -409,8 +412,8 @@ router.get('/stats', async (req, res) => {
         // Sort managers
         const statsArray = Object.values(statsMap);
         statsArray.sort((a, b) => {
+            if (a.net_difference !== b.net_difference) return a.net_difference - b.net_difference;
             if (b.linked_trocos !== a.linked_trocos) return b.linked_trocos - a.linked_trocos;
-            if (b.total_breakage_value !== a.total_breakage_value) return b.total_breakage_value - a.total_breakage_value;
             return (a.manager_name || '').localeCompare(b.manager_name || '');
         });
         

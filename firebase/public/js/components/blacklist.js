@@ -62,7 +62,9 @@ const blacklist = {
                     <td style="font-weight: 600;">${expandIcon}${app.escapeHtml(s.manager_name)}</td>
                     <td style="text-align: center; font-weight: 600; color: ${hasTrocos ? 'var(--primary-color)' : 'var(--text-muted)'};">${hasTrocos ? s.linked_trocos : '-'}</td>
                     <td style="text-align: center;">${hasBreakages ? s.breakages_count : '-'}</td>
-                    <td style="text-align: right; color: ${hasBreakages ? 'var(--error-color)' : 'var(--text-muted)'};">${hasBreakages ? 'R$ ' + (s.total_breakage_value || 0).toFixed(2) : '-'}</td>
+                    <td style="text-align: right; color: ${s.net_difference < 0 ? 'var(--error-color)' : (s.net_difference > 0 ? 'var(--success-color)' : 'var(--text-muted)')}; font-weight: ${s.net_difference !== 0 ? '600' : '400'};">
+                        ${s.net_difference < 0 ? '-R$ ' + Math.abs(s.net_difference).toFixed(2) : (s.net_difference > 0 ? '+R$ ' + s.net_difference.toFixed(2) : '-')}
+                    </td>
                     <td style="text-align: center; color: ${(s.tolerated_breakages_count || 0) > 0 ? 'var(--warning-color)' : 'var(--text-muted)'};">${(s.tolerated_breakages_count || 0) > 0 ? s.tolerated_breakages_count : '-'}</td>
                     <td style="text-align: right; color: ${(s.total_tolerated_value || 0) > 0 ? 'var(--warning-color)' : 'var(--text-muted)'};">${(s.total_tolerated_value || 0) > 0 ? 'R$ ' + s.total_tolerated_value.toFixed(2) : '-'}</td>
                     <td style="text-align: right;">${replacementText}</td>
