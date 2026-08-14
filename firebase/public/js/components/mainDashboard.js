@@ -88,7 +88,6 @@ const mainDashboard = {
             // Pequeno delay artificial para dar feedback visual de atualização
             await new Promise(resolve => setTimeout(resolve, 300));
 
-            const dashboardView = document.getElementById('dashboardView');
             if (dashboardView) {
                 dashboardView.style.opacity = '1';
                 dashboardView.style.pointerEvents = 'auto';
