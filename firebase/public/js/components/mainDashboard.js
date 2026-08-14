@@ -262,7 +262,14 @@ const mainDashboard = {
                         const iconHtml = isAtingida 
                             ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>` 
                             : `<span style="display:inline-block; width:12px; height:12px; border: 1px solid var(--border-color); border-radius: 2px;"></span>`;
-                        checkboxesHtml += `<div style="display: flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: ${isAtingida ? 'var(--text-primary)' : 'var(--text-muted)'};" title="Atingido: ${atingido} / Meta: ${valorMeta > 0 ? valorMeta : 'N/A'}">${iconHtml} <span>${labelMap[tipo]}</span></div>`;
+                        
+                        let pctText = '';
+                        if (valorMeta > 0) {
+                            const pct = Math.floor(Math.min((atingido / valorMeta) * 100, 100));
+                            pctText = ` <span style="font-size: 0.65rem; opacity: 0.8; color: ${isAtingida ? 'var(--success-color)' : 'inherit'};">(${pct}%)</span>`;
+                        }
+                        
+                        checkboxesHtml += `<div style="display: flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: ${isAtingida ? 'var(--text-primary)' : 'var(--text-muted)'};" title="Atingido: ${atingido} / Meta: ${valorMeta > 0 ? valorMeta : 'N/A'}">${iconHtml} <span>${labelMap[tipo]}${pctText}</span></div>`;
                     });
                     const cbContainer = document.getElementById('dashKpiBlocadosCheckboxes');
                     if (cbContainer) cbContainer.innerHTML = checkboxesHtml;
