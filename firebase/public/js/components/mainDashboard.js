@@ -212,8 +212,7 @@ const mainDashboard = {
         try {
             const monthParam = dates.start.slice(0, 7);
 
-            const [responseBlocados, responseBlocagemStatus] = await Promise.all([
-                app.apiRequest(`/api/labels?status=blocado`),
+            const [responseBlocagemStatus] = await Promise.all([
                 app.apiRequest(`/api/blocagem/status?month=${monthParam}`)
             ]);
 
@@ -243,26 +242,27 @@ const mainDashboard = {
             }
             document.getElementById('dashKpiFluxos').innerText = fluxosPendentes;
 
-            // --- Blocados KPI ---
-            let totalBlocados = 0, blocadosArray = [];
-            if (responseBlocados.ok) {
-                blocadosArray = await responseBlocados.json();
-                totalBlocados = blocadosArray.length;
-            }
-            document.getElementById('dashKpiBlocados').innerText = totalBlocados;
-
-            // --- Blocagem Status ---
+            // --- Blocados KPI & Status ---
+            let totalBlocados = 0;
             try {
                 if (responseBlocagemStatus.ok) {
                     const statusData = await responseBlocagemStatus.json();
                     const previsao = statusData.previsao || {};
+                    const sistema = statusData.sistema || {};
                     const tiposValidos = ['2', '5', '10', 'bloco', 'moedas'];
                     const totalMetas = 5;
-                    const contagemPorTipo = {};
-                    blocadosArray.forEach(b => {
-                        const tipo = String(b.note_type).toLowerCase();
-                        contagemPorTipo[tipo] = (contagemPorTipo[tipo] || 0) + 1;
-                    });
+                    
+                    const contagemPorTipo = {
+                        '2': sistema.tipo_2 || 0,
+                        '5': sistema.tipo_5 || 0,
+                        '10': sistema.tipo_10 || 0,
+                        'bloco': sistema.tipo_bloco || 0,
+                        'moedas': sistema.tipo_moedas || 0,
+                        'moedas_miudas': sistema.tipo_moedas_miudas || 0
+                    };
+                    
+                    totalBlocados = Object.values(contagemPorTipo).reduce((a, b) => a + b, 0);
+                    document.getElementById('dashKpiBlocados').innerText = totalBlocados;
                     let metasAtingidas = 0;
                     let checkboxesHtml = '';
                     const labelMap = { '2': 'Tipo 2', '5': 'Tipo 5', '10': 'Tipo 10', 'bloco': 'Bloco', 'moedas': 'Moedas', 'moedas_miudas': 'Moedas Miúdas' };
