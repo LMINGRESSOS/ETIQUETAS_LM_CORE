@@ -611,8 +611,9 @@ const mainDashboard = {
                             colorStr = 'var(--success-color)';
                         }
                         
-                        html += `<tr>
-                            <td><strong>${app.escapeHtml(s.manager_name || 'Desconhecido')}</strong></td>
+                        const escapedName = app.escapeHtml(s.manager_name || 'Desconhecido');
+                        html += `<tr style="cursor: pointer;" onclick="app.switchTab('blacklist'); setTimeout(() => { const sb = document.getElementById('blacklistSearch'); if(sb) { sb.value = '${escapedName}'; blacklist.filterTable(); } }, 100)">
+                            <td><strong>${escapedName}</strong></td>
                             <td style="text-align: right;">
                                 <div style="font-weight: 600; color: ${colorStr};">${valStr}</div>
                                 <div style="font-size: 0.75rem; color: var(--text-muted);">${text}</div>

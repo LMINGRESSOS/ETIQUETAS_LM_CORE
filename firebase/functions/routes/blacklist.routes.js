@@ -389,7 +389,7 @@ router.get('/stats', async (req, res) => {
 
                 stat.linked_trocos++;
                 const totalEnviado = (a.total_value || 0) + (a.loose_change || 0);
-                const differenceValue = 0 - totalEnviado;
+                const differenceValue = 0; // Pending events have no difference yet
                 stat.net_difference += differenceValue;
 
                 stat.events.push({
