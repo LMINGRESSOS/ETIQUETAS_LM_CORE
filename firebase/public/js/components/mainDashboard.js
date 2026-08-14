@@ -88,12 +88,14 @@ const mainDashboard = {
             // Pequeno delay artificial para dar feedback visual de atualização
             await new Promise(resolve => setTimeout(resolve, 300));
 
+        } catch (error) {
+            console.error("Erro ao carregar dados do dashboard principal", error);
+        } finally {
+            const dashboardView = document.getElementById('dashboardView');
             if (dashboardView) {
                 dashboardView.style.opacity = '1';
                 dashboardView.style.pointerEvents = 'auto';
             }
-        } catch (error) {
-            console.error("Erro ao carregar dados do dashboard principal", error);
         }
     },
 
