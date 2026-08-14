@@ -495,12 +495,7 @@ Grato pela atenção`;
         
         if (p.items && p.items.length > 0) {
             p.items.forEach(item => {
-                const rowId = this.addItemRow();
-                const row = document.getElementById(rowId);
-                if (row) {
-                    row.querySelector('.cal-item-type').value = item.type;
-                    row.querySelector('.cal-item-qty').value = item.qty;
-                }
+                this.addItemRow(item.type, item.qty);
             });
         }
         
