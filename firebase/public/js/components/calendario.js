@@ -481,11 +481,8 @@ Grato pela atenção`;
         if (!p) return;
         
         this.closeCloneModal();
-        this.openCreateModal();
         
-        // Preencher os dados
-        document.getElementById('calendarioModalDate').value = p.date || '';
-        document.getElementById('calendarioModalWithdrawalDate').value = p.withdrawal_date || '';
+        // Preencher APENAS descrição, notas e itens (preservando as datas já selecionadas no modal)
         document.getElementById('calendarioModalDescription').value = p.description ? `${p.description} (Clone)` : '';
         document.getElementById('calendarioModalNotes').value = p.notes || '';
         
