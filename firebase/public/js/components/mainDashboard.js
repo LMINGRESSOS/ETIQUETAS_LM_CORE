@@ -588,18 +588,18 @@ const mainDashboard = {
                 if (resBlack.ok) {
                     const stats = await resBlack.json();
                     
-                    // Sort by replacement_count (descending)
+                    // Sort by total_breakage_value (descending), then linked_trocos
                     stats.sort((a, b) => {
-                        const countDiff = (b.replacement_count || 0) - (a.replacement_count || 0);
-                        if (countDiff !== 0) return countDiff;
-                        return (b.total_replacement_value || 0) - (a.total_replacement_value || 0);
+                        const valDiff = (b.total_breakage_value || 0) - (a.total_breakage_value || 0);
+                        if (valDiff !== 0) return valDiff;
+                        return (b.linked_trocos || 0) - (a.linked_trocos || 0);
                     });
                     
                     let html = '';
                     stats.slice(0, 5).forEach(s => {
-                        const count = s.replacement_count || 0;
-                        const val = s.total_replacement_value || 0;
-                        let text = count > 1 ? `${count} trocos` : `${count} troco`;
+                        const count = s.linked_trocos || 0;
+                        const val = s.total_breakage_value || 0;
+                        let text = count > 1 ? `${count} trocos vinculados` : `${count} troco vinculado`;
                         const valStr = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
                         
                         html += `<tr>
