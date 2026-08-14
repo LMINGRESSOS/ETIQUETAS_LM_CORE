@@ -599,10 +599,15 @@ const mainDashboard = {
                     stats.slice(0, 5).forEach(s => {
                         const count = s.replacement_count || 0;
                         const val = s.total_replacement_value || 0;
-                        let text = count > 1 ? `${count} substituições` : `${count} substituição`;
+                        let text = count > 1 ? `${count} trocos` : `${count} troco`;
+                        const valStr = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
+                        
                         html += `<tr>
                             <td><strong>${app.escapeHtml(s.manager_name || 'Desconhecido')}</strong></td>
-                            <td>${text}</td>
+                            <td style="text-align: right;">
+                                <div style="font-weight: 600; color: var(--danger-color);">${valStr}</div>
+                                <div style="font-size: 0.75rem; color: var(--text-muted);">${text}</div>
+                            </td>
                         </tr>`;
                     });
                     tbBlacklist.innerHTML = html || '<tr><td colspan="2" class="text-center text-muted">Nenhum registro encontrado</td></tr>';
