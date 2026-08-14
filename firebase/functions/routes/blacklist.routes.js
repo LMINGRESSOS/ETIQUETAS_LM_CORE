@@ -340,12 +340,15 @@ router.get('/stats', async (req, res) => {
                     }
                 }
 
+                const differenceValue = desmontadoTotal - assemblyTotal;
+
                 stat.events.push({
                     event_id: eventId,
                     event_name: d.event_name || 'Sem nome',
                     total_enviado: assemblyTotal,
                     total_desmontado: desmontadoTotal,
                     breakage_value: breakageValue,
+                    difference_value: differenceValue,
                     within_tolerance: isWithinTolerance,
                     date: d.created_at
                 });
@@ -383,12 +386,16 @@ router.get('/stats', async (req, res) => {
                 managerEventKeys[key].add(eventKey);
 
                 stat.linked_trocos++;
+                const totalEnviado = (a.total_value || 0) + (a.loose_change || 0);
+                const differenceValue = 0 - totalEnviado;
+
                 stat.events.push({
                     event_id: aEventId,
                     event_name: a.event_name || 'Sem nome',
-                    total_enviado: (a.total_value || 0) + (a.loose_change || 0),
+                    total_enviado: totalEnviado,
                     total_desmontado: 0,
                     breakage_value: 0,
+                    difference_value: differenceValue,
                     date: a.created_at
                 });
             }

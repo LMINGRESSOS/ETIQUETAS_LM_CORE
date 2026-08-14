@@ -79,7 +79,7 @@ const blacklist = {
                                         <th style="padding: 4px 8px; text-align: left;">Evento</th>
                                         <th style="padding: 4px 8px; text-align: right;">Enviado</th>
                                         <th style="padding: 4px 8px; text-align: right;">Desmontado</th>
-                                        <th style="padding: 4px 8px; text-align: right;">Quebra</th>
+                                        <th style="padding: 4px 8px; text-align: right;">Diferença</th>
                                         <th style="padding: 4px 8px; text-align: center;">Tolerância</th>
                                     </tr>
                                 </thead>
@@ -90,11 +90,11 @@ const blacklist = {
                                             <td style="padding: 4px 8px;">${app.escapeHtml(e.event_name)}</td>
                                             <td style="padding: 4px 8px; text-align: right;">R$ ${(e.total_enviado || 0).toFixed(2)}</td>
                                             <td style="padding: 4px 8px; text-align: right;">R$ ${(e.total_desmontado || 0).toFixed(2)}</td>
-                                            <td style="padding: 4px 8px; text-align: right; color: ${e.breakage_value > 0 ? 'var(--error-color)' : 'var(--text-muted)'}; font-weight: ${e.breakage_value > 0 ? '600' : '400'};">
-                                                ${e.breakage_value > 0 ? 'R$ ' + e.breakage_value.toFixed(2) : '-'}
+                                            <td style="padding: 4px 8px; text-align: right; color: ${e.difference_value < 0 ? 'var(--error-color)' : (e.difference_value > 0 ? 'var(--success-color)' : 'var(--text-muted)')}; font-weight: ${e.difference_value !== 0 ? '600' : '400'};">
+                                                ${e.difference_value < 0 ? '-R$ ' + Math.abs(e.difference_value).toFixed(2) : (e.difference_value > 0 ? '+R$ ' + e.difference_value.toFixed(2) : '-')}
                                             </td>
                                             <td style="padding: 4px 8px; text-align: center; font-size: 0.8rem;">
-                                                ${e.breakage_value > 0 ? (e.within_tolerance ? '<span style="color: var(--success-color);">✔ Tolerada</span>' : '<span style="color: var(--error-color);">⚠ Excedeu</span>') : '-'}
+                                                ${e.difference_value < 0 ? (e.within_tolerance ? '<span style="color: var(--success-color);">Tolerada</span>' : '<span style="color: var(--error-color);">Excedeu</span>') : (e.difference_value > 0 ? '<span style="color: var(--primary-color);">Sobra</span>' : '-')}
                                             </td>
                                         </tr>`;
                                     }).join('')}
