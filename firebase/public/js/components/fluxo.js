@@ -129,16 +129,20 @@ const fluxo = {
             if (searchVal && (!item.event_name || !item.event_name.toLowerCase().includes(searchVal))) return false;
 
             const diff = item.diferenca;
-            const isAguardando = !item.is_finalized && item.total_desmontado === 0 && item.total_montado > 0;
+            // Considera aguardando se não finalizou e tem valor montado (independente de já ter alguma desmontagem parcial)
+            const isAguardando = !item.is_finalized && item.total_montado > 0;
             
-            if (isAguardando) countAguardando++;
-            if (diff === 0 && item.total_montado > 0) countZero++;
-            if (diff < 0) countQuebra++;
-            if (diff > 0) countSobra++;
+            if (isAguardando) {
+                countAguardando++;
+            } else {
+                if (diff === 0 && item.total_montado > 0) countZero++;
+                if (diff < 0) countQuebra++;
+                if (diff > 0) countSobra++;
+            }
 
-            if (filterVal === 'positivos' && diff <= 0) return false;
-            if (filterVal === 'negativos' && diff >= 0) return false;
-            if (filterVal === 'zero' && diff !== 0) return false;
+            if (filterVal === 'positivos' && (diff <= 0 || isAguardando)) return false;
+            if (filterVal === 'negativos' && (diff >= 0 || isAguardando)) return false;
+            if (filterVal === 'zero' && (diff !== 0 || isAguardando)) return false;
             if (filterVal === 'aguardando' && !isAguardando) return false;
             return true;
         });
@@ -171,11 +175,21 @@ const fluxo = {
             processedData.forEach(item => {
                 totalMontado += item.total_montado;
                 totalDesmontado += item.total_desmontado;
-                totalDiferenca += item.diferenca;
+                
+                const isAguardando = !item.is_finalized && item.total_montado > 0;
+                let diffColor = '';
+                let diffHtml = '';
 
-                // Diferença: < 0 (Perda = Vermelho), 0 (Empate = Verde), > 0 (Sobra = Azul/Warning)
-                const diffColor = item.diferenca < 0 ? 'color: var(--error-color)' : item.diferenca === 0 ? 'color: var(--success-color)' : 'color: #3498db';
-                const diffIcon = item.diferenca < 0 ? '🔴' : item.diferenca === 0 ? '✅' : '🔵';
+                if (isAguardando) {
+                    diffColor = 'color: var(--warning-color)';
+                    diffHtml = `⏳ Aguardando`;
+                    // Não soma item.diferenca no totalDiferenca porque ainda não sabemos o resultado final
+                } else {
+                    totalDiferenca += item.diferenca;
+                    diffColor = item.diferenca < 0 ? 'color: var(--error-color)' : item.diferenca === 0 ? 'color: var(--success-color)' : 'color: #3498db';
+                    const diffIcon = item.diferenca < 0 ? '🔴' : item.diferenca === 0 ? '✅' : '🔵';
+                    diffHtml = `${diffIcon} ${this.formatCurrency(item.diferenca)}`;
+                }
 
                 // Observação (clicável para edição)
                 const obsText = item.observacao ? item.observacao : 'Adicionar...';
@@ -201,7 +215,7 @@ const fluxo = {
                         <td style="word-break: break-word;"><strong>${item.event_name}</strong></td>
                         <td style="text-align: right; color: var(--primary-color); white-space: nowrap;"><strong>${this.formatCurrency(item.total_montado)}</strong></td>
                         <td style="text-align: right; color: var(--success-color); white-space: nowrap;"><strong>${this.formatCurrency(item.total_desmontado)}</strong></td>
-                        <td style="text-align: right; font-weight: bold; white-space: nowrap; ${diffColor}">${diffIcon} ${this.formatCurrency(item.diferenca)}</td>
+                        <td style="text-align: right; font-weight: bold; white-space: nowrap; ${diffColor}">${diffHtml}</td>
                         <td style="text-align: center; word-break: break-word;">${obsHtml}${justHtml}</td>
                     </tr>
                 `;

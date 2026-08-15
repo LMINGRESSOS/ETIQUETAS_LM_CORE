@@ -989,14 +989,20 @@ const desmontagem = {
 
         this.eventName = eventName;
         this.eventId = eventId || null;
+        this.totalDesmontadoAnterior = 0;
 
-        if ((!this.activeManagerIds || this.activeManagerIds.length === 0) && this.fluxoData) {
+        if (this.fluxoData) {
             const evtInfo = this.fluxoData.find(e => 
                 (e.event_id && String(e.event_id) === String(this.eventId)) || 
                 (e.event_name && e.event_name.trim().toLowerCase() === String(this.eventName).trim().toLowerCase())
             );
-            if (evtInfo && evtInfo.manager_ids) {
-                this.activeManagerIds = evtInfo.manager_ids.map(id => String(id));
+            if (evtInfo) {
+                this.totalDesmontadoAnterior = parseFloat(evtInfo.total_desmontado) || 0;
+                if (!this.activeManagerIds || this.activeManagerIds.length === 0) {
+                    if (evtInfo.manager_ids) {
+                        this.activeManagerIds = evtInfo.manager_ids.map(id => String(id));
+                    }
+                }
             }
         }
 
@@ -1656,7 +1662,12 @@ const desmontagem = {
 
     updateTable() {
         const looseTotal = this.getLooseChangeTotal();
-        const finalTotal = this.totalValue + looseTotal;
+        const currentSessionTotal = this.totalValue + looseTotal;
+        
+        let projectedFinalTotal = (this.totalDesmontadoAnterior || 0) + currentSessionTotal;
+        if (this.editingId) {
+            projectedFinalTotal -= (this.editingOriginalValue || 0);
+        }
 
         let montadoTotalValue = 0;
         if (this.eventName && this.loadedAssemblies) {
@@ -1675,19 +1686,19 @@ const desmontagem = {
         let goalReached = false;
         const desmontagemTotalEl = document.getElementById('desmontagemTotalValue');
         if (desmontagemTotalEl) {
-            desmontagemTotalEl.textContent = dashboard.formatCurrency(finalTotal);
+            desmontagemTotalEl.textContent = dashboard.formatCurrency(projectedFinalTotal);
             if (montadoTotalValue > 0) {
-                if (finalTotal < montadoTotalValue) {
+                if (projectedFinalTotal < montadoTotalValue) {
                     desmontagemTotalEl.style.color = 'var(--error-color)'; // Vermelho (abaixo)
-                } else if (finalTotal === montadoTotalValue) {
+                } else if (projectedFinalTotal === montadoTotalValue) {
                     desmontagemTotalEl.style.color = 'var(--success-color)'; // Verde (igual)
                 } else {
                     desmontagemTotalEl.style.color = 'var(--warning-color)'; // Amarelo (ultrapassou)
                 }
                 
                 // Dispara o prompt se atingir o montado e ainda não tiver perguntado para este valor exato
-                if (finalTotal >= montadoTotalValue && finalTotal !== this.promptedConclusionTotal) {
-                    this.promptedConclusionTotal = finalTotal;
+                if (projectedFinalTotal >= montadoTotalValue && projectedFinalTotal !== this.promptedConclusionTotal) {
+                    this.promptedConclusionTotal = projectedFinalTotal;
                     goalReached = true;
                     setTimeout(() => {
                         if (confirm('O valor desmontado atingiu o total financeiro montado!\n\nDeseja concluir a desmontagem agora?')) {
@@ -1707,9 +1718,9 @@ const desmontagem = {
 
         const diferencaTotalEl = document.getElementById('desmontagemDiferencaTotal');
         if (diferencaTotalEl) {
-            const diffValue = finalTotal - montadoTotalValue;
+            const diffValue = projectedFinalTotal - montadoTotalValue;
             diferencaTotalEl.textContent = dashboard.formatCurrency(diffValue);
-            if (montadoTotalValue === 0 && finalTotal === 0) {
+            if (montadoTotalValue === 0 && projectedFinalTotal === 0) {
                 diferencaTotalEl.style.color = 'var(--text-color)';
             } else if (diffValue < 0) {
                 diferencaTotalEl.style.color = 'var(--error-color)'; // Vermelho
@@ -2142,6 +2153,27 @@ const desmontagem = {
                 this.eventName = d.event_name;
                 this.eventId = d.event_id || null;
                 this.editingOriginalValue = parseFloat(d.total_value) || 0;
+                
+                this.totalDesmontadoAnterior = 0;
+                try {
+                    const dt = new Date();
+                    dt.setDate(dt.getDate() - 15);
+                    const startDate = dt.toISOString().split('T')[0];
+                    const endDate = new Date().toISOString().split('T')[0];
+                    const res = await app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}`);
+                    if (res.ok) {
+                        this.fluxoData = await res.json();
+                        const evtInfo = this.fluxoData.find(e => 
+                            (e.event_id && String(e.event_id) === String(this.eventId)) || 
+                            (e.event_name && e.event_name.trim().toLowerCase() === String(this.eventName).trim().toLowerCase())
+                        );
+                        if (evtInfo) {
+                            this.totalDesmontadoAnterior = parseFloat(evtInfo.total_desmontado) || 0;
+                        }
+                    }
+                } catch (e) {
+                    console.error('Erro ao carregar dados do fluxo na edição:', e);
+                }
                 
                 try {
                     // Usar scanned_labels_data (enriquecido pela API com note_type e code)

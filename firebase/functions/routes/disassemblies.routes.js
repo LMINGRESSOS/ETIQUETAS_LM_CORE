@@ -8,6 +8,8 @@ router.use(authService.authMiddleware.bind(authService));
 
 
 // Verificar se um evento já foi finalizado
+
+
 router.get('/check-finalized', async (req, res) => {
     try {
         const { event_name } = req.query;
@@ -484,15 +486,28 @@ router.put('/:id', async (req, res) => {
         // --- Autorização ---
         // Removido: Qualquer usuário pode editar/concluir uma desmontagem
 
-        const scannedLabelsJson = JSON.stringify(scanned_labels);
+        // Buscar registro existente para merge
+        const existingRecord = await db.get(`SELECT total_value, loose_change, scanned_labels FROM disassemblies WHERE id = ?`, [id]);
+        if (!existingRecord) return res.status(404).json({ error: 'Desmontagem não encontrada' });
+
+        let existingLabels = [];
+        try {
+            existingLabels = JSON.parse(existingRecord.scanned_labels) || [];
+        } catch(e) {}
+        
+        const mergedLabels = [...existingLabels, ...scanned_labels];
+        const mergedLabelsJson = JSON.stringify(mergedLabels);
+
+        const newTotalValue = (parseFloat(existingRecord.total_value) || 0) + parseFloat(total_value);
         const looseChangeVal = parseFloat(loose_change) || 0;
+        const newLooseChange = (parseFloat(existingRecord.loose_change) || 0) + looseChangeVal;
         const managerIdsJson = manager_ids && manager_ids.length > 0 ? JSON.stringify(manager_ids) : null;
 
         await db.run(
             `UPDATE disassemblies 
              SET event_id = COALESCE(?, event_id), event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, breakage_value = ?, within_tolerance = ?, created_by = ? 
              WHERE id = ?`,
-            [event_id || null, event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id, id]
+            [event_id || null, event_name, newTotalValue, newLooseChange, mergedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id, id]
         );
 
         // Registrar log de auditoria
