@@ -191,9 +191,22 @@ router.get('/', async (req, res) => {
         for (const [key, d] of Object.entries(desmontagensGrouped)) {
             // Try to find matching montagem entry
             let targetKey = key;
-            if (!fluxoMap[key] && d.event_id) {
-                // If no direct match, the disassembly has an event_id that might match a montagem
-                const matchingMontagem = Object.entries(fluxoMap).find(([k, v]) => v.event_id && v.event_id === d.event_id);
+            if (!fluxoMap[key]) {
+                let matchingMontagem = null;
+                
+                // If disassembly has event_id, try to find a montagem with the same event_id
+                if (d.event_id) {
+                    matchingMontagem = Object.entries(fluxoMap).find(([k, v]) => v.event_id === d.event_id);
+                }
+                
+                // If still not found, try to find a montagem with the exact same event_name
+                if (!matchingMontagem && d.event_name) {
+                    const cleanName = d.event_name.trim().toLowerCase();
+                    matchingMontagem = Object.entries(fluxoMap).find(([k, v]) => 
+                        (v.event_name || '').trim().toLowerCase() === cleanName
+                    );
+                }
+                
                 if (matchingMontagem) targetKey = matchingMontagem[0];
             }
 
