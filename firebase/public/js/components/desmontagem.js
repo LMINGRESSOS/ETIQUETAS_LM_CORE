@@ -442,7 +442,7 @@ const desmontagem = {
                     </td>
                     <td style="text-align: center;">${labelCount}</td>
                     <td style="text-align: center;">${d.created_by_username || '-'}</td>
-                    <td style="text-align: center; color: ${borderColor}; font-weight: bold;">${dashboard.formatCurrency(d.total_value_montado || parseFloat(d.total_value) || 0)}</td>
+                    <td style="text-align: center; color: ${borderColor}; font-weight: bold;">${dashboard.formatCurrency(parseFloat(d.total_value) || 0)}</td>
                     <td style="text-align: center;">${statusLabel}</td>
                     <td style="text-align: center; white-space: nowrap;">
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); desmontagem.toggleDisassemblyExpand(event, ${d.id})" title="Detalhamento"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; transition: transform 0.2s; ${isExpanded ? 'transform: rotate(180deg);' : ''}"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
@@ -760,9 +760,9 @@ const desmontagem = {
                 (evt.event_name && evt.event_name === selectedEventIdOrName)
             );
             if (eventInfo && eventInfo.manager_ids && eventInfo.manager_ids.length > 0) {
-                this.populateManagersSelect('desmontagemEventManagers', eventInfo.manager_ids);
+                this.populateManagersSelect('desmontagemActiveManagers', eventInfo.manager_ids);
             } else {
-                this.populateManagersSelect('desmontagemEventManagers', []);
+                this.populateManagersSelect('desmontagemActiveManagers', []);
             }
         };
     },
