@@ -459,7 +459,7 @@ const desmontagem = {
 
                 // --- 📊 Detalhamento de Desmontagem ---
                 const fluxoMatch = this.fluxoData ? this.fluxoData.find(f => (f.event_id && d.event_id) ? f.event_id === d.event_id : f.event_name === d.event_name) : null;
-                const totalMontadoHistorico = fluxoMatch ? (parseFloat(fluxoMatch.total_montado) || parseFloat(fluxoMatch.total_value) || 0) : (parseFloat(d.total_value) || 0);
+                const totalMontadoHistorico = fluxoMatch ? (parseFloat(fluxoMatch.total_montado) || parseFloat(fluxoMatch.total_value) || 0) : (parseFloat(d.total_value_montado) || parseFloat(d.total_value) || 0);
                 const divisor = totalMontadoHistorico > 0 ? totalMontadoHistorico : 1;
 
                 let sumLidas = 0, sumNovas = 0, sumConsumidas = 0;
