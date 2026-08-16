@@ -490,17 +490,10 @@ router.put('/:id', async (req, res) => {
         const existingRecord = await db.get(`SELECT total_value, loose_change, scanned_labels FROM disassemblies WHERE id = ?`, [id]);
         if (!existingRecord) return res.status(404).json({ error: 'Desmontagem não encontrada' });
 
-        let existingLabels = [];
-        try {
-            existingLabels = JSON.parse(existingRecord.scanned_labels) || [];
-        } catch(e) {}
-        
-        const mergedLabels = [...existingLabels, ...scanned_labels];
-        const mergedLabelsJson = JSON.stringify(mergedLabels);
-
-        const newTotalValue = (parseFloat(existingRecord.total_value) || 0) + parseFloat(total_value);
+        const mergedLabelsJson = JSON.stringify(scanned_labels);
+        const newTotalValue = parseFloat(total_value);
         const looseChangeVal = parseFloat(loose_change) || 0;
-        const newLooseChange = (parseFloat(existingRecord.loose_change) || 0) + looseChangeVal;
+        const newLooseChange = looseChangeVal;
         const managerIdsJson = manager_ids && manager_ids.length > 0 ? JSON.stringify(manager_ids) : null;
 
         await db.run(

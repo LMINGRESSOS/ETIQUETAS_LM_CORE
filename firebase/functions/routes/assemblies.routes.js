@@ -151,15 +151,8 @@ router.put('/:id', async (req, res) => {
         const existingRecord = await db.get(`SELECT total_value, loose_change, scanned_labels FROM assemblies WHERE id = ?`, [id]);
         if (!existingRecord) return res.status(404).json({ error: 'Montagem não encontrada' });
 
-        let existingLabels = [];
-        try {
-            existingLabels = JSON.parse(existingRecord.scanned_labels) || [];
-        } catch(e) {}
-        
-        const mergedLabels = [...existingLabels, ...scanned_labels];
-        const scannedLabelsJson = JSON.stringify(mergedLabels);
-
-        const newTotalValue = (parseFloat(existingRecord.total_value) || 0) + parseFloat(total_value);
+        const scannedLabelsJson = JSON.stringify(scanned_labels);
+        const newTotalValue = parseFloat(total_value);
         const boxes = box_count || 0;
         const boxDataJson = box_data ? JSON.stringify(box_data) : '[]';
         const looseChangeVal = parseFloat(loose_change) || 0;
