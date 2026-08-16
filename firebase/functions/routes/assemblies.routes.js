@@ -3,8 +3,82 @@ const router = express.Router();
 const authService = require('../auth');
 const db = require('../database');
 
-// Todas as rotas requerem autenticaÃ§Ã£o
+// Todas as rotas requerem autenticação
 router.use(authService.authMiddleware.bind(authService));
+
+// TEMPORARY ENDPOINT TO FIX PHANTOMS
+router.post('/fix_phantoms', async (req, res) => {
+    function getLabelValue(type) {
+        if (!type) return 0;
+        type = String(type).toLowerCase();
+        if (type === '2') return 200;
+        if (type === '5' || type === '10') return 300;
+        if (type === 'bloco') return 250;
+        if (type === 'moedas' || type === 'moeda') return 50;
+        if (type === 'moedas_miudas' || type === 'moedas miudas') return 10;
+        return 0;
+    }
+
+    try {
+        const labels = await db.all('SELECT id, note_type FROM labels');
+        const labelMap = {};
+        labels.forEach(l => labelMap[Number(l.id)] = l.note_type);
+        
+        const assemblies = await db.all('SELECT * FROM assemblies');
+        let fixedCount = 0;
+        let anomalies = [];
+        
+        for (let a of assemblies) {
+            if (a.event_name && a.event_name.includes('CAVIL')) continue;
+            
+            let scannedData = [];
+            try { scannedData = JSON.parse(a.scanned_labels); } catch(e) {}
+            
+            if (a.event_name === '1 ANO COMITIVA') {
+                const newScanned = scannedData.filter(lbl => {
+                    const id = typeof lbl === 'object' ? lbl.id : lbl;
+                    return Number(id) !== 1004;
+                });
+                
+                let newCalc = 0;
+                newScanned.forEach(lbl => {
+                    const id = typeof lbl === 'object' ? lbl.id : lbl;
+                    const type = typeof lbl === 'object' && lbl.note_type ? lbl.note_type : labelMap[id];
+                    newCalc += getLabelValue(type);
+                });
+                newCalc += parseFloat(a.loose_change || 0);
+                
+                if (newCalc !== parseFloat(a.total_value) || scannedData.length !== newScanned.length) {
+                    await db.run('UPDATE assemblies SET total_value = ?, scanned_labels = ? WHERE id = ?', [newCalc, JSON.stringify(newScanned), a.id]);
+                    fixedCount++;
+                    anomalies.push({ event: a.event_name, newCalc });
+                }
+                continue;
+            }
+            
+            if (!scannedData || scannedData.length === 0) continue;
+            
+            let calculatedTotal = 0;
+            scannedData.forEach(lbl => {
+                const id = typeof lbl === 'object' ? lbl.id : lbl;
+                const type = typeof lbl === 'object' && lbl.note_type ? lbl.note_type : labelMap[id];
+                calculatedTotal += getLabelValue(type);
+            });
+            calculatedTotal += parseFloat(a.loose_change || 0);
+            
+            const currentTotal = parseFloat(a.total_value || 0);
+            if (calculatedTotal !== currentTotal) {
+                await db.run('UPDATE assemblies SET total_value = ? WHERE id = ?', [calculatedTotal, a.id]);
+                fixedCount++;
+                anomalies.push({ event: a.event_name, currentTotal, calculatedTotal });
+            }
+        }
+        
+        res.json({ message: 'Fix mismatches completo', fixedCount, anomalies });
+    } catch(e) {
+        res.status(500).json({ error: e.message });
+    }
+});
 
 // Salvar uma montagem
 router.post('/', async (req, res) => {
@@ -73,7 +147,19 @@ router.put('/:id', async (req, res) => {
         // --- AutorizaÃ§Ã£o ---
         // Removido: Qualquer usuÃ¡rio pode editar/concluir uma montagem (ex: previsÃ£o feita por outro)
 
-        const scannedLabelsJson = JSON.stringify(scanned_labels);
+        // Buscar registro existente para merge
+        const existingRecord = await db.get(`SELECT total_value, loose_change, scanned_labels FROM assemblies WHERE id = ?`, [id]);
+        if (!existingRecord) return res.status(404).json({ error: 'Montagem não encontrada' });
+
+        let existingLabels = [];
+        try {
+            existingLabels = JSON.parse(existingRecord.scanned_labels) || [];
+        } catch(e) {}
+        
+        const mergedLabels = [...existingLabels, ...scanned_labels];
+        const scannedLabelsJson = JSON.stringify(mergedLabels);
+
+        const newTotalValue = (parseFloat(existingRecord.total_value) || 0) + parseFloat(total_value);
         const boxes = box_count || 0;
         const boxDataJson = box_data ? JSON.stringify(box_data) : '[]';
         const looseChangeVal = parseFloat(loose_change) || 0;
@@ -86,7 +172,7 @@ router.put('/:id', async (req, res) => {
             `UPDATE assemblies 
              SET event_id = ?, event_name = ?, total_value = ?, scanned_labels = ?, box_count = ?, box_data = ?, loose_change = ?, client_id = ?, client_name = ?, event_parameters = ?, created_by = ?, status = ?
              WHERE id = ?`,
-            [event_id || null, event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, clientId, clientName, eventParamsJson, req.user.id, assemblyStatus, id]
+            [event_id || null, event_name, newTotalValue, scannedLabelsJson, boxes, boxDataJson, looseChangeVal, clientId, clientName, eventParamsJson, req.user.id, assemblyStatus, id]
         );
 
         // Registrar log de auditoria
