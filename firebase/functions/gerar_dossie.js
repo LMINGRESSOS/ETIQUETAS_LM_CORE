@@ -93,6 +93,7 @@ async function run() {
                 report.push({
                     event_name: d.event_name,
                     event_id: d.event_id,
+                    event_date: d.created_at || a.created_at || null,
                     montagem_id: a.id,
                     desmontagem_id: d.id,
                     montagem_total: aTotal,

@@ -1,7 +1,7 @@
 const fluxo = {
     data: [],
-    sortColumn: 'event_name',
-    sortDirection: 'asc',
+    sortColumn: 'last_updated',
+    sortDirection: 'desc',
     initialized: false,
 
     async load() {
@@ -108,7 +108,7 @@ const fluxo = {
         let html = '';
         
         // Reset sort icons
-        ['event_name', 'total_montado', 'total_desmontado', 'diferenca'].forEach(col => {
+        ['last_updated', 'event_name', 'total_montado', 'total_desmontado', 'diferenca'].forEach(col => {
             const el = document.getElementById(`fluxoSortIcon_${col}`);
             if (el) el.innerHTML = '';
         });
@@ -162,6 +162,10 @@ const fluxo = {
                 if (valA < valB) return this.sortDirection === 'asc' ? -1 : 1;
                 if (valA > valB) return this.sortDirection === 'asc' ? 1 : -1;
                 return 0;
+            } else if (this.sortColumn === 'last_updated') {
+                const dateA = new Date(valA || 0).getTime();
+                const dateB = new Date(valB || 0).getTime();
+                return this.sortDirection === 'asc' ? dateA - dateB : dateB - dateA;
             } else {
                 valA = Number(valA) || 0;
                 valB = Number(valB) || 0;
@@ -212,6 +216,7 @@ const fluxo = {
 
                 html += `
                     <tr>
+                        <td style="white-space: nowrap; font-size: 0.85rem; color: var(--text-muted); text-align: center;">${item.last_updated ? new Date(item.last_updated).toLocaleDateString('pt-BR') : '-'}</td>
                         <td style="word-break: break-word;"><strong>${item.event_name}</strong></td>
                         <td style="text-align: right; color: var(--primary-color); white-space: nowrap;"><strong>${this.formatCurrency(item.total_montado)}</strong></td>
                         <td style="text-align: right; color: var(--success-color); white-space: nowrap;"><strong>${this.formatCurrency(item.total_desmontado)}</strong></td>

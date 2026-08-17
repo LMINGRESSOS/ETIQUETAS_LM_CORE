@@ -23,13 +23,18 @@ Abaixo está o detalhamento de cada evento com divergência significativa (acima
 // Filtrar diferenças > 50 (ignorar micro diferenças de centavos ou moedas pequenas por questões de ruído no relatório final)
 const significant = data.filter(d => Math.abs(d.difference) >= 50);
 
-significant.sort((a, b) => Math.abs(b.difference) - Math.abs(a.difference));
+significant.sort((a, b) => {
+    const dateA = new Date(a.event_date || 0).getTime();
+    const dateB = new Date(b.event_date || 0).getTime();
+    return dateB - dateA; // Ordenar por data decrescente (mais recentes primeiro)
+});
 
 for (let d of significant) {
     const diffType = d.difference < 0 ? 'Falta / Quebra' : 'Sobra / Excedente';
     const color = d.difference < 0 ? '🔴' : '🟢';
     
     md += `### ${color} Evento: ${d.event_name}\n`;
+    md += `- **Data do Registro:** ${d.event_date ? new Date(d.event_date).toLocaleString('pt-BR') : 'Desconhecida'}\n`;
     md += `- **Valor Montado (Esperado):** R$ ${d.montagem_total}\n`;
     md += `- **Valor Desmontado (Atual):** R$ ${d.desmontagem_actual}\n`;
     md += `- **Diferença:** R$ ${d.difference} (${diffType})\n`;
