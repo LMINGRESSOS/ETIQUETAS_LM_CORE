@@ -122,10 +122,17 @@ router.get('/', async (req, res) => {
              if (m.client_name && !montagensGrouped[key].client_name) montagensGrouped[key].client_name = m.client_name;
              
              let mIdsRaw = m.manager_ids;
+             let mEventDate = null;
              if (!mIdsRaw && m.event_parameters) {
                  try {
                      const params = typeof m.event_parameters === 'string' ? JSON.parse(m.event_parameters) : m.event_parameters;
                      if (params.manager_ids) mIdsRaw = JSON.stringify(params.manager_ids);
+                     if (params.event_date) mEventDate = params.event_date;
+                 } catch(e) {}
+             } else if (m.event_parameters) {
+                 try {
+                     const params = typeof m.event_parameters === 'string' ? JSON.parse(m.event_parameters) : m.event_parameters;
+                     if (params.event_date) mEventDate = params.event_date;
                  } catch(e) {}
              }
              if (mIdsRaw && montagensGrouped[key].manager_ids.length === 0) {
@@ -137,8 +144,18 @@ router.get('/', async (req, res) => {
                  } catch(e) {}
              }
 
-             if (m.created_at && (!montagensGrouped[key].last_updated || new Date(m.created_at) > new Date(montagensGrouped[key].last_updated))) {
-                 montagensGrouped[key].last_updated = m.created_at;
+             // Prioriza a data informada no parâmetro do evento (YYYY-MM-DD), senão usa a data de criação
+             let effectiveDate = m.created_at;
+             if (mEventDate) {
+                 // Converte 'YYYY-MM-DD' para timestamp ISO para ficar compatível com a ordenação
+                 const parts = mEventDate.split('-');
+                 if (parts.length === 3) {
+                     effectiveDate = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]), 12, 0, 0).toISOString();
+                 }
+             }
+
+             if (effectiveDate && (!montagensGrouped[key].last_updated || new Date(effectiveDate) > new Date(montagensGrouped[key].last_updated))) {
+                 montagensGrouped[key].last_updated = effectiveDate;
              }
         }
 
