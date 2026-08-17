@@ -433,7 +433,7 @@ const desmontagem = {
             }
 
             html += `
-                <tr style="cursor: pointer; background: linear-gradient(90deg, ${gradientColor} 0%, transparent 100%); border-left: 4px solid ${borderColor};" onclick="desmontagem.toggleDisassemblyExpand(event, ${d.id})">
+                <tr style="cursor: pointer; background: linear-gradient(90deg, ${gradientColor} 0%, transparent 100%); border-left: 4px solid ${borderColor};" onclick="desmontagem.toggleDisassemblyExpand(event, '${d.id}')">
                     <td style="text-align: center;">${formatEventDate(d)}</td>
                     <td style="text-align: center;">
                         <strong>${d.event_name}</strong><br>
@@ -445,7 +445,7 @@ const desmontagem = {
                     <td style="text-align: center; color: ${borderColor}; font-weight: bold;">${dashboard.formatCurrency(parseFloat(d.total_value) || 0)}</td>
                     <td style="text-align: center;">${statusLabel}</td>
                     <td style="text-align: center; white-space: nowrap;">
-                        <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); desmontagem.toggleDisassemblyExpand(event, ${d.id})" title="Detalhamento"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; transition: transform 0.2s; ${isExpanded ? 'transform: rotate(180deg);' : ''}"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+                        <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); desmontagem.toggleDisassemblyExpand(event, '${d.id}')" title="Detalhamento"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; transition: transform 0.2s; ${isExpanded ? 'transform: rotate(180deg);' : ''}"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
 
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); desmontagem.editDisassembly('${d.id}')" title="Editar Desmontagem"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg></button>
                         <button class="btn btn-error" style="padding: 0.3rem;" onclick="event.stopPropagation(); desmontagem.deleteDisassembly('${d.id}')" title="Excluir Desmontagem"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg></button>
@@ -574,18 +574,19 @@ const desmontagem = {
             this.renderHistory();
         } else {
             this.expandedDisassemblies.add(id);
+            // Renderiza imediatamente para expandir
+            this.renderHistory();
+
             // Se as etiquetas não estiverem cacheadas no dashboard, busca primeiro para não exibir "Desconhecido"
             if (!dashboard.data || dashboard.data.length === 0) {
                 app.apiRequest('/api/labels').then(res => res.json()).then(data => {
                     dashboard.data = data;
-                    this.renderHistory();
+                    if (this.expandedDisassemblies.has(id)) this.renderHistory();
                 }).catch(e => {
                     console.error("Erro ao carregar etiquetas para expandir:", e);
-                    this.renderHistory();
                 });
-                return; // Aguarda a busca terminar para renderizar
+                return; 
             }
-            this.renderHistory();
         }
     },
 
