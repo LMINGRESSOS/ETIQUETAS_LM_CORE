@@ -150,17 +150,19 @@ const montagem = {
         if (e && e.target && e.target.closest('button')) return; // Ignore if clicked on a button inside row
         id = String(id);
         
-        // Na versão mobile (celular/tablet), clicar no troco abre a câmera diretamente
+        const a = this.historyData.find(x => String(x.id) === String(id));
+        const isConcluded = a && (a.status === 'concluido' || a.status === 'desmontado');
+
+        // Na versão mobile (celular/tablet), clicar no troco abre a câmera diretamente, exceto se concluído
         const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) && 
                          window.innerWidth <= 800;
                          
-        if (isMobile) {
+        if (isMobile && !isConcluded) {
             return this.openPhotoUpload(id);
         }
 
-        // Se o troco ainda não recebeu nenhuma etiqueta, clicar abre direto para montagem
-        const a = this.historyData.find(x => String(x.id) === String(id));
-        if (a) {
+        // Se o troco ainda não recebeu nenhuma etiqueta, clicar abre direto para montagem, exceto se concluído
+        if (a && !isConcluded) {
             try {
                 const labelIds = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
                 if (labelIds.length === 0) {
@@ -169,23 +171,8 @@ const montagem = {
             } catch(err) {}
         }
 
-        if (this.expandedAssemblies.has(id)) {
-            this.expandedAssemblies.delete(id);
-            delete this.assemblyBoxFilter[id];
-            this.renderAssemblies();
-        } else {
-            this.expandedAssemblies.add(id);
-            this.renderAssemblies(); // Render immediately to expand
-            // Carregar fotos ao expandir (se ainda não estiver no cache)
-            if (!this.photosCache[id]) {
-                this._loadPhotos(id).then(() => {
-                    if (this.expandedAssemblies.has(id)) {
-                        this.renderAssemblies();
-                    }
-                });
-            }
-        }
-        this._updateFilterUI();
+        // Caso contrário, abre os detalhes delegando para a função correta
+        return this.expandAssemblyDetails(id);
     },
 
     // Expand direto sem redirect mobile (botão dedicado "Ver Detalhes")
@@ -601,7 +588,7 @@ const montagem = {
                     <td style="text-align: center;">${totalValueHtml}</td>
                     <td style="text-align: center;">${statusHtml}</td>
                     <td style="text-align: center; white-space: nowrap;">
-                        <button class="btn btn-info" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.expandAssemblyDetails('${a.id}')" title="Ver Detalhes"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+                        <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.expandAssemblyDetails('${a.id}')" title="Ver Detalhes"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; transition: transform 0.2s; ${isExpanded ? 'transform: rotate(180deg);' : ''}"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.openPhotoUpload('${a.id}')" title="Enviar Foto"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg></button>
                         <button class="btn ${isParcial ? 'btn-primary' : 'btn-secondary'}" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.editAssembly('${a.id}')" title="${editBtnTitle}">${editBtnIcon}</button>
                         <button class="btn btn-secondary" style="padding: 0.3rem; margin-right: 0.25rem;" onclick="event.stopPropagation(); montagem.reprintTotalLabels('${a.id}')" title="Reimprimir Etiquetas de Total"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg></button>
