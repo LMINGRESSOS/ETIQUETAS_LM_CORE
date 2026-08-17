@@ -1102,6 +1102,9 @@ const montagem = {
                     let actualIds = labelIds.map(lid => typeof lid === 'object' && lid !== null ? lid.id : lid).filter(id => id !== null && id !== undefined && String(id).trim() !== '');
                     let allLabels = [];
                     
+                    this.totalValue = Math.max(0, parseFloat(a.total_value || 0) - parseFloat(a.loose_change || 0));
+                    this.scannedLabels = [];
+                    
                     if (actualIds.length > 0) {
                         const labelsRes = await app.apiRequest(`/api/labels?ids=${actualIds.join(',')}`);
                         if (labelsRes.ok) {
