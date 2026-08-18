@@ -14,7 +14,7 @@ const mainDashboard = {
     },
 
     getDatesFromFilter() {
-        const filter = document.getElementById('dashDateFilter') ? document.getElementById('dashDateFilter').value : 'semana';
+        const filter = document.getElementById('dashDateFilter') ? document.getElementById('dashDateFilter').value : '7dias';
         const today = new Date();
         let startDate = new Date();
         let endDate = new Date();
