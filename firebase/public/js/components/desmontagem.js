@@ -376,7 +376,10 @@ const desmontagem = {
 
         displayData.forEach(d => {
             let labelIds = [];
-            try { labelIds = d.scanned_labels ? JSON.parse(d.scanned_labels) : []; } catch(e) {}
+            try { 
+                const parsed = d.scanned_labels ? JSON.parse(d.scanned_labels) : [];
+                labelIds = Array.isArray(parsed) ? parsed : [];
+            } catch(e) {}
             const labelCount = labelIds.length;
             const isExpanded = this.expandedDisassemblies.has(String(d.id));
             const statusBadge = '<span style="color: var(--warning-color); font-weight: 600;">⏳ Aguardando Desmontagem</span>';
@@ -613,6 +616,7 @@ const desmontagem = {
 
     _buildLabelList(labelIds, labelDataArray, allLabels) {
         const items = [];
+        if (!Array.isArray(labelIds)) labelIds = [];
         labelIds.forEach(lid => {
             const actualId = typeof lid === 'object' && lid !== null ? lid.id : lid;
 
