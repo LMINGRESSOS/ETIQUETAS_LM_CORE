@@ -454,6 +454,8 @@ const desmontagem = {
             `;
 
             if (isExpanded) {
+              try {
+                console.log('[DESM-RENDER] Rendering expanded for id:', d.id);
                 const labelDataArray = d.scanned_labels_data || [];
                 const allItems = this._buildLabelList(labelIds, labelDataArray, allLabels);
 
@@ -556,6 +558,9 @@ const desmontagem = {
                         `;
                     });
                 }
+              } catch(renderErr) {
+                console.error('[DESM-RENDER] ERRO ao renderizar expandido para id:', d.id, renderErr);
+              }
             }
         });
         tbody.innerHTML = html;
@@ -569,32 +574,40 @@ const desmontagem = {
     },
 
     toggleDisassemblyExpand(event, id) {
+        console.log('[DESM-TOGGLE] called with event=', event, 'id=', id);
         id = String(id);
-        if (event) {
-            const target = event.target;
-            if (target && target.closest && (target.closest('button') || target.closest('a') || target.closest('input'))) {
+        
+        // Se event vier da row (<tr>), ignorar cliques em botões internos (editar, excluir, etc.)
+        // Mas NÃO ignorar quando event é null (vem do botão de detalhes)
+        if (event && event.target) {
+            const clickedBtn = event.target.closest ? event.target.closest('button') : null;
+            if (clickedBtn) {
+                console.log('[DESM-TOGGLE] Ignorando clique em botão interno');
                 return;
             }
         }
 
+        console.log('[DESM-TOGGLE] expandedDisassemblies antes:', [...this.expandedDisassemblies]);
+        
         if (this.expandedDisassemblies.has(id)) {
             this.expandedDisassemblies.delete(id);
-            this.renderHistory();
+            console.log('[DESM-TOGGLE] Collapsed id:', id);
         } else {
             this.expandedDisassemblies.add(id);
-            // Renderiza imediatamente para expandir
-            this.renderHistory();
+            console.log('[DESM-TOGGLE] Expanded id:', id);
+        }
+        
+        console.log('[DESM-TOGGLE] expandedDisassemblies depois:', [...this.expandedDisassemblies]);
+        this.renderHistory();
 
-            // Se as etiquetas não estiverem cacheadas no dashboard, busca primeiro para não exibir "Desconhecido"
-            if (!dashboard.data || dashboard.data.length === 0) {
-                app.apiRequest('/api/labels').then(res => res.json()).then(data => {
-                    dashboard.data = data;
-                    if (this.expandedDisassemblies.has(id)) this.renderHistory();
-                }).catch(e => {
-                    console.error("Erro ao carregar etiquetas para expandir:", e);
-                });
-                return; 
-            }
+        // Se as etiquetas não estiverem cacheadas no dashboard, busca
+        if (this.expandedDisassemblies.has(id) && (!dashboard.data || dashboard.data.length === 0)) {
+            app.apiRequest('/api/labels').then(res => res.json()).then(data => {
+                dashboard.data = data;
+                if (this.expandedDisassemblies.has(id)) this.renderHistory();
+            }).catch(e => {
+                console.error("[DESM-TOGGLE] Erro ao carregar etiquetas:", e);
+            });
         }
     },
 
