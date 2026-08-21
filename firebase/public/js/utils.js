@@ -326,6 +326,28 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
         filterDropdown();
         dropdown.style.display = 'block';
     };
+
+    input.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const term = input.value.trim().toLowerCase();
+            const unselected = managers.filter(m => !container.getSelectedIds().some(sid => String(sid) === String(m.id)));
+            const filtered = unselected.filter(m => m.name.toLowerCase().includes(term));
+            if (filtered.length > 0) {
+                const current = container.getSelectedIds();
+                current.push(filtered[0].id);
+                utils.renderManagerSelector(containerId, current, onChangeCallback, customManagers);
+                if (onChangeCallback) onChangeCallback(current);
+                setTimeout(() => {
+                    const c = document.getElementById(containerId);
+                    if (c) {
+                        const newInput = c.querySelector('input');
+                        if (newInput) newInput.focus();
+                    }
+                }, 10);
+            }
+        }
+    };
 };
 
 // Add generateUUID
