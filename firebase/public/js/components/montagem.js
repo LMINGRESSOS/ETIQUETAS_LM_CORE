@@ -778,8 +778,8 @@ const montagem = {
                     'Nota 10': '#722f37',
                     'Nota 20': '#2ecc71',
                     'Bloquinho': '#e67e22',
-                    'Moedas Miudas': '#d35400',
-                    'Moedas Miúdas': '#d35400',
+                    'Moedas Miudas': '#2ecc71',
+                    'Moedas Miúdas': '#2ecc71',
                     'Moeda - R$ 0,50': '#f1c40f',
                     'Moeda - R$ 1,00': '#f1c40f',
                     'Moedas': '#f1c40f'
@@ -1619,7 +1619,7 @@ const montagem = {
         else if (t === '5' || t.includes('tipo 5')) bgColor = '#9b59b6';
         else if (t === '10' || t.includes('tipo 10')) bgColor = '#722f37';
         else if (t.includes('bloco') || t.includes('bloquinho')) bgColor = '#e67e22';
-        else if (t === 'moedas_miudas' || (t.includes('moeda') && t.includes('miuda'))) bgColor = '#d35400';
+        else if (t === 'moedas_miudas' || (t.includes('moeda') && t.includes('miuda'))) bgColor = '#2ecc71';
         else if (t === 'moedas' || t.includes('moeda')) bgColor = '#f1c40f';
 
         const countAtual = this.scannedLabels.filter(l => (l.note_type || '').toLowerCase() === t).length;
@@ -2617,7 +2617,7 @@ const montagem = {
                 if (t === '5' || t.includes('tipo 5')) return '#9b59b6';
                 if (t === '10' || t.includes('tipo 10')) return '#722f37';
                 if (t === 'moedas') return '#f1c40f';
-                if (t === 'moedas miudas' || t === 'moedas miúdas' || t === 'moeda miuda') return '#d35400';
+                if (t === 'moedas miudas' || t === 'moedas miúdas' || t === 'moeda miuda') return '#2ecc71';
                 if (t.includes('bloco')) return '#e67e22';
                 return '#95a5a6';
             };

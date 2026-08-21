@@ -487,6 +487,12 @@ tr:hover {
   color: #f1c40f;
 }
 
+.radio-option input[type="radio"][value="moedas_miudas"]:checked+label {
+  background: rgba(46, 204, 113, 0.2);
+  border-color: #2ecc71;
+  color: #2ecc71;
+}
+
 /* Modal shadow dinâmico por tipo selecionado */
 #labelModal:has(input[value="2"]:checked) .modal-content {
   box-shadow: 0 0 40px rgba(52, 152, 219, 0.25), var(--shadow-xl);
@@ -507,6 +513,10 @@ tr:hover {
 #labelModal:has(input[value="moedas"]:checked) .modal-content {
   box-shadow: 0 0 40px rgba(241, 196, 15, 0.25), var(--shadow-xl);
   border-color: rgba(241, 196, 15, 0.4);
+}
+#labelModal:has(input[value="moedas_miudas"]:checked) .modal-content {
+  box-shadow: 0 0 40px rgba(46, 204, 113, 0.25), var(--shadow-xl);
+  border-color: rgba(46, 204, 113, 0.4);
 }
 
 .radio-option label:hover {

@@ -659,7 +659,7 @@ const desmontagem = {
             { key: '10',    label: 'Tipo 10', color: '#722f37' },
             { key: 'bloco', label: 'Bloco',   color: '#e67e22' },
             { key: 'moedas',label: 'Moedas',  color: '#f1c40f' },
-            { key: 'moedas_miudas',label: 'Moedas Miúdas',  color: '#d35400' }
+            { key: 'moedas_miudas',label: 'Moedas Miúdas',  color: '#2ecc71' }
         ];
 
         let html = '';
@@ -1388,7 +1388,7 @@ const desmontagem = {
         const t = noteType.toLowerCase();
         if (t.includes('200')) bgColor = '#7f8c8d';
         else if (t.includes('100')) bgColor = '#3498db';
-        else if (t.includes('50')) bgColor = '#d35400';
+        else if (t.includes('50')) bgColor = '#2ecc71';
         else if (t.includes('20')) bgColor = '#f39c12';
         else if (t.includes('10')) bgColor = '#c0392b';
         else if (t.includes('5')) bgColor = '#8e44ad';
@@ -1787,7 +1787,7 @@ const desmontagem = {
                     if (norm === '10') return '#722f37';
                     if (norm === 'bloco') return '#e67e22';
                     if (norm === 'moedas') return '#f1c40f';
-                    if (norm === 'moedas_miudas' || norm === 'moedas miúdas') return '#d35400';
+                    if (norm === 'moedas_miudas' || norm === 'moedas miúdas') return '#2ecc71';
                     return 'var(--primary)';
                 };
                 typeSummaryEl.innerHTML = typeEntries.map(([type, data]) => {

@@ -129,7 +129,7 @@ const app = {
                 { key: 'tipo_10',    type: '10',    label: 'Tipo 10', color: '#722f37' },
                 { key: 'tipo_bloco', type: 'bloco', label: 'Bloco',   color: '#e67e22' },
                 { key: 'tipo_moedas',type: 'moedas',label: 'Moedas',  color: '#f1c40f' },
-                { key: 'tipo_moedas_miudas',type: 'moedas_miudas',label: 'Moedas Miúdas', color: '#d35400' }
+                { key: 'tipo_moedas_miudas',type: 'moedas_miudas',label: 'Moedas Miúdas', color: '#2ecc71' }
             ];
 
             const alertas = [];
