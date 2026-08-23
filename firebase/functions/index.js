@@ -70,7 +70,7 @@ async function runBackgroundJobs() {
                 if (labelIds.length > 0) {
                     for (const lId of labelIds) {
                         // O _handleUpdate no database.js lida bem com UPDATE simples
-                        const res = await db.run("UPDATE labels SET status = 'em reutilizacao' WHERE id = ? AND status = 'montada'", [lId]);
+                        const res = await db.run("UPDATE labels SET status = 'em reutilizacao' WHERE id = ? AND status = 'consumida'", [lId]);
                         if (res && res.changes) changedCount += res.changes;
                     }
                 }
