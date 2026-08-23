@@ -1179,6 +1179,7 @@ const montagem = {
                 document.getElementById('montagemEventName').textContent = this.eventName + ' (Edição)';
                 
                 this.updateClientSelect();
+                this.updateManagerSelect();
 
                 this.updateTable();
                 this.renderLooseChangeEntries();
@@ -1397,6 +1398,7 @@ const montagem = {
         document.getElementById('montagemEventName').textContent = this.eventName;
 
         this.updateClientSelect();
+        this.updateManagerSelect();
 
         this.updateTable();
         this.initScanner();
@@ -2635,7 +2637,7 @@ const montagem = {
             const sortedTypes = Object.entries(typeCounts).sort((a, b) => b[1].value - a[1].value);
             if (sortedTypes.length > 0) {
                 typeSummaryEl.innerHTML = sortedTypes.map(([type, data]) => {
-                    return `<span style="background:var(--bg-card); padding:0.2rem 0.5rem; border-radius:4px; border-left:3px solid ${getColor(type)}; display:inline-flex; align-items:center; gap:0.3rem;">
+                    return `<span onclick="document.getElementById('montagemSearchLidas').value = '${type}'; montagem.updateTable();" style="cursor:pointer; background:var(--bg-card); padding:0.2rem 0.5rem; border-radius:4px; border-left:3px solid ${getColor(type)}; display:inline-flex; align-items:center; gap:0.3rem;" title="Clique para filtrar apenas etiquetas do tipo ${type}">
                         <strong style="color:${getColor(type)};">Tipo ${type}</strong> = ${dashboard.formatCurrency(data.value)} <span style="color:var(--text-muted);">(${data.count})</span>
                     </span>`;
                 }).join('');
@@ -3214,6 +3216,62 @@ const montagem = {
             }
         } catch(e) {
             console.error('Erro ao buscar clientes:', e);
+        }
+    },
+
+    updateManagerSelect() {
+        const containerId = 'montagemHeaderManagerSelect';
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
+            utils.renderManagerSelector(containerId, this.manager_ids || [], async (newIds) => {
+                this.manager_ids = newIds;
+                if (this.editingId || this.eventId) {
+                    try {
+                        let currentParams = {};
+                        if (this.editingEventParameters) {
+                            try {
+                                currentParams = typeof this.editingEventParameters === 'string' 
+                                    ? JSON.parse(this.editingEventParameters) 
+                                    : this.editingEventParameters;
+                            } catch(e) {}
+                        }
+                        currentParams.manager_ids = this.manager_ids;
+                        this.editingEventParameters = JSON.stringify(currentParams);
+
+                        const payload = {
+                            event_parameters: this.editingEventParameters
+                        };
+                        const endpoint = this.editingId 
+                            ? `/api/assemblies/${this.editingId}` 
+                            : `/api/assemblies/${this.eventId}`;
+                        const method = this.editingId ? 'PUT' : 'POST';
+                        
+                        const body = this.editingId ? payload : {
+                            id: this.eventId,
+                            event_name: this.eventName,
+                            client_id: this.editingClientId || null,
+                            total_value: this.totalValue,
+                            box_count: this.boxCount,
+                            scanned_labels: this.scannedLabels,
+                            loose_change_entries: this.looseChangeEntries,
+                            ...payload
+                        };
+
+                        await app.apiRequest(endpoint, {
+                            method,
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(body)
+                        });
+                        
+                        if (typeof dashboard !== 'undefined' && dashboard.loadAssemblies) {
+                            dashboard.loadAssemblies(); // Atualizar listagem em background
+                        }
+                    } catch(e) {
+                        console.error('Erro ao salvar gerentes na montagem:', e);
+                    }
+                }
+            });
         }
     },
 
