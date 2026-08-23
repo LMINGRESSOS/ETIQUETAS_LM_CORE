@@ -323,6 +323,13 @@ const app = {
             blacklist.loadManagers();
         }
 
+        // Verificar alertas do calendário ao entrar no sistema (com delay para não travar o carregamento)
+        setTimeout(() => {
+            if (typeof calendario !== 'undefined' && typeof calendario.checkAlerts === 'function') {
+                calendario.checkAlerts();
+            }
+        }, 2000);
+
         // Back/forward do navegador
         window.onpopstate = (e) => {
             if (e.state && e.state.view) {

@@ -103,14 +103,18 @@ const mainDashboard = {
         try {
             const todayStr = new Date().toISOString().split('T')[0];
             const endDate90 = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-            const response = await app.apiRequest(`/api/calendario?start_date=${todayStr}&end_date=${endDate90}`);
+            // Buscar provisões pendentes (incluindo atrasadas do mês anterior)
+            const startDatePast = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+            const response = await app.apiRequest(`/api/calendario?start_date=${startDatePast}&end_date=${endDate90}`);
             if (response.ok) {
                 const data = await response.json();
                 
                 const todayObj = new Date(todayStr + 'T12:00:00');
                 
-                const upcomingProv = data.filter(p => p.date && p.date >= todayStr && p.status === 'pendente').sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
-                const upcomingSaque = data.filter(p => p.withdrawal_date && p.withdrawal_date >= todayStr && p.status !== 'sacado').sort((a,b) => a.withdrawal_date.localeCompare(b.withdrawal_date)).slice(0, 5);
+                // Provisões: mostrar PENDENTES (futuras + atrasadas que não foram provisionadas)
+                const upcomingProv = data.filter(p => p.date && p.status === 'pendente').sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
+                // Saques: mostrar que NÃO foram sacados (futuras + atrasadas)
+                const upcomingSaque = data.filter(p => p.withdrawal_date && p.status !== 'sacado').sort((a,b) => a.withdrawal_date.localeCompare(b.withdrawal_date)).slice(0, 5);
                 
                 const containerProv = document.getElementById('dashCalendarSummaryContainer');
                 const summaryDivProv = document.getElementById('dashCalendarSummary');
@@ -124,16 +128,19 @@ const mainDashboard = {
                         upcomingProv.forEach(prov => {
                             const dateObj = new Date(prov.date + 'T12:00:00');
                             const diffDays = Math.ceil((dateObj - todayObj) / (1000 * 60 * 60 * 24));
-                            const alertClass = diffDays <= 4 ? 'alert-card' : '';
+                            const isOverdue = diffDays < 0;
+                            const alertClass = (isOverdue || diffDays <= 4) ? 'alert-card' : '';
+                            const borderColor = isOverdue ? 'var(--error-color)' : 'var(--info)';
                             
                             const dateStr = dateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
                             const weekday = dateObj.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
                             
                             const valueStr = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(prov.total_value || 0);
+                            const overdueTag = isOverdue ? `<span style="font-size: 0.6rem; background: var(--error-color); color: white; padding: 1px 5px; border-radius: 3px; font-weight: 700; margin-left: 4px;">ATRASADO</span>` : '';
                             
                             html += `
-                                <div class="summary-card ${alertClass}" style="border-left: 4px solid var(--info);" onclick="app.switchTab('calendario')">
-                                    <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">${weekday}, ${dateStr}</div>
+                                <div class="summary-card ${alertClass}" style="border-left: 4px solid ${borderColor};" onclick="app.switchTab('calendario')">
+                                    <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">${weekday}, ${dateStr}${overdueTag}</div>
                                     <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">${valueStr}</div>
                                     <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.3rem;">
                                         ${prov.items ? prov.items.length : 0} tipo(s)
@@ -157,16 +164,19 @@ const mainDashboard = {
                         upcomingSaque.forEach(saq => {
                             const dateObj = new Date(saq.withdrawal_date + 'T12:00:00');
                             const diffDays = Math.ceil((dateObj - todayObj) / (1000 * 60 * 60 * 24));
-                            const alertClass = diffDays <= 4 ? 'alert-card' : '';
+                            const isOverdue = diffDays < 0;
+                            const alertClass = (isOverdue || diffDays <= 4) ? 'alert-card' : '';
+                            const borderColor = isOverdue ? 'var(--error-color)' : '#9b59b6';
                             
                             const dateStr = dateObj.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
                             const weekday = dateObj.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
                             
                             const valueStr = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(saq.total_value || 0);
+                            const overdueTag = isOverdue ? `<span style="font-size: 0.6rem; background: var(--error-color); color: white; padding: 1px 5px; border-radius: 3px; font-weight: 700; margin-left: 4px;">ATRASADO</span>` : '';
                             
                             html += `
-                                <div class="summary-card ${alertClass}" style="border-left: 4px solid #9b59b6;" onclick="app.switchTab('calendario')">
-                                    <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">${weekday}, ${dateStr}</div>
+                                <div class="summary-card ${alertClass}" style="border-left: 4px solid ${borderColor};" onclick="app.switchTab('calendario')">
+                                    <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">${weekday}, ${dateStr}${overdueTag}</div>
                                     <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-top: 0.2rem;">${valueStr}</div>
                                     <div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 0.3rem;">
                                         ${saq.items ? saq.items.length : 0} tipo(s)

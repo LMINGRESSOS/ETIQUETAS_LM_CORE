@@ -1198,8 +1198,8 @@ Grato pela atenção`;
             allData.forEach(p => {
                 if (p.status === 'sacado') return;
 
-                // Alerta de provisionamento
-                if (p.date >= todayStr && p.date <= in7daysStr && p.status === 'pendente') {
+                // Alerta de provisionamento (pendentes: atrasados + próximos 7 dias)
+                if (p.status === 'pendente' && p.date && p.date <= in7daysStr) {
                     const daysLeft = Math.ceil((new Date(p.date + 'T00:00:00') - today) / 86400000);
                     const [y, m, d] = p.date.split('-');
                     alerts.push({
@@ -1212,8 +1212,8 @@ Grato pela atenção`;
                     });
                 }
 
-                // Alerta de saque
-                if (p.withdrawal_date && p.withdrawal_date >= todayStr && p.withdrawal_date <= in7daysStr && p.status !== 'sacado') {
+                // Alerta de saque (não sacados: atrasados + próximos 7 dias)
+                if (p.withdrawal_date && p.withdrawal_date <= in7daysStr && p.status !== 'sacado') {
                     const daysLeft = Math.ceil((new Date(p.withdrawal_date + 'T00:00:00') - today) / 86400000);
                     const [y, m, d] = p.withdrawal_date.split('-');
                     alerts.push({
@@ -1241,14 +1241,16 @@ Grato pela atenção`;
 
         let html = '';
         alerts.forEach(a => {
-            const isUrgent = a.daysLeft <= 2;
+            const isOverdue = a.daysLeft < 0;
+            const isUrgent = isOverdue || a.daysLeft <= 2;
             const icon = a.type === 'prov' ? '📋' : '🏦';
             const typeLabel = a.type === 'prov' ? 'Provisionamento' : 'Saque';
-            const color = a.type === 'prov' ? 'var(--warning-color)' : '#9b59b6';
+            const color = isOverdue ? 'var(--error-color)' : (a.type === 'prov' ? 'var(--warning-color)' : '#9b59b6');
             const urgentStyle = isUrgent ? 'background: rgba(231, 76, 60, 0.1); border-color: var(--error-color);' : '';
             
             let daysText;
-            if (a.daysLeft === 0) daysText = '<strong style="color: var(--error-color);">HOJE!</strong>';
+            if (isOverdue) daysText = `<strong style="color: var(--error-color);">ATRASADO ${Math.abs(a.daysLeft)} dia(s)!</strong>`;
+            else if (a.daysLeft === 0) daysText = '<strong style="color: var(--error-color);">HOJE!</strong>';
             else if (a.daysLeft === 1) daysText = '<strong style="color: var(--error-color);">AMANHÃ!</strong>';
             else daysText = `em <strong>${a.daysLeft} dias</strong>`;
 
