@@ -23,6 +23,67 @@ app.use(cors({ origin: true }));
 app.use(bodyParser.json({ limit: '10mb' }));
 app.use(bodyParser.urlencoded({ extended: true, limit: '10mb' }));
 
+// Middleware para rodar cron-like background jobs periodicamente (ex: a cada 1 hora)
+let lastBackgroundRun = 0;
+app.use((req, res, next) => {
+    const now = Date.now();
+    // Executar a cada 1 hora (3600000 ms)
+    if (now - lastBackgroundRun > 3600000) {
+        lastBackgroundRun = now;
+        runBackgroundJobs().catch(e => console.error('Erro no background job:', e));
+    }
+    next();
+});
+
+async function runBackgroundJobs() {
+    try {
+        const db = require('./database');
+        
+        // 1. Alterar etiquetas montadas não lidas (após 45 dias) para 'em reutilizacao'
+        const limitDate = new Date();
+        limitDate.setDate(limitDate.getDate() - 45);
+
+        // Pega todos os trocos desmontados
+        const assemblies = await db.all("SELECT id, event_name, scanned_labels, updated_at FROM assemblies WHERE status = 'desmontado'");
+        
+        let changedCount = 0;
+        for (const assembly of assemblies) {
+            // Verificar a data de atualização
+            let updatedAtDate = new Date(assembly.updated_at);
+            if (isNaN(updatedAtDate.getTime())) {
+                updatedAtDate = new Date(); // Fallback caso não tenha
+            }
+            
+            if (updatedAtDate < limitDate) {
+                // Passaram-se 45 dias desde que ficou 'desmontado'
+                // Pegar os IDs que saíram para este evento
+                let scanned = [];
+                try {
+                    if (typeof assembly.scanned_labels === 'string') {
+                        scanned = JSON.parse(assembly.scanned_labels);
+                    } else if (Array.isArray(assembly.scanned_labels)) {
+                        scanned = assembly.scanned_labels;
+                    }
+                } catch(e) {}
+                
+                const labelIds = scanned.map(l => l.id || l).filter(Boolean);
+                if (labelIds.length > 0) {
+                    for (const lId of labelIds) {
+                        // O _handleUpdate no database.js lida bem com UPDATE simples
+                        const res = await db.run("UPDATE labels SET status = 'em reutilizacao' WHERE id = ? AND status = 'montada'", [lId]);
+                        if (res && res.changes) changedCount += res.changes;
+                    }
+                }
+            }
+        }
+        if (changedCount > 0) {
+            console.log(`AutoReuseLabels: ${changedCount} etiquetas alteradas para 'em reutilizacao' de trocos desmontados há mais de 45 dias.`);
+        }
+    } catch(err) {
+        console.error('Erro nos background jobs:', err);
+    }
+}
+
 // Rotas da API
 app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRoutes);

@@ -88,7 +88,8 @@ router.post('/auto-close-partials', async (req, res) => {
 
                 for (const assembledId of allAssembledIds) {
                     if (!disassembledIds.has(assembledId)) {
-                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                        // Antes virava 'consumida'. Agora mantém 'montada' para a cron rodar após 45 dias
+                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', assembledId]);
                         await db.run(
                             'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
                             [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado por tempo limite (14 dias) na desmontagem', event_name })]
@@ -217,10 +218,11 @@ router.post('/', async (req, res) => {
 
                 for (const assembledId of allAssembledIds) {
                     if (!disassembledIds.has(assembledId)) {
-                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                        // Antes virava 'consumida'. Agora mantém 'montada' para a cron rodar após 45 dias
+                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', assembledId]);
                         await db.run(
                             'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                            [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno', event_name })]
+                            [req.user.id, 'update', 'label', assembledId, JSON.stringify({ status: 'montada (nao retornou)', event_name })]
                         );
                     }
                 }
@@ -452,7 +454,8 @@ router.patch('/:id/complete', async (req, res) => {
 
                 for (const assembledId of allAssembledIds) {
                     if (!disassembledIds.has(assembledId)) {
-                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                        // Antes virava 'consumida'. Agora mantém 'montada' para a cron rodar após 45 dias
+                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', assembledId]);
                     }
                 }
             } catch(e) {
@@ -544,7 +547,8 @@ router.put('/:id', async (req, res) => {
 
                 for (const assembledId of allAssembledIds) {
                     if (!disassembledIds.has(assembledId)) {
-                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                        // Antes virava 'consumida'. Agora mantém 'montada' para a cron rodar após 45 dias
+                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['montada', assembledId]);
                         await db.run(
                             'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
                             [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno (Edição)', event_name })]
