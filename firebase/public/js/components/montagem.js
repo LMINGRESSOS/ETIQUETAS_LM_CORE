@@ -1089,7 +1089,10 @@ const montagem = {
                     let actualIds = labelIds.map(lid => typeof lid === 'object' && lid !== null ? lid.id : lid).filter(id => id !== null && id !== undefined && String(id).trim() !== '');
                     let allLabels = [];
                     
-                    this.totalValue = Math.max(0, parseFloat(a.total_value || 0) - parseFloat(a.loose_change || 0));
+                    // CORRECAO: O totalValue representa apenas as etiquetas. Não podemos puxar do a.total_value
+                    // porque (1) causaria soma dupla no forEach abaixo e (2) montagens criadas pelo Cálculo de Troco 
+                    // vêm com total_value = meta (sem ter lido nenhuma etiqueta ainda).
+                    this.totalValue = 0;
                     this.scannedLabels = [];
                     
                     if (actualIds.length > 0) {
@@ -1105,7 +1108,9 @@ const montagem = {
                         
                         const lbl = allLabels.find(x => String(x.id) === String(actualId));
                         if (lbl) {
-                            lbl.box = boxId; 
+                            lbl.box = boxId;
+                            lbl.isLoaded = true;
+                            lbl.isLoadedFromCurrentEdit = true;
                             this.scannedLabels.push(lbl);
                             this.totalValue += dashboard.getLabelValue(lbl.note_type);
                         }
