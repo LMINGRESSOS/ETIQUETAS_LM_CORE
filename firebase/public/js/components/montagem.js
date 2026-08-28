@@ -2642,7 +2642,7 @@ const montagem = {
             const sortedTypes = Object.entries(typeCounts).sort((a, b) => b[1].value - a[1].value);
             if (sortedTypes.length > 0) {
                 typeSummaryEl.innerHTML = sortedTypes.map(([type, data]) => {
-                    return `<span onclick="document.getElementById('montagemSearchLidas').value = '${type}'; montagem.updateTable();" style="cursor:pointer; background:var(--bg-card); padding:0.2rem 0.5rem; border-radius:4px; border-left:3px solid ${getColor(type)}; display:inline-flex; align-items:center; gap:0.3rem;" title="Clique para filtrar apenas etiquetas do tipo ${type}">
+                    return `<span onclick="document.getElementById('montagemSearchLidas').value = 'tipo:${type}'; montagem.updateTable();" style="cursor:pointer; background:var(--bg-card); padding:0.2rem 0.5rem; border-radius:4px; border-left:3px solid ${getColor(type)}; display:inline-flex; align-items:center; gap:0.3rem;" title="Clique para filtrar apenas etiquetas do tipo ${type}">
                         <strong style="color:${getColor(type)};">Tipo ${type}</strong> = ${dashboard.formatCurrency(data.value)} <span style="color:var(--text-muted);">(${data.count})</span>
                     </span>`;
                 }).join('');
@@ -2659,11 +2659,16 @@ const montagem = {
         const searchInput = document.getElementById('montagemSearchLidas');
         if (searchInput && searchInput.value) {
             const searchTerm = searchInput.value.toLowerCase().trim();
-            filteredLabels = this.scannedLabels.filter(l => 
-                String(l.id).includes(searchTerm) || 
-                String(l.code).toLowerCase().includes(searchTerm) ||
-                String(l.note_type).toLowerCase().includes(searchTerm)
-            );
+            if (searchTerm.startsWith('tipo:')) {
+                const typeTerm = searchTerm.replace('tipo:', '').trim();
+                filteredLabels = this.scannedLabels.filter(l => String(l.note_type).toLowerCase() === typeTerm);
+            } else {
+                filteredLabels = this.scannedLabels.filter(l => 
+                    String(l.id).includes(searchTerm) || 
+                    String(l.code).toLowerCase().includes(searchTerm) ||
+                    String(l.note_type).toLowerCase().includes(searchTerm)
+                );
+            }
         }
 
         if (filteredLabels.length === 0) {
