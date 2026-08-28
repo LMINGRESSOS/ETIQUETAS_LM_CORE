@@ -3100,9 +3100,13 @@ const montagem = {
                     ctxSub.textAlign = 'center';
                     this._drawMultilineEventName(ctxSub, this.eventName, widthPx, heightPx, heightPx * 0.15);
 
+                    // Forçar o recálculo exato do valor da caixa aberta para evitar bugs de estado
+                    const exactOpenBox = this.calculateBoxTotals().openBoxTotal;
+                    const valToPrint = exactOpenBox > 0 ? exactOpenBox : lastBoxTotal;
+
                     // Valor em destaque (centro, grande)
                     ctxSub.textAlign = 'center';
-                    const valueText = dashboard.formatCurrency(lastBoxTotal);
+                    const valueText = dashboard.formatCurrency(valToPrint);
                     let valueFontSize = 42;
                     ctxSub.font = `bold ${valueFontSize}px Arial`;
                     if (ctxSub.measureText(valueText).width > widthPx - 16) {
