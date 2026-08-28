@@ -603,6 +603,53 @@ router.post('/:id/print', async (req, res) => {
     }
 });
 
+// Expirar etiquetas montadas há mais de 1 mês → "em reutilizacao"
+router.post('/expire-mounted', async (req, res) => {
+    try {
+        const oneMonthAgo = new Date();
+        oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+        const cutoff = oneMonthAgo.toISOString().slice(0, 19);
+
+        // Buscar etiquetas montadas com updated_at (ou created_at) há mais de 1 mês
+        const staleLabels = await db.all(
+            `SELECT id, event_name FROM labels WHERE status = ? AND deleted_at IS NULL`,
+            ['montada']
+        );
+
+        // Filtrar por data (updated_at ou created_at mais antiga que 1 mês)
+        const toExpire = [];
+        for (const label of staleLabels) {
+            const labelDate = label.updated_at || label.created_at || '';
+            if (labelDate && labelDate < cutoff) {
+                toExpire.push(label);
+            }
+        }
+
+        let updatedCount = 0;
+        for (const label of toExpire) {
+            await db.run(
+                'UPDATE labels SET status = ? WHERE id = ?',
+                ['em reutilizacao', label.id]
+            );
+            await db.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                ['system', 'update', 'label', label.id, JSON.stringify({ status_change: 'montada → em reutilizacao', reason: 'montada há mais de 1 mês' })]
+            );
+            updatedCount++;
+        }
+
+        res.json({
+            success: true,
+            total_montadas: staleLabels.length,
+            expired: updatedCount,
+            labels: toExpire.map(l => ({ id: l.id, event_name: l.event_name }))
+        });
+    } catch (error) {
+        console.error('Erro ao expirar etiquetas montadas:', error);
+        res.status(500).json({ error: 'Erro ao expirar etiquetas montadas' });
+    }
+});
+
 module.exports = router;
 
 
