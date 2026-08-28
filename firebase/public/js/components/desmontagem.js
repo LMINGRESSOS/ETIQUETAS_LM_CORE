@@ -1726,7 +1726,23 @@ const desmontagem = {
             } else {
                 eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName && a.status !== 'cancelado' && a.status !== 'parcial');
             }
-            montadoTotalValue = eventAssemblies.reduce((acc, a) => acc + (parseFloat(a.total_value) || 0), 0);
+            // Recalcular a partir das etiquetas reais para evitar valores dobrados no banco
+            const allLabels = dashboard.data || [];
+            eventAssemblies.forEach(a => {
+                let recalc = 0;
+                try {
+                    const asmLabels = a.scanned_labels ? JSON.parse(typeof a.scanned_labels === 'string' ? a.scanned_labels : JSON.stringify(a.scanned_labels)) : [];
+                    if (asmLabels.length > 0) {
+                        asmLabels.forEach(l => {
+                            const lid = typeof l === 'object' && l !== null ? l.id : l;
+                            const lbl = allLabels.find(x => String(x.id) === String(lid));
+                            if (lbl) recalc += dashboard.getLabelValue(lbl.note_type);
+                        });
+                        recalc += parseFloat(a.loose_change) || 0;
+                    }
+                } catch(e) { recalc = 0; }
+                montadoTotalValue += recalc > 0 ? recalc : (parseFloat(a.total_value) || 0);
+            });
         }
 
         document.getElementById('desmontagemCount').textContent = this.scannedLabels.length;
