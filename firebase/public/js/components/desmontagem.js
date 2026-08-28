@@ -172,14 +172,12 @@ const desmontagem = {
                         d.event_parameters = fullMatch.event_parameters;
                     }
                     // Guardar o valor montado original para exibição correta
-                    // Recalcular a partir das etiquetas reais para evitar valores dobrados no banco
-                    let recalcMontado = 0;
-                    try {
-                        const asmLabels = fullMatch.scanned_labels ? JSON.parse(typeof fullMatch.scanned_labels === 'string' ? fullMatch.scanned_labels : JSON.stringify(fullMatch.scanned_labels)) : [];
-                        d._assemblyScannedLabels = asmLabels;
-                    } catch(e) { d._assemblyScannedLabels = []; }
                     d.total_value_montado = parseFloat(fullMatch.total_value) || 0;
                     d._assemblyLooseChange = parseFloat(fullMatch.loose_change) || 0;
+                    // Guardar box_data para recalcular valor montado sem depender de total_value (que pode estar dobrado)
+                    try {
+                        d._assemblyBoxData = fullMatch.box_data ? (typeof fullMatch.box_data === 'string' ? JSON.parse(fullMatch.box_data) : fullMatch.box_data) : [];
+                    } catch(e) { d._assemblyBoxData = []; }
                     // Guardar a data de criação da montagem como fallback para data do evento
                     d.assembly_created_at = fullMatch.created_at;
                     // Guardar IDs das etiquetas da montagem original para classificar "Novas Etiquetas" no detalhamento
@@ -470,19 +468,11 @@ const desmontagem = {
                 const allItems = this._buildLabelList(labelIds, labelDataArray, allLabels);
 
                 // --- 📊 Detalhamento de Desmontagem ---
-                // Recalcular valor montado a partir das etiquetas reais da montagem
+                // Recalcular valor montado a partir de box_data da montagem
                 let totalMontadoHistorico = 0;
-                if (d._assemblyScannedLabels && d._assemblyScannedLabels.length > 0) {
-                    d._assemblyScannedLabels.forEach(l => {
-                        const lid = typeof l === 'object' && l !== null ? l.id : l;
-                        const lbl = allLabels.find(x => String(x.id) === String(lid));
-                        if (lbl && typeof dashboard.getLabelValue === 'function') {
-                            totalMontadoHistorico += dashboard.getLabelValue(lbl.note_type);
-                        }
-                    });
-                    // Somar troco avulso da montagem se existir
-                    const asmLooseChange = parseFloat(d._assemblyLooseChange) || 0;
-                    totalMontadoHistorico += asmLooseChange;
+                if (d._assemblyBoxData && d._assemblyBoxData.length > 0) {
+                    d._assemblyBoxData.forEach(b => { totalMontadoHistorico += parseFloat(b.subtotal) || 0; });
+                    totalMontadoHistorico += parseFloat(d._assemblyLooseChange) || 0;
                 }
                 if (totalMontadoHistorico === 0) {
                     totalMontadoHistorico = parseFloat(d.total_value_montado) || parseFloat(d.total_value) || 0;
@@ -1726,18 +1716,13 @@ const desmontagem = {
             } else {
                 eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName && a.status !== 'cancelado' && a.status !== 'parcial');
             }
-            // Recalcular a partir das etiquetas reais para evitar valores dobrados no banco
-            const allLabels = dashboard.data || [];
+            // Recalcular a partir de box_data para evitar valores dobrados no banco
             eventAssemblies.forEach(a => {
                 let recalc = 0;
                 try {
-                    const asmLabels = a.scanned_labels ? JSON.parse(typeof a.scanned_labels === 'string' ? a.scanned_labels : JSON.stringify(a.scanned_labels)) : [];
-                    if (asmLabels.length > 0) {
-                        asmLabels.forEach(l => {
-                            const lid = typeof l === 'object' && l !== null ? l.id : l;
-                            const lbl = allLabels.find(x => String(x.id) === String(lid));
-                            if (lbl) recalc += dashboard.getLabelValue(lbl.note_type);
-                        });
+                    const bd = a.box_data ? (typeof a.box_data === 'string' ? JSON.parse(a.box_data) : a.box_data) : [];
+                    if (Array.isArray(bd) && bd.length > 0) {
+                        bd.forEach(b => { recalc += parseFloat(b.subtotal) || 0; });
                         recalc += parseFloat(a.loose_change) || 0;
                     }
                 } catch(e) { recalc = 0; }
