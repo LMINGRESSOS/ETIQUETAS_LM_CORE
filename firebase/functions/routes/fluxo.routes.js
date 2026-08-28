@@ -113,7 +113,7 @@ router.get('/', async (req, res) => {
         desmontagensRaw = desmontagensRaw.filter(d => d.status !== 'cancelado' && d.status !== 'parcial');
         const getGroupKey = (record) => record.event_id || `name:${(record.event_name || 'Sem Nome').trim()}`;
 
-        const montagensGrouped = {};
+        montagensRaw = Array.from(new Map(montagensRaw.map(m => [m.event_id || m.event_name, m])).values()); desmontagensRaw = Array.from(new Map(desmontagensRaw.map(d => [d.event_id || d.event_name, d])).values()); const montagensGrouped = {};
         for(const m of montagensRaw) {
              const key = getGroupKey(m);
              const name = m.event_name ? String(m.event_name).trim() : 'Sem Nome';

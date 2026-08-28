@@ -1064,7 +1064,7 @@ const desmontagem = {
             if (this.eventId) assembliesUrl += `&event_id=${encodeURIComponent(this.eventId)}`;
             const response = await app.apiRequest(assembliesUrl);
             if (response.ok) {
-                this.loadedAssemblies = await response.json();
+                let data = await response.json(); data = Array.from(new Map(data.filter(a => a.status !== 'cancelado' && a.status !== 'parcial').map(a => [a.event_id || a.event_name, a])).values()); this.loadedAssemblies = data;
             } else {
                 this.loadedAssemblies = [];
                 console.warn('Não foi possível carregar as montagens prévias.');
