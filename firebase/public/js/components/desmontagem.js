@@ -172,7 +172,14 @@ const desmontagem = {
                         d.event_parameters = fullMatch.event_parameters;
                     }
                     // Guardar o valor montado original para exibição correta
+                    // Recalcular a partir das etiquetas reais para evitar valores dobrados no banco
+                    let recalcMontado = 0;
+                    try {
+                        const asmLabels = fullMatch.scanned_labels ? JSON.parse(typeof fullMatch.scanned_labels === 'string' ? fullMatch.scanned_labels : JSON.stringify(fullMatch.scanned_labels)) : [];
+                        d._assemblyScannedLabels = asmLabels;
+                    } catch(e) { d._assemblyScannedLabels = []; }
                     d.total_value_montado = parseFloat(fullMatch.total_value) || 0;
+                    d._assemblyLooseChange = parseFloat(fullMatch.loose_change) || 0;
                     // Guardar a data de criação da montagem como fallback para data do evento
                     d.assembly_created_at = fullMatch.created_at;
                     // Guardar IDs das etiquetas da montagem original para classificar "Novas Etiquetas" no detalhamento
@@ -463,7 +470,23 @@ const desmontagem = {
                 const allItems = this._buildLabelList(labelIds, labelDataArray, allLabels);
 
                 // --- 📊 Detalhamento de Desmontagem ---
-                const totalMontadoHistorico = parseFloat(d.total_value_montado) || parseFloat(d.total_value) || 0;
+                // Recalcular valor montado a partir das etiquetas reais da montagem
+                let totalMontadoHistorico = 0;
+                if (d._assemblyScannedLabels && d._assemblyScannedLabels.length > 0) {
+                    d._assemblyScannedLabels.forEach(l => {
+                        const lid = typeof l === 'object' && l !== null ? l.id : l;
+                        const lbl = allLabels.find(x => String(x.id) === String(lid));
+                        if (lbl && typeof dashboard.getLabelValue === 'function') {
+                            totalMontadoHistorico += dashboard.getLabelValue(lbl.note_type);
+                        }
+                    });
+                    // Somar troco avulso da montagem se existir
+                    const asmLooseChange = parseFloat(d._assemblyLooseChange) || 0;
+                    totalMontadoHistorico += asmLooseChange;
+                }
+                if (totalMontadoHistorico === 0) {
+                    totalMontadoHistorico = parseFloat(d.total_value_montado) || parseFloat(d.total_value) || 0;
+                }
                 const divisor = totalMontadoHistorico > 0 ? totalMontadoHistorico : 1;
 
                 let sumLidas = 0, sumNovas = 0, sumConsumidas = 0;
