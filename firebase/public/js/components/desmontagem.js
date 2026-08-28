@@ -1298,9 +1298,9 @@ const desmontagem = {
                         
                         let eventAssemblies = [];
                         if (this.eventId) {
-                            eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId);
+                            eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId && a.status !== 'cancelado' && a.status !== 'parcial');
                         } else {
-                            eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
+                            eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName && a.status !== 'cancelado' && a.status !== 'parcial');
                         }
 
                         const checkLabelInAssemblies = (assembliesList) => {
@@ -1699,9 +1699,9 @@ const desmontagem = {
             const normalizedTargetName = this.eventName.trim().toLowerCase();
             let eventAssemblies;
             if (this.eventId) {
-                eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId);
+                eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId && a.status !== 'cancelado' && a.status !== 'parcial');
             } else {
-                eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName);
+                eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName && a.status !== 'cancelado' && a.status !== 'parcial');
             }
             montadoTotalValue = eventAssemblies.reduce((acc, a) => acc + (parseFloat(a.total_value) || 0), 0);
         }

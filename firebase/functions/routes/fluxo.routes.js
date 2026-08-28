@@ -65,8 +65,8 @@ router.get('/', async (req, res) => {
             });
         };
 
-        const assemblyFields = 'event_name, event_id, total_value, client_name, created_at, manager_ids, event_parameters';
-        const disassemblyFields = 'event_name, event_id, total_value, is_total, justification, created_at';
+        const assemblyFields = 'event_name, event_id, total_value, client_name, created_at, manager_ids, event_parameters, status';
+        const disassemblyFields = 'event_name, event_id, total_value, is_total, justification, created_at, status';
 
         if (date_type === 'desmontagem' && start_date && end_date) {
             desmontagensRaw = await db.all(`SELECT ${disassemblyFields} FROM disassemblies ${dateFilter}`, params);
@@ -109,6 +109,8 @@ router.get('/', async (req, res) => {
 
         // Group by event_id (UUID) instead of event_name to avoid collisions
         // For legacy records without event_id, fall back to event_name grouping
+        montagensRaw = montagensRaw.filter(m => m.status !== 'cancelado' && m.status !== 'parcial');
+        desmontagensRaw = desmontagensRaw.filter(d => d.status !== 'cancelado' && d.status !== 'parcial');
         const getGroupKey = (record) => record.event_id || `name:${(record.event_name || 'Sem Nome').trim()}`;
 
         const montagensGrouped = {};
@@ -309,6 +311,8 @@ router.post('/fix_anomalies', async (req, res) => {
         const montagensRaw = await db.all('SELECT * FROM assemblies');
         const desmontagensRaw = await db.all('SELECT * FROM disassemblies');
         
+        montagensRaw = montagensRaw.filter(m => m.status !== 'cancelado' && m.status !== 'parcial');
+        desmontagensRaw = desmontagensRaw.filter(d => d.status !== 'cancelado' && d.status !== 'parcial');
         const getGroupKey = (record) => record.event_id || `name:${(record.event_name || 'Sem Nome').trim()}`;
         
         const montagensMap = {};
