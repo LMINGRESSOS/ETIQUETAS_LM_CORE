@@ -65,7 +65,7 @@ router.get('/', async (req, res) => {
             });
         };
 
-        const assemblyFields = 'event_name, event_id, total_value, client_name, created_at, manager_ids, event_parameters, status';
+        const assemblyFields = 'event_name, event_id, total_value, client_name, created_at, manager_ids, event_parameters, status, box_data, loose_change';
         const disassemblyFields = 'event_name, event_id, total_value, is_total, justification, created_at, status';
 
         if (date_type === 'desmontagem' && start_date && end_date) {
@@ -120,7 +120,16 @@ router.get('/', async (req, res) => {
              if(!montagensGrouped[key]) {
                  montagensGrouped[key] = { event_name: name, event_id: m.event_id || null, total_montado: 0, client_name: m.client_name || null, last_updated: m.created_at, manager_ids: [] };
              }
-             montagensGrouped[key].total_montado += parseFloat(m.total_value || 0);
+             // Recalcular montado a partir de box_data para evitar valores dobrados no banco
+             let recalcMontado = 0;
+             try {
+                 const bd = m.box_data ? (typeof m.box_data === 'string' ? JSON.parse(m.box_data) : m.box_data) : [];
+                 if (Array.isArray(bd) && bd.length > 0) {
+                     bd.forEach(b => { recalcMontado += parseFloat(b.subtotal) || 0; });
+                     recalcMontado += parseFloat(m.loose_change) || 0;
+                 }
+             } catch(e) { recalcMontado = 0; }
+             montagensGrouped[key].total_montado += recalcMontado > 0 ? recalcMontado : parseFloat(m.total_value || 0);
              if (m.client_name && !montagensGrouped[key].client_name) montagensGrouped[key].client_name = m.client_name;
              
              let mIdsRaw = m.manager_ids;
