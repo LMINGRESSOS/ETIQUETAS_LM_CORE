@@ -1582,7 +1582,7 @@ const montagem = {
                             }
                         } else if (matchedLabel.status === 'montada') {
                             if (rawCodes.length === 1) {
-                                this.playWarningBeep();
+                                this.playMontadaBeep();
                                 this.showErrorPopup(`Etiqueta #${matchedLabel.id} já montada em outro troco!`);
                             }
                         } else {
@@ -1862,6 +1862,39 @@ const montagem = {
             playTone(now, 1200, 0.1);
             playTone(now + 0.12, 1500, 0.1);
             playTone(now + 0.24, 1500, 0.15);
+        } catch (e) {
+            // fallback
+        }
+    },
+
+    // Som distinto para etiqueta já montada em outro troco — tom grave pulsante (buzz)
+    playMontadaBeep() {
+        try {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            const ctx = new AudioContext();
+            
+            const playTone = (time, freq, duration, type = 'square') => {
+                const osc = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, time);
+                
+                gainNode.gain.setValueAtTime(0.18, time);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, time + duration);
+                
+                osc.connect(gainNode);
+                gainNode.connect(ctx.destination);
+                
+                osc.start(time);
+                osc.stop(time + duration);
+            };
+
+            const now = ctx.currentTime;
+            // 3 pulsos graves rápidos — claramente diferente do warning agudo
+            playTone(now, 350, 0.12);
+            playTone(now + 0.18, 250, 0.12);
+            playTone(now + 0.36, 180, 0.25);
         } catch (e) {
             // fallback
         }
