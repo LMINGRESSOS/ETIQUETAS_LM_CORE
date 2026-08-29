@@ -268,6 +268,20 @@ const montagem = {
         this.renderAssemblies();
     },
 
+    filterByType(assemblyId, typeKey) {
+        if (this.assemblyTypeFilter[assemblyId] === typeKey) {
+            delete this.assemblyTypeFilter[assemblyId];
+        } else {
+            this.assemblyTypeFilter[assemblyId] = typeKey;
+        }
+        this.renderAssemblies();
+    },
+
+    clearTypeFilter(assemblyId) {
+        delete this.assemblyTypeFilter[assemblyId];
+        this.renderAssemblies();
+    },
+
     _buildLabelList(labelIds, labelDataArray, allLabels) {
         const items = [];
         labelIds.forEach(lid => {
@@ -378,25 +392,26 @@ const montagem = {
                 }
 
                 const isActive = activeTypeFilter === key;
-                const cardBorder = isActive ? 'var(--primary)' : 'var(--border-color)';
-                const btnColor = isActive ? '#fff' : 'var(--text-muted)';
-                const btnBg = isActive ? 'var(--primary)' : 'transparent';
+                const cardBg = isActive 
+                    ? `linear-gradient(135deg, ${tc.bg}cc 0%, ${tc.bg}88 50%, ${tc.bg}44 100%)`
+                    : 'var(--bg-card)';
+                const cardBorder = isActive ? tc.bg : 'var(--border-color)';
+                const cardTextColor = isActive ? '#fff' : 'var(--text-primary)';
+                const mutedColor = isActive ? 'rgba(255,255,255,0.75)' : 'var(--text-muted)';
 
                 cardsHtml += `
-                <div style="background: var(--bg-card); border-radius: 8px; border: 1px solid ${cardBorder}; padding: 1rem; position: relative; overflow: hidden; border-left: 4px solid ${tc.bg}; flex: 1 1 200px; min-width: 200px; max-width: 250px;">
+                <div onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${key}')" style="cursor:pointer; background: ${cardBg}; border-radius: 8px; border: 1px solid ${cardBorder}; padding: 1rem; position: relative; overflow: hidden; border-left: 4px solid ${tc.bg}; flex: 1 1 200px; min-width: 200px; max-width: 250px; transition: all 0.2s ease;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
-                        <strong style="color: var(--text-primary); font-size: 0.95rem;">${tc.label}</strong>
-                        <button onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${key}')" style="background: ${btnBg}; border: 1px solid ${isActive ? 'var(--primary)' : 'var(--border-color)'}; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; color: ${btnColor}; cursor: pointer; transition: all 0.2s;">
-                            ${isActive ? 'Remover Filtro' : 'Filtrar'}
-                        </button>
+                        <strong style="color: ${cardTextColor}; font-size: 0.95rem;">${tc.label}</strong>
+                        <span style="font-size: 0.7rem; color: ${mutedColor};">${isActive ? '✕ Limpar' : 'Filtrar'}</span>
                     </div>
                     
-                    <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.2rem;">
-                        <span>Meta: <strong style="color:var(--text-primary);">${metaBlocos}</strong></span>
-                        <span>Lido: <strong style="color:var(--text-primary);">${data.count}</strong></span>
+                    <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: ${mutedColor}; margin-bottom: 0.2rem;">
+                        <span>Meta: <strong style="color:${cardTextColor};">${metaBlocos}</strong></span>
+                        <span>Lido: <strong style="color:${cardTextColor};">${data.count}</strong></span>
                     </div>
                     
-                    <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.8rem;">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: ${mutedColor}; margin-bottom: 0.8rem;">
                         <span>${dashboard.formatCurrency(metaTotalValue)}</span>
                         <span>${dashboard.formatCurrency(data.total)}</span>
                     </div>
@@ -733,7 +748,7 @@ const montagem = {
                 if (labelCount > 0) {
                     let filteredItems = activeBoxFilter ? allItems.filter(i => i.boxId === activeBoxFilter) : allItems;
                     if (activeTypeFilter) {
-                        filteredItems = filteredItems.filter(i => String(i.noteType).toLowerCase() === activeTypeFilter);
+                        filteredItems = filteredItems.filter(i => this._getTypeConfig(i.noteType).key === activeTypeFilter);
                     }
                     if (filteredItems.length === 0 && (activeBoxFilter || activeTypeFilter)) {
                         html += `
