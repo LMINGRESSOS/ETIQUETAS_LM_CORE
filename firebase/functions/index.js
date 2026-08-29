@@ -160,6 +160,50 @@ app.get('/api/scan-zombie-labels', async (req, res) => {
     }
 });
 
+// Expirar etiquetas montadas há mais de 1 mês → "em reutilizacao"
+app.get('/api/expire-mounted', async (req, res) => {
+    try {
+        const db = require('./database');
+        const oneMonthAgo = new Date();
+        oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+        const cutoff = oneMonthAgo.toISOString().slice(0, 19);
+
+        const staleLabels = await db.all(
+            `SELECT id, event_name, updated_at, created_at FROM labels WHERE status = ? AND deleted_at IS NULL`,
+            ['montada']
+        );
+
+        const toExpire = [];
+        for (const label of staleLabels) {
+            const labelDate = label.updated_at || label.created_at || '';
+            if (labelDate && labelDate < cutoff) {
+                toExpire.push(label);
+            }
+        }
+
+        let updatedCount = 0;
+        for (const label of toExpire) {
+            await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', label.id]);
+            await db.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                ['system', 'update', 'label', label.id, JSON.stringify({ status_change: 'montada → em reutilizacao', reason: 'montada há mais de 1 mês' })]
+            );
+            updatedCount++;
+        }
+
+        res.json({
+            success: true,
+            total_montadas: staleLabels.length,
+            expired: updatedCount,
+            cutoff_date: cutoff,
+            labels: toExpire.map(l => ({ id: l.id, event_name: l.event_name }))
+        });
+    } catch (error) {
+        console.error('Erro ao expirar etiquetas montadas:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
 // One-time migration: assign event_id (UUID) to all assemblies and disassemblies that lack one
 const { randomUUID } = require('crypto');
 const db = require('./database');
