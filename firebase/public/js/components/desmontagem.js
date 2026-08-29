@@ -1498,13 +1498,13 @@ const desmontagem = {
             if (!AudioContext) return;
             const ctx = new AudioContext();
             
-            const playTone = (time, freq, duration) => {
+            const playTone = (time, freq, duration, type = 'triangle') => {
                 const osc = ctx.createOscillator();
                 const gainNode = ctx.createGain();
-                osc.type = 'sine';
+                osc.type = type;
                 osc.frequency.setValueAtTime(freq, time);
                 
-                gainNode.gain.setValueAtTime(0.15, time);
+                gainNode.gain.setValueAtTime(0.2, time);
                 gainNode.gain.exponentialRampToValueAtTime(0.001, time + duration);
                 
                 osc.connect(gainNode);
@@ -1515,9 +1515,9 @@ const desmontagem = {
             };
 
             const now = ctx.currentTime;
-            playTone(now, 1200, 0.1);
-            playTone(now + 0.12, 1500, 0.1);
-            playTone(now + 0.24, 1500, 0.15);
+            // Som suave duplo descendente (tipo "uh-oh") - claramente diferente do erro grave
+            playTone(now, 600, 0.12);
+            playTone(now + 0.15, 400, 0.2);
         } catch (e) {
             // fallback
         }

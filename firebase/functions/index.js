@@ -161,9 +161,12 @@ app.get('/api/scan-zombie-labels', async (req, res) => {
 });
 
 // Expirar etiquetas montadas há mais de 1 mês → "em reutilizacao"
+// Params: ?limit=50 (default 50), ?dry_run=1 (apenas listar sem alterar)
 app.get('/api/expire-mounted', async (req, res) => {
     try {
         const db = require('./database');
+        const limit = parseInt(req.query.limit) || 50;
+        const dryRun = req.query.dry_run === '1';
         const oneMonthAgo = new Date();
         oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
         const cutoff = oneMonthAgo.toISOString().slice(0, 19);
@@ -181,22 +184,29 @@ app.get('/api/expire-mounted', async (req, res) => {
             }
         }
 
+        const batch = toExpire.slice(0, limit);
         let updatedCount = 0;
-        for (const label of toExpire) {
-            await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', label.id]);
-            await db.run(
-                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                ['system', 'update', 'label', label.id, JSON.stringify({ status_change: 'montada → em reutilizacao', reason: 'montada há mais de 1 mês' })]
-            );
-            updatedCount++;
+
+        if (!dryRun) {
+            for (const label of batch) {
+                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', label.id]);
+                await db.run(
+                    'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                    ['system', 'update', 'label', label.id, JSON.stringify({ status_change: 'montada → em reutilizacao', reason: 'montada há mais de 1 mês' })]
+                );
+                updatedCount++;
+            }
         }
 
         res.json({
             success: true,
+            dry_run: dryRun,
             total_montadas: staleLabels.length,
-            expired: updatedCount,
+            total_expired_eligible: toExpire.length,
+            processed_this_batch: dryRun ? 0 : updatedCount,
+            remaining: Math.max(0, toExpire.length - limit),
             cutoff_date: cutoff,
-            labels: toExpire.map(l => ({ id: l.id, event_name: l.event_name }))
+            labels: batch.map(l => ({ id: l.id, event_name: l.event_name }))
         });
     } catch (error) {
         console.error('Erro ao expirar etiquetas montadas:', error);
