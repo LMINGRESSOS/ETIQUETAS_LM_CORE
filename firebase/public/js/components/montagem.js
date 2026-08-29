@@ -352,19 +352,24 @@ const montagem = {
                 let statusColor = 'var(--text-muted)';
                 let statusBg = 'transparent';
                 
-                if (metaBlocos > 0) {
-                    if (data.count === metaBlocos) {
-                        statusText = '✅ Meta Atingida';
-                        statusColor = 'var(--success-color)';
-                        statusBg = 'rgba(46, 204, 113, 0.1)';
-                    } else if (data.count < metaBlocos) {
-                        statusText = `Faltam ${metaBlocos - data.count}`;
+                if (metaTotalValue > 0) {
+                    // Comparar por VALOR monetário (não por quantidade de blocos)
+                    if (data.total >= metaTotalValue) {
+                        if (data.total === metaTotalValue) {
+                            statusText = '✅ Meta Atingida';
+                            statusColor = 'var(--success-color)';
+                            statusBg = 'rgba(46, 204, 113, 0.1)';
+                        } else {
+                            const excesso = data.total - metaTotalValue;
+                            statusText = `Passou +${dashboard.formatCurrency(excesso)}`;
+                            statusColor = 'var(--warning-color)';
+                            statusBg = 'rgba(241, 196, 15, 0.1)';
+                        }
+                    } else {
+                        const falta = metaTotalValue - data.total;
+                        statusText = `Faltam ${dashboard.formatCurrency(falta)}`;
                         statusColor = 'var(--error-color)';
                         statusBg = 'rgba(231, 76, 60, 0.1)';
-                    } else {
-                        statusText = `Passou +${data.count - metaBlocos}`;
-                        statusColor = 'var(--warning-color)';
-                        statusBg = 'rgba(241, 196, 15, 0.1)';
                     }
                 } else if (data.count > 0) {
                      statusText = `Extra +${data.count}`;
