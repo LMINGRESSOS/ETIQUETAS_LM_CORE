@@ -272,6 +272,7 @@ const montagem = {
 
     filterByType(assemblyId, typeKey) {
         assemblyId = String(assemblyId);
+        alert('filterByType chamado! ID=' + assemblyId + ' tipo=' + typeKey);
         console.log('[filterByType] assemblyId=', assemblyId, 'typeKey=', typeKey, 'current=', this.assemblyTypeFilter[assemblyId]);
         if (this.assemblyTypeFilter[assemblyId] === typeKey) {
             delete this.assemblyTypeFilter[assemblyId];
