@@ -255,6 +255,7 @@ const montagem = {
     },
 
     filterByBox(assemblyId, boxNumber) {
+        assemblyId = String(assemblyId);
         if (this.assemblyBoxFilter[assemblyId] === boxNumber) {
             delete this.assemblyBoxFilter[assemblyId];
         } else {
@@ -264,11 +265,13 @@ const montagem = {
     },
 
     clearBoxFilter(assemblyId) {
+        assemblyId = String(assemblyId);
         delete this.assemblyBoxFilter[assemblyId];
         this.renderAssemblies();
     },
 
     filterByType(assemblyId, typeKey) {
+        assemblyId = String(assemblyId);
         if (this.assemblyTypeFilter[assemblyId] === typeKey) {
             delete this.assemblyTypeFilter[assemblyId];
         } else {
@@ -278,6 +281,7 @@ const montagem = {
     },
 
     clearTypeFilter(assemblyId) {
+        assemblyId = String(assemblyId);
         delete this.assemblyTypeFilter[assemblyId];
         this.renderAssemblies();
     },
@@ -549,7 +553,7 @@ const montagem = {
             const boxes = a.box_count || 0;
             const strId = String(a.id);
             const isExpanded = this.expandedAssemblies.has(strId) || this.expandedAssemblies.has(a.id);
-            const activeBoxFilter = this.assemblyBoxFilter[a.id] || null;
+            const activeBoxFilter = this.assemblyBoxFilter[String(a.id)] || null;
             
             let rowStyle = 'cursor: pointer; border-left: 4px solid var(--warning-color);';
             if (isConcluded) {
@@ -710,7 +714,7 @@ const montagem = {
 
                 // --- Resumo e Metas por tipo ---
                 const itemsForSummary = activeBoxFilter ? allItems.filter(i => i.boxId === activeBoxFilter) : allItems;
-                const activeTypeFilter = this.assemblyTypeFilter[a.id] || null;
+                const activeTypeFilter = this.assemblyTypeFilter[String(a.id)] || null;
                 const typeSummaryHtml = this._renderTypeSummary(itemsForSummary, a.id, activeTypeFilter, previsaoMeta);
                 if (typeSummaryHtml) {
                     const filterLabel = activeBoxFilter ? ` (Filtro: Caixa ${activeBoxFilter})` : '';
