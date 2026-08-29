@@ -407,7 +407,7 @@ const montagem = {
                 const mutedColor = isActive ? 'rgba(255,255,255,0.75)' : 'var(--text-muted)';
 
                 cardsHtml += `
-                <div onclick="event.stopPropagation(); montagem.filterByType('${assemblyId}', '${key}')" style="cursor:pointer; background: ${cardBg}; border-radius: 8px; border: 1px solid ${cardBorder}; padding: 1rem; position: relative; overflow: hidden; border-left: 4px solid ${tc.bg}; flex: 1 1 200px; min-width: 200px; max-width: 250px; transition: all 0.2s ease;">
+                <div class="type-filter-card" data-assembly-id="${assemblyId}" data-type-key="${key}" style="cursor:pointer; background: ${cardBg}; border-radius: 8px; border: 1px solid ${cardBorder}; padding: 1rem; position: relative; overflow: hidden; border-left: 4px solid ${tc.bg}; flex: 1 1 200px; min-width: 200px; max-width: 250px; transition: all 0.2s ease;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
                         <strong style="color: ${cardTextColor}; font-size: 0.95rem;">${tc.label}</strong>
                         <span style="font-size: 0.7rem; color: ${mutedColor};">${isActive ? '✕ Limpar' : 'Filtrar'}</span>
@@ -787,6 +787,16 @@ const montagem = {
             }
         });
         tbody.innerHTML = html;
+
+        // Event delegation para cards de tipo (inline onclick falhava silenciosamente)
+        tbody.querySelectorAll('.type-filter-card').forEach(card => {
+            card.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const aid = card.dataset.assemblyId;
+                const tkey = card.dataset.typeKey;
+                this.filterByType(aid, tkey);
+            });
+        });
 
         const aguardandoEl = document.getElementById('montagemAguardandoCount');
         if (aguardandoEl) aguardandoEl.textContent = aguardandoCount;
