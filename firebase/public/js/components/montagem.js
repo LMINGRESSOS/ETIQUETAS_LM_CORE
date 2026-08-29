@@ -272,11 +272,13 @@ const montagem = {
 
     filterByType(assemblyId, typeKey) {
         assemblyId = String(assemblyId);
+        console.log('[filterByType] assemblyId=', assemblyId, 'typeKey=', typeKey, 'current=', this.assemblyTypeFilter[assemblyId]);
         if (this.assemblyTypeFilter[assemblyId] === typeKey) {
             delete this.assemblyTypeFilter[assemblyId];
         } else {
             this.assemblyTypeFilter[assemblyId] = typeKey;
         }
+        console.log('[filterByType] after set=', this.assemblyTypeFilter[assemblyId], 'calling renderAssemblies');
         this.renderAssemblies();
     },
 
@@ -404,7 +406,7 @@ const montagem = {
                 const mutedColor = isActive ? 'rgba(255,255,255,0.75)' : 'var(--text-muted)';
 
                 cardsHtml += `
-                <div onclick="event.stopPropagation(); montagem.filterByType(${assemblyId}, '${key}')" style="cursor:pointer; background: ${cardBg}; border-radius: 8px; border: 1px solid ${cardBorder}; padding: 1rem; position: relative; overflow: hidden; border-left: 4px solid ${tc.bg}; flex: 1 1 200px; min-width: 200px; max-width: 250px; transition: all 0.2s ease;">
+                <div onclick="event.stopPropagation(); montagem.filterByType('${assemblyId}', '${key}')" style="cursor:pointer; background: ${cardBg}; border-radius: 8px; border: 1px solid ${cardBorder}; padding: 1rem; position: relative; overflow: hidden; border-left: 4px solid ${tc.bg}; flex: 1 1 200px; min-width: 200px; max-width: 250px; transition: all 0.2s ease;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
                         <strong style="color: ${cardTextColor}; font-size: 0.95rem;">${tc.label}</strong>
                         <span style="font-size: 0.7rem; color: ${mutedColor};">${isActive ? '✕ Limpar' : 'Filtrar'}</span>
@@ -693,12 +695,12 @@ const montagem = {
 
                             // Botão "Todos"
                             const allActive = !activeBoxFilter;
-                            boxesHtml += `<div onclick="event.stopPropagation(); montagem.clearBoxFilter(${a.id})" style="display:inline-block; margin-right:0.5rem; margin-top:0.3rem; background: ${allActive ? 'var(--primary)' : 'var(--bg-card)'}; color: ${allActive ? '#fff' : 'var(--text-primary)'}; padding: 0.3rem 0.7rem; border-radius:6px; font-size:0.85rem; cursor:pointer; transition: all 0.15s ease; border: 1px solid ${allActive ? 'var(--primary)' : 'var(--border-color)'};">📋 <strong>Todos</strong> <span style="opacity:0.8;">(${allItems.length})</span></div>`;
+                            boxesHtml += `<div onclick="event.stopPropagation(); montagem.clearBoxFilter('${a.id}')" style="display:inline-block; margin-right:0.5rem; margin-top:0.3rem; background: ${allActive ? 'var(--primary)' : 'var(--bg-card)'}; color: ${allActive ? '#fff' : 'var(--text-primary)'}; padding: 0.3rem 0.7rem; border-radius:6px; font-size:0.85rem; cursor:pointer; transition: all 0.15s ease; border: 1px solid ${allActive ? 'var(--primary)' : 'var(--border-color)'};">📋 <strong>Todos</strong> <span style="opacity:0.8;">(${allItems.length})</span></div>`;
 
                             boxDataArray.forEach(b => {
                                 const isActive = activeBoxFilter === b.box;
                                 const boxLabelCount = allItems.filter(i => i.boxId === b.box).length;
-                                boxesHtml += `<div onclick="event.stopPropagation(); montagem.filterByBox(${a.id}, ${b.box})" style="display:inline-block; margin-right:0.5rem; margin-top:0.3rem; background: ${isActive ? 'var(--primary)' : 'var(--bg-card)'}; color: ${isActive ? '#fff' : 'var(--text-primary)'}; padding: 0.3rem 0.7rem; border-radius:6px; border-left:3px solid ${isActive ? '#fff' : 'var(--primary)'}; font-size:0.85rem; cursor:pointer; transition: all 0.15s ease; border: 1px solid ${isActive ? 'var(--primary)' : 'var(--border-color)'};">📦 <strong>Caixa ${b.box}</strong>: <span style="font-weight:bold;">${dashboard.formatCurrency(b.subtotal)}</span> <span style="opacity:0.7;">(${boxLabelCount})</span></div>`;
+                                boxesHtml += `<div onclick="event.stopPropagation(); montagem.filterByBox('${a.id}', ${b.box})" style="display:inline-block; margin-right:0.5rem; margin-top:0.3rem; background: ${isActive ? 'var(--primary)' : 'var(--bg-card)'}; color: ${isActive ? '#fff' : 'var(--text-primary)'}; padding: 0.3rem 0.7rem; border-radius:6px; border-left:3px solid ${isActive ? '#fff' : 'var(--primary)'}; font-size:0.85rem; cursor:pointer; transition: all 0.15s ease; border: 1px solid ${isActive ? 'var(--primary)' : 'var(--border-color)'};">📦 <strong>Caixa ${b.box}</strong>: <span style="font-weight:bold;">${dashboard.formatCurrency(b.subtotal)}</span> <span style="opacity:0.7;">(${boxLabelCount})</span></div>`;
                             });
                             html += `
                                 <tr class="row-sub-item" style="background-color: var(--bg-surface);">
@@ -721,7 +723,7 @@ const montagem = {
                     html += `
                         <tr class="row-sub-item" style="background-color: var(--bg-surface);">
                             <td colspan="9" style="padding: 0.5rem 1rem;">
-                                ${activeTypeFilter ? `<div style="margin-bottom:0.4rem;"><strong style="font-size:0.85rem; color:var(--text-muted);">Filtro Ativo:</strong><div onclick="event.stopPropagation(); montagem.clearTypeFilter(${a.id})" style="cursor:pointer; display:inline-flex; align-items:center; margin-left:0.5rem; background: var(--bg-card); color: var(--text-primary); padding: 0.2rem 0.6rem; border-radius:6px; font-size:0.8rem; transition: all 0.15s ease; border: 1px solid var(--border-color);">📋 <strong>Limpar Filtro</strong></div></div>` : ''}
+                                ${activeTypeFilter ? `<div style="margin-bottom:0.4rem;"><strong style="font-size:0.85rem; color:var(--text-muted);">Filtro Ativo:</strong><div onclick="event.stopPropagation(); montagem.clearTypeFilter('${a.id}')" style="cursor:pointer; display:inline-flex; align-items:center; margin-left:0.5rem; background: var(--bg-card); color: var(--text-primary); padding: 0.2rem 0.6rem; border-radius:6px; font-size:0.8rem; transition: all 0.15s ease; border: 1px solid var(--border-color);">📋 <strong>Limpar Filtro</strong></div></div>` : ''}
                                 ${typeSummaryHtml}
                             </td>
                         </tr>
