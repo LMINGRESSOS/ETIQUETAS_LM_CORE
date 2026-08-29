@@ -487,7 +487,7 @@ class Database {
             } else if (filter.op === 'isNotNull') {
                 results = results.filter(row => row[filter.field] !== null && row[filter.field] !== undefined);
             } else if (filter.op === 'in') {
-                results = results.filter(row => filter.values.includes(row[filter.field]));
+                results = results.filter(row => filter.values.map(v => String(v)).includes(String(row[filter.field])));
             } else if (filter.op === '==') {
                 results = results.filter(row => String(row[filter.field]) === String(filter.value));
             } else if (filter.op === 'like') {

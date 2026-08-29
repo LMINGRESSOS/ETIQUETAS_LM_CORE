@@ -364,7 +364,7 @@ router.get('/', async (req, res) => {
                 const placeholders = chunk.map(() => '?').join(',');
                 const fetchedLabels = await db.all(`SELECT id, code, note_type, status FROM labels WHERE id IN (${placeholders})`, chunk);
                 fetchedLabels.forEach(l => {
-                    if (l) labelMap[l.id] = l;
+                    if (l) labelMap[String(l.id)] = l;
                 });
             }
 
@@ -375,7 +375,7 @@ router.get('/', async (req, res) => {
                         a.scanned_labels_data = parsed.map(lbl => {
                             const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
                             const box = typeof lbl === 'object' && lbl !== null ? (lbl.box || 1) : 1;
-                            const labelInfo = labelMap[id] || {};
+                            const labelInfo = labelMap[String(id)] || {};
                             return {
                                 id: id,
                                 box: box,
