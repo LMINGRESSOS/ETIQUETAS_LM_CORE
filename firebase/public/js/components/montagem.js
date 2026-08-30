@@ -326,9 +326,9 @@ const montagem = {
         if (t.includes('nota 50') || t === '50') return { key: '50', label: 'Nota 50', bg: '#827717', text: '#ffffff' };
         if (t.includes('nota 100') || t === '100') return { key: '100', label: 'Nota 100', bg: '#004D40', text: '#ffffff' };
         if (t.includes('nota 200') || t === '200') return { key: '200', label: 'Nota 200', bg: '#3E2723', text: '#ffffff' };
-        if (t.includes('bloco') || t.includes('bloquinho')) return { key: 'bloco', label: 'Bloquinho', bg: '#424242', text: '#ffffff' };
-        if (t.includes('moeda') && t.includes('miuda')) return { key: 'moedas_miudas', label: 'Moedas Miúdas', bg: '#757575', text: '#ffffff' };
-        if (t.includes('moeda')) return { key: 'moedas', label: 'Moedas', bg: '#757575', text: '#ffffff' };
+        if (t.includes('bloco') || t.includes('bloquinho')) return { key: 'bloco', label: 'Bloquinho', bg: '#E65100', text: '#ffffff' };
+        if (t.includes('moeda') && t.includes('miuda')) return { key: 'moedas_miudas', label: 'Moedas Miúdas', bg: '#2E7D32', text: '#ffffff' };
+        if (t.includes('moeda')) return { key: 'moedas', label: 'Moedas', bg: '#F9A825', text: '#ffffff' };
         
         let label = tipo;
         if (t.startsWith('nota de ')) label = t.replace(/nota de /i, 'Nota ');
