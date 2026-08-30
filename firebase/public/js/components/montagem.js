@@ -336,7 +336,7 @@ const montagem = {
         return { key: 'desconhecido', label: label, bg: 'var(--bg-card)', text: 'var(--text-primary)' };
     },
 
-    _renderTypeSummary(items, assemblyId, activeTypeFilter, previsaoMeta) {
+    _renderTypeSummary(items, assemblyId, activeTypeFilter, previsaoMeta, isBoxFiltered = false) {
         const typeMap = {};
         items.forEach(item => {
             const tc = this._getTypeConfig(item.noteType);
@@ -370,29 +370,53 @@ const montagem = {
                 let statusColor = 'var(--text-muted)';
                 let statusBg = 'transparent';
                 
-                if (metaTotalValue > 0) {
-                    // Comparar por VALOR monetário (não por quantidade de blocos)
-                    if (data.total >= metaTotalValue) {
-                        if (data.total === metaTotalValue) {
-                            statusText = '✅ Meta Atingida';
+                if (isBoxFiltered) {
+                    // Modo caixa filtrada: mostrar porcentagem da meta
+                    if (metaTotalValue > 0 && data.total > 0) {
+                        const pct = Math.round((data.total / metaTotalValue) * 100);
+                        if (pct >= 100) {
+                            statusText = `✅ ${pct}% da Meta`;
                             statusColor = 'var(--success-color)';
                             statusBg = 'rgba(46, 204, 113, 0.1)';
                         } else {
-                            const excesso = data.total - metaTotalValue;
-                            statusText = `Passou +${dashboard.formatCurrency(excesso)}`;
-                            statusColor = 'var(--warning-color)';
-                            statusBg = 'rgba(241, 196, 15, 0.1)';
+                            statusText = `📊 ${pct}% da Meta`;
+                            statusColor = 'var(--primary)';
+                            statusBg = 'rgba(52, 152, 219, 0.1)';
                         }
-                    } else {
-                        const falta = metaTotalValue - data.total;
-                        statusText = `Faltam ${dashboard.formatCurrency(falta)}`;
-                        statusColor = 'var(--error-color)';
-                        statusBg = 'rgba(231, 76, 60, 0.1)';
+                    } else if (data.count > 0 && metaTotalValue === 0) {
+                        statusText = `Extra +${data.count}`;
+                        statusColor = 'var(--warning-color)';
+                        statusBg = 'rgba(241, 196, 15, 0.1)';
+                    } else if (data.count === 0 && metaTotalValue > 0) {
+                        statusText = '0% da Meta';
+                        statusColor = 'var(--text-muted)';
+                        statusBg = 'transparent';
                     }
-                } else if (data.count > 0) {
-                     statusText = `Extra +${data.count}`;
-                     statusColor = 'var(--warning-color)';
-                     statusBg = 'rgba(241, 196, 15, 0.1)';
+                } else {
+                    // Modo geral: comparar valor total vs meta
+                    if (metaTotalValue > 0) {
+                        if (data.total >= metaTotalValue) {
+                            if (data.total === metaTotalValue) {
+                                statusText = '✅ Meta Atingida';
+                                statusColor = 'var(--success-color)';
+                                statusBg = 'rgba(46, 204, 113, 0.1)';
+                            } else {
+                                const excesso = data.total - metaTotalValue;
+                                statusText = `Passou +${dashboard.formatCurrency(excesso)}`;
+                                statusColor = 'var(--warning-color)';
+                                statusBg = 'rgba(241, 196, 15, 0.1)';
+                            }
+                        } else {
+                            const falta = metaTotalValue - data.total;
+                            statusText = `Faltam ${dashboard.formatCurrency(falta)}`;
+                            statusColor = 'var(--error-color)';
+                            statusBg = 'rgba(231, 76, 60, 0.1)';
+                        }
+                    } else if (data.count > 0) {
+                         statusText = `Extra +${data.count}`;
+                         statusColor = 'var(--warning-color)';
+                         statusBg = 'rgba(241, 196, 15, 0.1)';
+                    }
                 }
 
                 const isActive = activeTypeFilter === key;
@@ -403,6 +427,8 @@ const montagem = {
                 const cardTextColor = isActive ? '#fff' : 'var(--text-primary)';
                 const mutedColor = isActive ? 'rgba(255,255,255,0.75)' : 'var(--text-muted)';
 
+                const metaLabel = isBoxFiltered ? 'Meta Total' : 'Meta';
+
                 cardsHtml += `
                 <div class="type-filter-card" data-assembly-id="${assemblyId}" data-type-key="${key}" style="cursor:pointer; background: ${cardBg}; border-radius: 8px; border: 1px solid ${cardBorder}; padding: 1rem; position: relative; overflow: hidden; border-left: 4px solid ${tc.bg}; flex: 1 1 200px; min-width: 200px; max-width: 250px; transition: all 0.2s ease;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
@@ -411,8 +437,8 @@ const montagem = {
                     </div>
                     
                     <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: ${mutedColor}; margin-bottom: 0.2rem;">
-                        <span>Meta: <strong style="color:${cardTextColor};">${metaBlocos}</strong></span>
-                        <span>Lido: <strong style="color:${cardTextColor};">${data.count}</strong></span>
+                        <span>${metaLabel}: <strong style="color:${cardTextColor};">${metaBlocos}</strong></span>
+                        <span>${isBoxFiltered ? 'Nesta Cx' : 'Lido'}: <strong style="color:${cardTextColor};">${data.count}</strong></span>
                     </div>
                     
                     <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: ${mutedColor}; margin-bottom: 0.8rem;">
@@ -715,7 +741,7 @@ const montagem = {
                 // --- Resumo e Metas por tipo ---
                 const itemsForSummary = activeBoxFilter ? allItems.filter(i => i.boxId === activeBoxFilter) : allItems;
                 const activeTypeFilter = this.assemblyTypeFilter[String(a.id)] || null;
-                const typeSummaryHtml = this._renderTypeSummary(itemsForSummary, a.id, activeTypeFilter, previsaoMeta);
+                const typeSummaryHtml = this._renderTypeSummary(itemsForSummary, a.id, activeTypeFilter, previsaoMeta, !!activeBoxFilter);
                 if (typeSummaryHtml) {
                     const filterLabel = activeBoxFilter ? ` (Filtro: Caixa ${activeBoxFilter})` : '';
                     html += `
