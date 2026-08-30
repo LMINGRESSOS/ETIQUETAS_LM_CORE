@@ -1,4 +1,4 @@
-const extrato = {
+window.extrato = {
     data: [],
     fluxoData: [],
     initialized: false,
@@ -147,6 +147,9 @@ const extrato = {
     },
 
     openAddModal() {
+        if (document.getElementById('extratoModal')) {
+            document.getElementById('extratoModal').remove();
+        }
         const modalHtml = `
             <div id="extratoModal" class="modal" style="display: flex; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.5); justify-content: center; align-items: center;">
                 <div class="modal-content card" style="width: 400px; max-width: 90%; background: var(--bg-card); padding: 2rem; border-radius: 12px; position: relative;">
