@@ -14,7 +14,8 @@ const montagem = {
     statusFilter: null,
     expandedAssemblies: new Set(),
     assemblyBoxFilter: {},
-    assemblyTypeFilter: {},  // { assemblyId: boxNumber or null }
+    assemblyTypeFilter: {},  // { assemblyId: typeKey or null }
+    _labelSearchTerms: {},   // { assemblyId: searchTerm }
     initialized: false,
     photosCache: {},  // { assemblyId: [photos] }
 
@@ -780,10 +781,36 @@ const montagem = {
                     if (activeTypeFilter) {
                         filteredItems = filteredItems.filter(i => this._getTypeConfig(i.noteType).key === activeTypeFilter);
                     }
-                    if (filteredItems.length === 0 && (activeBoxFilter || activeTypeFilter)) {
+
+                    // Campo de busca
+                    const searchId = `labelSearch_${a.id}`;
+                    const currentSearch = this._labelSearchTerms && this._labelSearchTerms[String(a.id)] || '';
+                    html += `
+                        <tr class="row-sub-item" style="background-color: var(--bg-surface);">
+                            <td colspan="9" style="padding: 0.4rem 1rem;">
+                                <input type="text" class="label-search-input" data-assembly-id="${a.id}" 
+                                    placeholder="🔍 Buscar etiqueta por código ou ID..." 
+                                    value="${currentSearch}"
+                                    style="width: 100%; max-width: 400px; padding: 0.4rem 0.8rem; border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.85rem; background: var(--bg-card); color: var(--text-primary); outline: none;"
+                                    onclick="event.stopPropagation();">
+                            </td>
+                        </tr>
+                    `;
+
+                    // Aplicar filtro de texto
+                    if (currentSearch) {
+                        const term = currentSearch.toLowerCase();
+                        filteredItems = filteredItems.filter(i => 
+                            String(i.actualId).toLowerCase().includes(term) ||
+                            String(i.code).toLowerCase().includes(term) ||
+                            String(i.noteType).toLowerCase().includes(term)
+                        );
+                    }
+
+                    if (filteredItems.length === 0 && (activeBoxFilter || activeTypeFilter || currentSearch)) {
                         html += `
                             <tr class="row-sub-item" style="background-color: var(--bg-secondary);">
-                                <td colspan="9" class="text-center text-muted" style="padding: 1rem;">Nenhuma etiqueta com os filtros selecionados.</td>
+                                <td colspan="9" class="text-center text-muted" style="padding: 1rem;">Nenhuma etiqueta encontrada.</td>
                             </tr>
                         `;
                     }
@@ -818,6 +845,27 @@ const montagem = {
                 const aid = card.dataset.assemblyId;
                 const tkey = card.dataset.typeKey;
                 this.filterByType(aid, tkey);
+            });
+        });
+
+        // Event delegation para busca de etiquetas
+        tbody.querySelectorAll('.label-search-input').forEach(input => {
+            let debounceTimer;
+            input.addEventListener('input', (e) => {
+                e.stopPropagation();
+                clearTimeout(debounceTimer);
+                const aid = String(input.dataset.assemblyId);
+                debounceTimer = setTimeout(() => {
+                    if (!this._labelSearchTerms) this._labelSearchTerms = {};
+                    this._labelSearchTerms[aid] = input.value;
+                    this.renderAssemblies();
+                    // Re-focar e posicionar cursor no input após re-render
+                    const newInput = tbody.querySelector(`.label-search-input[data-assembly-id="${aid}"]`);
+                    if (newInput) {
+                        newInput.focus();
+                        newInput.setSelectionRange(newInput.value.length, newInput.value.length);
+                    }
+                }, 200);
             });
         });
 
