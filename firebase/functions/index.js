@@ -15,6 +15,7 @@ const fluxoRoutes = require('./routes/fluxo.routes');
 const clientsRoutes = require('./routes/clients.routes');
 const blacklistRoutes = require('./routes/blacklist.routes');
 const calendarioRoutes = require('./routes/calendario.routes');
+const extratoRoutes = require('./routes/extrato.routes');
 
 const app = express();
 
@@ -96,6 +97,7 @@ app.use('/api/fluxo', fluxoRoutes);
 app.use('/api/clients', clientsRoutes);
 app.use('/api/blacklist', blacklistRoutes);
 app.use('/api/calendario', calendarioRoutes);
+app.use('/api/extrato', extratoRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

@@ -374,7 +374,7 @@ const app = {
         
         // Carregar aba pela URL ou dashboard por padrão
         const pathView = window.location.pathname.replace('/', '').replace('.html', '') || 'dashboard';
-        const validViews = ['dashboard','etiqueta','labels','montagem','blocagem','fluxo','calculoTroco','clientes','blacklist','calendario','users','logs'];
+        const validViews = ['dashboard','etiqueta','labels','montagem','blocagem','fluxo','calculoTroco','clientes','blacklist','calendario','users','logs','extratoFinanceiro'];
         const initialView = validViews.includes(pathView) ? pathView : 'dashboard';
         this.switchTab(initialView);
         this.startBlocagemAlert();
@@ -414,6 +414,7 @@ const app = {
             montagem: 'Montagem',
             blocagem: 'Blocagem',
             fluxo: 'Fluxo',
+            extratoFinanceiro: 'Extrato Financeiro',
             calculoTroco: 'Cálculo de Troco',
             clientes: 'Clientes',
             blacklist: 'Black List',

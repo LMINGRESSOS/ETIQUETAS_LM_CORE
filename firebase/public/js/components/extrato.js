@@ -1,0 +1,214 @@
+const extrato = {
+    data: [],
+    fluxoData: [],
+    initialized: false,
+    currentMonth: '', // YYYY-MM
+
+    async init() {
+        if (this.initialized) return;
+        this.initialized = true;
+        
+        // Set current month to this month
+        const today = new Date();
+        const year = today.getFullYear();
+        const month = String(today.getMonth() + 1).padStart(2, '0');
+        this.currentMonth = `${year}-${month}`;
+        document.getElementById('extratoFilterMonth').value = this.currentMonth;
+
+        await this.load();
+    },
+
+    async load() {
+        const monthVal = document.getElementById('extratoFilterMonth').value;
+        if (!monthVal) return;
+        
+        const [year, month] = monthVal.split('-');
+        
+        const startDate = `${year}-${month}-01`;
+        const endDate = `${year}-${month}-${new Date(year, month, 0).getDate()}`;
+        
+        try {
+            // Load Fluxo
+            const fluxoRes = await app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}`);
+            if (fluxoRes.ok) {
+                this.fluxoData = await fluxoRes.json();
+            }
+
+            // Load Extrato
+            const extratoRes = await app.apiRequest(`/api/extrato?start_date=${startDate}&end_date=${endDate}`);
+            if (extratoRes.ok) {
+                this.data = await extratoRes.json();
+            }
+
+            this.render();
+        } catch (e) {
+            console.error('Erro ao carregar dados do extrato', e);
+        }
+    },
+
+    render() {
+        // Calculate Fluxo metrics (total montado, total desmontado, diferenca)
+        let saldoFluxo = 0;
+        this.fluxoData.forEach(item => {
+            saldoFluxo += (parseFloat(item.diferenca) || 0);
+        });
+
+        // Calculate Extrato metrics
+        let totalEntradas = 0;
+        let totalSaidas = 0;
+
+        this.data.forEach(item => {
+            const val = parseFloat(item.amount) || 0;
+            if (item.type === 'entrada') {
+                totalEntradas += val;
+            } else {
+                totalSaidas += val;
+            }
+        });
+
+        const saldoFinal = saldoFluxo + totalEntradas - totalSaidas;
+
+        // Update DOM
+        document.getElementById('extratoSaldoFluxo').textContent = `R$ ${saldoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        document.getElementById('extratoTotalEntradas').textContent = `R$ ${totalEntradas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        document.getElementById('extratoTotalSaidas').textContent = `R$ ${totalSaidas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        
+        const saldoFinalEl = document.getElementById('extratoSaldoFinal');
+        saldoFinalEl.textContent = `R$ ${saldoFinal.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        
+        const cardSaldo = document.getElementById('extratoCardSaldoFinal');
+        if (saldoFinal > 0) {
+            cardSaldo.style.backgroundColor = 'var(--success-color)';
+        } else if (saldoFinal < 0) {
+            cardSaldo.style.backgroundColor = 'var(--error-color)';
+        } else {
+            cardSaldo.style.backgroundColor = 'var(--bg-tertiary)';
+            cardSaldo.style.color = 'var(--text-primary)';
+        }
+
+        const tbody = document.getElementById('extratoTableBody');
+        tbody.innerHTML = '';
+
+        if (this.data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Nenhum lançamento encontrado neste mês.</td></tr>';
+            return;
+        }
+
+        this.data.forEach(item => {
+            const tr = document.createElement('tr');
+            
+            const isEntrada = item.type === 'entrada';
+            const typeColor = isEntrada ? 'var(--success-color)' : 'var(--error-color)';
+            const typeLabel = isEntrada ? 'Entrada 🔼' : 'Saída 🔽';
+            
+            const dateStr = item.date ? item.date.split('-').reverse().join('/') : '-';
+            const val = parseFloat(item.amount) || 0;
+            const valStr = `R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+
+            tr.innerHTML = `
+                <td style="text-align: center;">${dateStr}</td>
+                <td>${item.description || '-'}</td>
+                <td style="text-align: center; color: ${typeColor}; font-weight: bold;">${typeLabel}</td>
+                <td style="text-align: right; font-weight: bold; color: ${typeColor};">${isEntrada ? '+' : '-'}${valStr}</td>
+                <td style="text-align: center;">
+                    <button class="btn btn-sm" style="background: var(--error-color); color: white;" onclick="extrato.delete('${item.id}')">Excluir</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    },
+
+    openAddModal() {
+        const modalHtml = `
+            <div id="extratoModal" class="modal" style="display: flex; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.5); justify-content: center; align-items: center;">
+                <div class="modal-content card" style="width: 400px; max-width: 90%; background: var(--bg-card); padding: 2rem; border-radius: 12px; position: relative;">
+                    <span class="close" onclick="document.getElementById('extratoModal').remove()" style="position: absolute; right: 15px; top: 10px; font-size: 24px; cursor: pointer; color: var(--text-muted);">&times;</span>
+                    <h3 style="margin-top: 0; margin-bottom: 1.5rem; color: var(--text-primary);">Novo Lançamento</h3>
+                    
+                    <div class="input-group" style="margin-bottom: 1rem;">
+                        <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Tipo</label>
+                        <select id="extratoNewType" class="form-control" style="width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);">
+                            <option value="entrada">Entrada (+)</option>
+                            <option value="saida">Saída (-)</option>
+                        </select>
+                    </div>
+
+                    <div class="input-group" style="margin-bottom: 1rem;">
+                        <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Data</label>
+                        <input type="date" id="extratoNewDate" class="form-control" style="width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);">
+                    </div>
+
+                    <div class="input-group" style="margin-bottom: 1rem;">
+                        <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Descrição</label>
+                        <input type="text" id="extratoNewDesc" class="form-control" placeholder="Ex: Pagamento extra, Compra de material..." style="width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);">
+                    </div>
+
+                    <div class="input-group" style="margin-bottom: 1.5rem;">
+                        <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Valor (R$)</label>
+                        <input type="number" id="extratoNewAmount" step="0.01" min="0" class="form-control" placeholder="0.00" style="width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);">
+                    </div>
+
+                    <button class="btn btn-primary" onclick="extrato.save()" style="width: 100%; padding: 1rem; font-size: 1rem; border-radius: 8px;">Salvar Lançamento</button>
+                </div>
+            </div>
+        `;
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+        const todayStr = new Date().toISOString().split('T')[0];
+        document.getElementById('extratoNewDate').value = todayStr;
+    },
+
+    async save() {
+        const type = document.getElementById('extratoNewType').value;
+        const date = document.getElementById('extratoNewDate').value;
+        const description = document.getElementById('extratoNewDesc').value;
+        const amount = document.getElementById('extratoNewAmount').value;
+
+        if (!date || !description || !amount) {
+            alert('Preencha todos os campos!');
+            return;
+        }
+
+        try {
+            const res = await app.apiRequest('/api/extrato', 'POST', {
+                type, date, description, amount: parseFloat(amount)
+            });
+
+            if (res.ok) {
+                document.getElementById('extratoModal').remove();
+                this.load();
+            } else {
+                alert('Erro ao salvar lançamento');
+            }
+        } catch (e) {
+            console.error(e);
+            alert('Erro de conexão ao salvar');
+        }
+    },
+
+    async delete(id) {
+        if (!confirm('Deseja realmente excluir este lançamento?')) return;
+        try {
+            const res = await app.apiRequest(`/api/extrato/${id}`, 'DELETE');
+            if (res.ok) {
+                this.load();
+            } else {
+                alert('Erro ao excluir');
+            }
+        } catch (e) {
+            console.error(e);
+            alert('Erro de conexão ao excluir');
+        }
+    }
+};
+
+// Initialize when tab is shown
+document.addEventListener('DOMContentLoaded', () => {
+    // If extrato tab is clicked, initialize
+    document.querySelectorAll('.nav-item').forEach(item => {
+        if (item.getAttribute('data-view') === 'extratoFinanceiro') {
+            item.addEventListener('click', () => {
+                extrato.init();
+            });
+        }
+    });
+});
