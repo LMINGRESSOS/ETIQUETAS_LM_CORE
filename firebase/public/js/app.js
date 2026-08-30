@@ -1,3 +1,62 @@
+// Override alert/confirm nativos para remover "etiqueta-lm-core.web.app diz:"
+(function() {
+    const _nativeAlert = window.alert;
+    const _nativeConfirm = window.confirm;
+
+    function createModal(message, isConfirm) {
+        return new Promise(resolve => {
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:99999;display:flex;align-items:center;justify-content:center;';
+            
+            const modal = document.createElement('div');
+            modal.style.cssText = 'background:var(--bg-card,#fff);border-radius:12px;padding:1.5rem;max-width:420px;width:90%;box-shadow:0 10px 40px rgba(0,0,0,0.3);color:var(--text-primary,#333);font-family:inherit;';
+            
+            const msg = document.createElement('div');
+            msg.style.cssText = 'font-size:0.95rem;line-height:1.5;margin-bottom:1.2rem;white-space:pre-wrap;word-break:break-word;';
+            msg.textContent = message;
+            modal.appendChild(msg);
+            
+            const btnRow = document.createElement('div');
+            btnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:0.5rem;';
+            
+            if (isConfirm) {
+                const cancelBtn = document.createElement('button');
+                cancelBtn.textContent = 'Cancelar';
+                cancelBtn.style.cssText = 'padding:0.5rem 1.2rem;border-radius:6px;border:1px solid var(--border-color,#ccc);background:var(--bg-surface,#f5f5f5);color:var(--text-primary,#333);cursor:pointer;font-size:0.9rem;';
+                cancelBtn.onclick = () => { document.body.removeChild(overlay); resolve(false); };
+                btnRow.appendChild(cancelBtn);
+            }
+            
+            const okBtn = document.createElement('button');
+            okBtn.textContent = 'OK';
+            okBtn.style.cssText = 'padding:0.5rem 1.2rem;border-radius:6px;border:none;background:var(--primary,#3b82f6);color:#fff;cursor:pointer;font-size:0.9rem;font-weight:600;';
+            okBtn.onclick = () => { document.body.removeChild(overlay); resolve(true); };
+            btnRow.appendChild(okBtn);
+            
+            modal.appendChild(btnRow);
+            overlay.appendChild(modal);
+            document.body.appendChild(overlay);
+            
+            okBtn.focus();
+            overlay.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { okBtn.click(); }
+                if (e.key === 'Escape' && isConfirm) { document.body.removeChild(overlay); resolve(false); }
+                if (e.key === 'Escape' && !isConfirm) { okBtn.click(); }
+            });
+        });
+    }
+
+    window.alert = function(msg) {
+        createModal(msg, false);
+    };
+
+    window.confirm = function(msg) {
+        // confirm precisa ser síncrono, mas não é possível com modal custom
+        // Mantém o nativo para confirm pois precisa retornar boolean síncronamente
+        return _nativeConfirm(msg);
+    };
+})();
+
 // Gerenciador de estado da aplicação
 const app = {
     token: null,
