@@ -49,8 +49,13 @@ const extrato = {
     render() {
         // Calculate Fluxo metrics (total montado, total desmontado, diferenca)
         let saldoFluxo = 0;
+        let enviadoFluxo = 0;
+        let retornoFluxo = 0;
+        
         this.fluxoData.forEach(item => {
             saldoFluxo += (parseFloat(item.diferenca) || 0);
+            enviadoFluxo += (parseFloat(item.total_montado) || 0);
+            retornoFluxo += (parseFloat(item.total_desmontado) || 0);
         });
 
         // Calculate Extrato metrics
@@ -69,12 +74,12 @@ const extrato = {
         const saldoFinal = saldoFluxo + totalEntradas - totalSaidas;
 
         // Update DOM
-        document.getElementById('extratoSaldoFluxo').textContent = `R$ ${saldoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
-        document.getElementById('extratoTotalEntradas').textContent = `R$ ${totalEntradas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
-        document.getElementById('extratoTotalSaidas').textContent = `R$ ${totalSaidas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        document.getElementById('extratoSaldoFluxo').textContent = \`R$ \${saldoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}\`;
+        document.getElementById('extratoTotalEntradas').textContent = \`R$ \${totalEntradas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}\`;
+        document.getElementById('extratoTotalSaidas').textContent = \`R$ \${totalSaidas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}\`;
         
         const saldoFinalEl = document.getElementById('extratoSaldoFinal');
-        saldoFinalEl.textContent = `R$ ${saldoFinal.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        saldoFinalEl.textContent = \`R$ \${saldoFinal.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}\`;
         
         const cardSaldo = document.getElementById('extratoCardSaldoFinal');
         if (saldoFinal > 0) {
@@ -89,8 +94,31 @@ const extrato = {
         const tbody = document.getElementById('extratoTableBody');
         tbody.innerHTML = '';
 
+        // Add the summary row for the month (Fluxo Financeiro)
+        const monthVal = document.getElementById('extratoFilterMonth').value || this.currentMonth;
+        const [year, month] = monthVal.split('-');
+        const monthNames = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
+        const monthName = monthNames[parseInt(month) - 1];
+
+        const trFluxo = document.createElement('tr');
+        trFluxo.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+        trFluxo.innerHTML = \`
+            <td style="text-align: center; font-weight: bold; color: var(--text-muted);">-</td>
+            <td style="font-weight: bold; font-size: 0.95rem;">
+                MÊS \${monthName} <span style="margin: 0 10px; color: var(--text-muted);">|</span> 
+                <span style="color: var(--primary);">ENVIADO: R$ \${enviadoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span> <span style="margin: 0 10px; color: var(--text-muted);">|</span> 
+                <span style="color: var(--success-color);">RETORNO: R$ \${retornoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+            </td>
+            <td style="text-align: center; font-weight: bold; color: var(--text-muted);">FLUXO</td>
+            <td style="text-align: right; font-weight: bold; color: \${saldoFluxo >= 0 ? 'var(--success-color)' : 'var(--error-color)'};">\${saldoFluxo >= 0 ? '+' : ''}R$ \${saldoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+            <td style="text-align: center;">-</td>
+        \`;
+        tbody.appendChild(trFluxo);
+
         if (this.data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Nenhum lançamento encontrado neste mês.</td></tr>';
+            const trEmpty = document.createElement('tr');
+            trEmpty.innerHTML = '<td colspan="5" class="text-center text-muted">Nenhum lançamento encontrado neste mês.</td>';
+            tbody.appendChild(trEmpty);
             return;
         }
 
