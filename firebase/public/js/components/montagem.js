@@ -2102,6 +2102,19 @@ const montagem = {
         // Temporarily increment boxCount to save the state correctly
         this.boxCount++;
         
+        // Atribuir o número da caixa às etiquetas e trocos avulsos que estão "abertas"
+        const newBoxNumber = this.boxCount;
+        this.scannedLabels.forEach(l => {
+            if (!l.box || l.box > this.boxCount) {
+                l.box = newBoxNumber;
+            }
+        });
+        this.looseChangeEntries.forEach(e => {
+            if (!e.box || e.box > this.boxCount) {
+                e.box = newBoxNumber;
+            }
+        });
+        
         const btn = document.getElementById('btnFecharCaixa');
         if (btn) {
             btn.disabled = true;
@@ -2114,6 +2127,13 @@ const montagem = {
         try {
             await this.salvarMontagem('parcial', false);
         } catch (e) {
+            // Reverter: remover box das etiquetas que acabamos de atribuir
+            this.scannedLabels.forEach(l => {
+                if (l.box === newBoxNumber) delete l.box;
+            });
+            this.looseChangeEntries.forEach(entry => {
+                if (entry.box === newBoxNumber) delete entry.box;
+            });
             this.boxCount--; // Revert if failed
             app.hideLoading();
             if (btn) {
