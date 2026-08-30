@@ -493,11 +493,11 @@ const desmontagem = {
                 });
 
                 const isTotal = d.is_total == 1 || (d.justification && d.justification.trim() !== '');
-                if (isTotal && totalMontadoHistorico > 0) {
-                    sumConsumidas = Math.max(0, totalMontadoHistorico - sumLidas);
-                }
 
                 const totalRetornado = sumLidas + sumAvulso + sumNovas;
+                if (isTotal && totalMontadoHistorico > 0) {
+                    sumConsumidas = Math.max(0, totalMontadoHistorico - totalRetornado);
+                }
                 const pctLidas = ((sumLidas / divisor) * 100).toFixed(1);
                 const pctAvulso = ((sumAvulso / divisor) * 100).toFixed(1);
                 const pctNovas = ((sumNovas / divisor) * 100).toFixed(1);
