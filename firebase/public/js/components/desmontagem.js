@@ -851,13 +851,20 @@ const desmontagem = {
 
             let extraHtml = '';
             if (hasBreakage) {
+                const isSobra = falta < 0;
+                const absFalta = Math.abs(falta);
+                const alertColor = isSobra ? 'rgba(46, 204, 113, 0.1)' : 'rgba(231, 76, 60, 0.1)';
+                const borderColor = isSobra ? 'var(--success-color)' : 'var(--error-color)';
+                const alertTitle = isSobra ? '📈 Atenção: Sobra Identificada' : '⚠️ Atenção: Quebra/Falta Identificada';
+                const diffLabel = isSobra ? 'Sobra' : 'Falta';
+                const diffColor = isSobra ? 'var(--success-color)' : 'var(--error-color)';
                 extraHtml = `
-                    <div style="background: rgba(231, 76, 60, 0.1); border-left: 4px solid var(--error-color); padding: 1rem; margin-bottom: 1rem; border-radius: 4px;">
-                        <h4 style="margin: 0 0 0.5rem 0; color: var(--error-color);">⚠️ Atenção: Quebra/Falta Identificada</h4>
+                    <div style="background: ${alertColor}; border-left: 4px solid ${borderColor}; padding: 1rem; margin-bottom: 1rem; border-radius: 4px;">
+                        <h4 style="margin: 0 0 0.5rem 0; color: ${borderColor};">${alertTitle}</h4>
                         <p style="margin: 0 0 0.5rem 0; font-size: 0.9rem;">
                             Valor Montado: <strong>R$ ${totalMontado.toFixed(2)}</strong><br>
                             Valor Desmontado: <strong>R$ ${projectedFinalTotal.toFixed(2)}</strong><br>
-                            Falta: <strong style="color: var(--error-color);">R$ ${falta.toFixed(2)}</strong>
+                            ${diffLabel}: <strong style="color: ${diffColor};">R$ ${absFalta.toFixed(2)}</strong>
                         </p>
                     </div>
 
@@ -869,7 +876,7 @@ const desmontagem = {
 
                     <div style="margin-bottom: 1rem;">
                         <label id="conclusionJustificationLabel" style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">📝 Justificativa <span style="color: var(--error-color);">(Obrigatória)</span></label>
-                        <textarea id="conclusionJustificationInput" rows="3" placeholder="Explique o motivo da quebra..." style="width: 100%; padding: 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 1rem; resize: vertical; box-sizing: border-box;"></textarea>
+                        <textarea id="conclusionJustificationInput" rows="3" placeholder="${isSobra ? 'Explique o motivo da sobra...' : 'Explique o motivo da quebra...'}" style="width: 100%; padding: 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 1rem; resize: vertical; box-sizing: border-box;"></textarea>
                     </div>
                 `;
             }
@@ -897,6 +904,7 @@ const desmontagem = {
             this.populateManagersSelect('managerConclusionSelect', this.activeManagerIds || []);
 
             if (hasBreakage) {
+                const isSobra = falta < 0;
                 const transactedInput = document.getElementById('conclusionTransactedInput');
                 transactedInput.addEventListener('input', (e) => {
                     let val = e.target.value.replace(/\D/g, '');
@@ -904,14 +912,20 @@ const desmontagem = {
                     const num = parseInt(val, 10) / 100;
                     e.target.value = dashboard.formatCurrency(num);
                     
-                    const tolerance = num * 0.0025; // 0.25%
-                    const msgEl = document.getElementById('conclusionToleranceMsg');
-                    if (falta > tolerance) {
-                        msgEl.innerHTML = `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong>. <span style="color: var(--error-color);">A falta SUPEROU a tolerância. O VALOR DEVE SER REPOSTO PELO GERENTE.</span>`;
+                    if (isSobra) {
+                        const msgEl = document.getElementById('conclusionToleranceMsg');
+                        msgEl.innerHTML = `<span style="color: var(--warning-color);">Sobra identificada. Justificativa obrigatória.</span>`;
                         document.getElementById('conclusionJustificationLabel').innerHTML = '📝 Justificativa <span style="color: var(--error-color);">(Obrigatória)</span>';
                     } else {
-                        msgEl.innerHTML = `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong>. <span style="color: var(--success-color);">A falta está DENTRO da tolerância.</span>`;
-                        document.getElementById('conclusionJustificationLabel').innerHTML = '📝 Justificativa <span style="color: var(--text-muted);">(Opcional)</span>';
+                        const tolerance = num * 0.0025; // 0.25%
+                        const msgEl = document.getElementById('conclusionToleranceMsg');
+                        if (falta > tolerance) {
+                            msgEl.innerHTML = `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong>. <span style="color: var(--error-color);">A falta SUPEROU a tolerância. O VALOR DEVE SER REPOSTO PELO GERENTE.</span>`;
+                            document.getElementById('conclusionJustificationLabel').innerHTML = '📝 Justificativa <span style="color: var(--error-color);">(Obrigatória)</span>';
+                        } else {
+                            msgEl.innerHTML = `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong>. <span style="color: var(--success-color);">A falta está DENTRO da tolerância.</span>`;
+                            document.getElementById('conclusionJustificationLabel').innerHTML = '📝 Justificativa <span style="color: var(--text-muted);">(Opcional)</span>';
+                        }
                     }
                 });
             }
@@ -926,6 +940,7 @@ const desmontagem = {
                 let justification = null;
 
                 if (hasBreakage) {
+                    const isSobra = falta < 0;
                     const transactedStr = document.getElementById('conclusionTransactedInput').value;
                     let val = transactedStr.replace(/\D/g, '');
                     if (val === '') val = '0';
@@ -934,18 +949,24 @@ const desmontagem = {
                     const tolerance = transactedValue * 0.0025;
                     const rawJustification = document.getElementById('conclusionJustificationInput').value.trim();
                     
-                    if (!rawJustification && falta > tolerance) {
+                    if (isSobra && !rawJustification) {
+                        alert('A justificativa é obrigatória quando há sobra na desmontagem.');
+                        return;
+                    }
+                    if (!isSobra && !rawJustification && falta > tolerance) {
                         alert('A justificativa é obrigatória porque a falta está acima da tolerância (0,25%).');
                         return;
                     }
                     
-                    const justText = rawJustification || 'Falta dentro da tolerância (Automático)';
-                    justification = `[Transacionado: R$ ${transactedValue.toFixed(2)} | Tolerância: R$ ${tolerance.toFixed(2)}] ` + justText;
+                    const absFalta = Math.abs(falta);
+                    const justText = rawJustification || (isSobra ? 'Sobra registrada' : 'Falta dentro da tolerância (Automático)');
+                    const label = isSobra ? 'Sobra' : 'Falta';
+                    justification = `[${label}: R$ ${absFalta.toFixed(2)} | Transacionado: R$ ${transactedValue.toFixed(2)} | Tolerância: R$ ${tolerance.toFixed(2)}] ` + justText;
                 }
 
                 const toleranceCalc = transactedValue * 0.0025;
                 overlay.remove();
-                resolve({ selectedManagerIds, transactedValue, justification, breakageValue: hasBreakage ? falta : 0, toleranceValue: hasBreakage ? toleranceCalc : 0, withinTolerance: hasBreakage ? (falta <= toleranceCalc) : null });
+                resolve({ selectedManagerIds, transactedValue, justification, breakageValue: hasBreakage ? Math.abs(falta) : 0, toleranceValue: hasBreakage ? toleranceCalc : 0, withinTolerance: hasBreakage ? (Math.abs(falta) <= toleranceCalc) : null });
             };
 
             document.getElementById('managerConclusionCancel').onclick = () => {
@@ -2017,6 +2038,9 @@ const desmontagem = {
             if (roundedMontado > 0 && roundedDesmontado < roundedMontado) {
                 hasBreakage = true;
                 falta = (roundedMontado - roundedDesmontado) / 100;
+            } else if (roundedMontado > 0 && roundedDesmontado > roundedMontado) {
+                hasBreakage = true;
+                falta = -((roundedDesmontado - roundedMontado) / 100); // negativo = sobra
             }
 
             conclusionData = await this._showConclusionModal(hasBreakage, falta, totalMontado, projectedFinalTotal);
