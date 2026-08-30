@@ -432,10 +432,22 @@ const desmontagem = {
                 missingWarning = `<div style="margin-top: 0.5rem; color: var(--error-color); font-size: 0.8rem;">⚠ Justificativa de Quebra/Falta: ${d.justification}</div>`;
             }
 
-            let isAuto = d.justification && d.justification.includes('Automático');
             let statusLabel;
             if (isTotal) {
-                statusLabel = isAuto ? '<span style="color: var(--primary); font-weight: 600;">🤖 Desmontado Auto</span>' : '<span style="color: var(--success-color); font-weight: 600;">✔ Desmontado</span>';
+                const justStr = d.justification ? String(d.justification) : '';
+                if (justStr.includes('[Sobra:')) {
+                    statusLabel = '<span style="color: var(--success-color); font-weight: 600;">📈 Desmontado com Sobra</span>';
+                } else if (justStr.includes('[Falta:') || hasRecordedBreakage) {
+                    if (d.within_tolerance) {
+                        statusLabel = '<span style="color: var(--success-color); font-weight: 600;">✔ Desmontado com Quebra Tolerada</span>';
+                    } else {
+                        statusLabel = '<span style="color: var(--error-color); font-weight: 600;">⚠ Desmontado com Quebra</span>';
+                    }
+                } else if (justStr.includes('14 dias') || justStr.includes('Automático:')) {
+                    statusLabel = '<span style="color: var(--primary); font-weight: 600;">🤖 Desmontado Auto</span>';
+                } else {
+                    statusLabel = '<span style="color: var(--success-color); font-weight: 600;">✔ Desmontado</span>';
+                }
             } else {
                 statusLabel = '<span style="color: var(--warning-color); font-weight: 600;">⏳ Parcial</span>';
             }
