@@ -74,12 +74,12 @@ const extrato = {
         const saldoFinal = saldoFluxo + totalEntradas - totalSaidas;
 
         // Update DOM
-        document.getElementById('extratoSaldoFluxo').textContent = \`R$ \${saldoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}\`;
-        document.getElementById('extratoTotalEntradas').textContent = \`R$ \${totalEntradas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}\`;
-        document.getElementById('extratoTotalSaidas').textContent = \`R$ \${totalSaidas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}\`;
+        document.getElementById('extratoSaldoFluxo').textContent = `R$ ${saldoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        document.getElementById('extratoTotalEntradas').textContent = `R$ ${totalEntradas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        document.getElementById('extratoTotalSaidas').textContent = `R$ ${totalSaidas.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
         
         const saldoFinalEl = document.getElementById('extratoSaldoFinal');
-        saldoFinalEl.textContent = \`R$ \${saldoFinal.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}\`;
+        saldoFinalEl.textContent = `R$ ${saldoFinal.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
         
         const cardSaldo = document.getElementById('extratoCardSaldoFinal');
         if (saldoFinal > 0) {
@@ -102,17 +102,17 @@ const extrato = {
 
         const trFluxo = document.createElement('tr');
         trFluxo.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
-        trFluxo.innerHTML = \`
+        trFluxo.innerHTML = `
             <td style="text-align: center; font-weight: bold; color: var(--text-muted);">-</td>
             <td style="font-weight: bold; font-size: 0.95rem;">
-                MÊS \${monthName} <span style="margin: 0 10px; color: var(--text-muted);">|</span> 
-                <span style="color: var(--primary);">ENVIADO: R$ \${enviadoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span> <span style="margin: 0 10px; color: var(--text-muted);">|</span> 
-                <span style="color: var(--success-color);">RETORNO: R$ \${retornoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                MÊS ${monthName} <span style="margin: 0 10px; color: var(--text-muted);">|</span> 
+                <span style="color: var(--primary);">ENVIADO: R$ ${enviadoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span> <span style="margin: 0 10px; color: var(--text-muted);">|</span> 
+                <span style="color: var(--success-color);">RETORNO: R$ ${retornoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
             </td>
             <td style="text-align: center; font-weight: bold; color: var(--text-muted);">FLUXO</td>
-            <td style="text-align: right; font-weight: bold; color: \${saldoFluxo >= 0 ? 'var(--success-color)' : 'var(--error-color)'};">\${saldoFluxo >= 0 ? '+' : ''}R$ \${saldoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+            <td style="text-align: right; font-weight: bold; color: ${saldoFluxo >= 0 ? 'var(--success-color)' : 'var(--error-color)'};">${saldoFluxo >= 0 ? '+' : ''}R$ ${saldoFluxo.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
             <td style="text-align: center;">-</td>
-        \`;
+        `;
         tbody.appendChild(trFluxo);
 
         if (this.data.length === 0) {
