@@ -89,29 +89,12 @@ const desmontagem = {
                 }
             }).catch(e => console.warn('auto-close-partials falhou:', e));
 
-            let url = '/api/disassemblies?';
-            const params = new URLSearchParams();
-            
-            const startDate = document.getElementById('desmontagemFilterStartDate');
-            const endDate = document.getElementById('desmontagemFilterEndDate');
-            
-            const dateTypeEl = document.getElementById('desmontagemFilterDateType');
-            const dateType = dateTypeEl ? dateTypeEl.value : 'desmontagem';
-            
-            if (startDate && startDate.value) params.append('start_date', startDate.value);
-            if (endDate && endDate.value) params.append('end_date', endDate.value);
-            params.append('date_type', dateType);
-
-            // Buscar montagens e desmontagens em paralelo
+            // Fetch EVERYTHING without date filters so we can filter perfectly in-memory by event_date
             const assemParams = new URLSearchParams();
-            if (startDate && startDate.value) assemParams.append('start_date', startDate.value);
-            if (endDate && endDate.value) assemParams.append('end_date', endDate.value);
-            if (!assemParams.has('start_date')) assemParams.append('start_date', '2000-01-01');
-            assemParams.append('date_type', dateType);
             assemParams.append('_t', Date.now());
 
             const [response, assemRes] = await Promise.all([
-                app.apiRequest(url + params.toString()),
+                app.apiRequest('/api/disassemblies'),
                 app.apiRequest('/api/assemblies?' + assemParams.toString())
             ]);
 
@@ -272,12 +255,46 @@ const desmontagem = {
         // Filtrar por evento selecionado
         const eventSelect = document.getElementById('desmontagemFilterEvent');
         const selectedEvent = eventSelect ? eventSelect.value.trim() : '';
-        const baseData = selectedEvent
+        let baseData = selectedEvent
             ? this.historyData.filter(d => {
                 const key = d.event_id || d.event_name;
                 return key === selectedEvent || (d.event_name && d.event_name.toLowerCase().includes(selectedEvent.toLowerCase()));
             })
             : this.historyData;
+
+        // Apply Date Filter in-memory (using Event Date)
+        const startDateEl = document.getElementById('desmontagemFilterStartDate');
+        const endDateEl = document.getElementById('desmontagemFilterEndDate');
+        const startDateStr = startDateEl && startDateEl.value ? startDateEl.value : null;
+        const endDateStr = endDateEl && endDateEl.value ? endDateEl.value : null;
+        
+        let startObj = startDateStr ? new Date(startDateStr + 'T00:00:00') : null;
+        let endObj = endDateStr ? new Date(endDateStr + 'T23:59:59') : null;
+
+        const getEventDateObj = (assembly) => {
+            let dateObj;
+            try {
+                if (assembly.event_parameters) {
+                    const p = typeof assembly.event_parameters === 'string' ? JSON.parse(assembly.event_parameters) : assembly.event_parameters;
+                    if (p.event_date) {
+                        const parts = p.event_date.split('-');
+                        if (parts.length === 3) {
+                            dateObj = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+                        }
+                    }
+                }
+            } catch(e) {}
+            if (!dateObj) dateObj = new Date(assembly.assembly_created_at || assembly.created_at || 0);
+            return dateObj;
+        };
+
+        baseData = baseData.filter(d => {
+            const dateObj = getEventDateObj(d);
+            if (isNaN(dateObj.getTime())) return true;
+            if (startObj && dateObj < startObj) return false;
+            if (endObj && dateObj > endObj) return false;
+            return true;
+        });
 
         let desmontadosCount = 0;
         let aguardandoCount = 0;
