@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const authService = require('../auth');
 const db = require('../database');
-const { v4: uuidv4 } = require('uuid');
+const crypto = require('crypto');
 
 router.use(authService.authMiddleware.bind(authService));
 
@@ -59,7 +59,7 @@ router.post('/', async (req, res) => {
         const [y, m, d] = date.split('-').map(Number);
 
         for (let i = 0; i < numInstallments; i++) {
-            const id = uuidv4();
+            const id = crypto.randomUUID();
             ids.push(id);
             
             let currentDesc = description;
