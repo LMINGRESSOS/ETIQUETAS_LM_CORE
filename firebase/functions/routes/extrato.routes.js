@@ -46,17 +46,48 @@ router.get('/', async (req, res) => {
 // Adicionar transação
 router.post('/', async (req, res) => {
     try {
-        const { type, amount, description, date } = req.body;
-        const id = uuidv4();
+        const { type, amount, description, date, recurrence, installments } = req.body;
         const username = req.user.username;
         const created_at = new Date().toISOString();
 
-        await db.run(
-            'INSERT INTO extrato_financeiro (id, type, amount, description, date, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [id, type, amount, description, date, username, created_at]
-        );
+        let numInstallments = 1;
+        if (recurrence === 'mensal' && installments && parseInt(installments) > 1) {
+            numInstallments = parseInt(installments);
+        }
 
-        res.json({ success: true, id });
+        const ids = [];
+        const [y, m, d] = date.split('-').map(Number);
+
+        for (let i = 0; i < numInstallments; i++) {
+            const id = uuidv4();
+            ids.push(id);
+            
+            let currentDesc = description;
+            if (numInstallments > 1) {
+                currentDesc = `${description} (${i + 1}/${numInstallments})`;
+            }
+
+            let currentM = m + i;
+            let currentY = y;
+            while (currentM > 12) {
+                currentM -= 12;
+                currentY++;
+            }
+            
+            let daysInMonth = new Date(currentY, currentM, 0).getDate();
+            let currentD = d > daysInMonth ? daysInMonth : d;
+            
+            let strM = String(currentM).padStart(2, '0');
+            let strD = String(currentD).padStart(2, '0');
+            let dateStr = `${currentY}-${strM}-${strD}`;
+
+            await db.run(
+                'INSERT INTO extrato_financeiro (id, type, amount, description, date, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [id, type, amount, currentDesc, dateStr, username, created_at]
+            );
+        }
+
+        res.json({ success: true, ids });
     } catch (error) {
         console.error('Erro ao adicionar transação:', error);
         res.status(500).json({ error: 'Erro interno' });

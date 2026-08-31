@@ -174,6 +174,19 @@ window.extrato = {
                         <input type="text" id="extratoNewDesc" class="form-control" placeholder="Ex: Pagamento extra, Compra de material..." style="width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);">
                     </div>
 
+                    <div class="input-group" style="margin-bottom: 1rem;">
+                        <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Recorrência</label>
+                        <select id="extratoNewRecurrence" class="form-control" onchange="document.getElementById('extratoInstallmentsWrapper').style.display = this.value === 'mensal' ? 'block' : 'none'" style="width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);">
+                            <option value="unica">Única</option>
+                            <option value="mensal">Mensal (Parcelada/Recorrente)</option>
+                        </select>
+                    </div>
+
+                    <div class="input-group" id="extratoInstallmentsWrapper" style="margin-bottom: 1rem; display: none;">
+                        <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Quantidade de Meses</label>
+                        <input type="number" id="extratoNewInstallments" min="2" max="120" value="2" class="form-control" style="width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);">
+                    </div>
+
                     <div class="input-group" style="margin-bottom: 1.5rem;">
                         <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Valor (R$)</label>
                         <input type="number" id="extratoNewAmount" step="0.01" min="0" class="form-control" placeholder="0.00" style="width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);">
@@ -193,6 +206,8 @@ window.extrato = {
         const date = document.getElementById('extratoNewDate').value;
         const description = document.getElementById('extratoNewDesc').value;
         const amount = document.getElementById('extratoNewAmount').value;
+        const recurrence = document.getElementById('extratoNewRecurrence').value;
+        const installments = document.getElementById('extratoNewInstallments').value;
 
         if (!date || !description || !amount) {
             alert('Preencha todos os campos!');
@@ -201,7 +216,7 @@ window.extrato = {
 
         try {
             const res = await app.apiRequest('/api/extrato', 'POST', {
-                type, date, description, amount: parseFloat(amount)
+                type, date, description, amount: parseFloat(amount), recurrence, installments
             });
 
             if (res.ok) {
