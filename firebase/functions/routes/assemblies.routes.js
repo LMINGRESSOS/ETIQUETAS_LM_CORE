@@ -275,9 +275,9 @@ router.get('/', async (req, res) => {
                 params.push(...eventNames);
             }
             if (orClauses.length > 0) {
-                conditions.push(`(${orClauses.join(' OR ')})`);
+                conditions.push(`((${orClauses.join(' OR ')}) OR NOT EXISTS (SELECT 1 FROM disassemblies d WHERE (a.event_id IS NOT NULL AND a.event_id != '' AND d.event_id = a.event_id) OR ((a.event_id IS NULL OR a.event_id = '') AND LOWER(TRIM(d.event_name)) = LOWER(TRIM(a.event_name)))))`);
             } else {
-                conditions.push(`1 = 0`);
+                conditions.push(`NOT EXISTS (SELECT 1 FROM disassemblies d WHERE (a.event_id IS NOT NULL AND a.event_id != '' AND d.event_id = a.event_id) OR ((a.event_id IS NULL OR a.event_id = '') AND LOWER(TRIM(d.event_name)) = LOWER(TRIM(a.event_name))))`);
             }
         } else {
             if (req.query.start_date) {

@@ -96,7 +96,7 @@ const desmontagem = {
             const endDate = document.getElementById('desmontagemFilterEndDate');
             
             const dateTypeEl = document.getElementById('desmontagemFilterDateType');
-            const dateType = dateTypeEl ? dateTypeEl.value : 'montagem';
+            const dateType = dateTypeEl ? dateTypeEl.value : 'desmontagem';
             
             if (startDate && startDate.value) params.append('start_date', startDate.value);
             if (endDate && endDate.value) params.append('end_date', endDate.value);
@@ -107,6 +107,7 @@ const desmontagem = {
             if (startDate && startDate.value) assemParams.append('start_date', startDate.value);
             if (endDate && endDate.value) assemParams.append('end_date', endDate.value);
             if (!assemParams.has('start_date')) assemParams.append('start_date', '2000-01-01');
+            assemParams.append('date_type', dateType);
             assemParams.append('_t', Date.now());
 
             const [response, assemRes] = await Promise.all([
