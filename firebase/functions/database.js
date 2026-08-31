@@ -379,7 +379,20 @@ class Database {
                 const field = dateMatch[1].includes('.') ? dateMatch[1].split('.')[1] : dateMatch[1];
                 const op = dateMatch[2];
                 const val = params[paramCount++];
+                
+                // Manter filtro em memória para garantir fallback e precisão exata
                 memoryFilters.push({ field, op: `date${op}`, value: val });
+                
+                // Otimização Firestore NATIVO: Evita buscar a collection inteira (reduz 9.000+ reads diários)
+                if (op === '>=') {
+                    filters.push({ field, op: '>=', value: val });
+                } else if (op === '>') {
+                    filters.push({ field, op: '>', value: val.includes('T') ? val : val + 'T23:59:59.999Z' });
+                } else if (op === '<=') {
+                    filters.push({ field, op: '<=', value: val.includes('T') ? val : val + 'T23:59:59.999Z' });
+                } else if (op === '<') {
+                    filters.push({ field, op: '<', value: val.includes('T') ? val : val + 'T00:00:00.000Z' });
+                }
                 continue;
             }
 
