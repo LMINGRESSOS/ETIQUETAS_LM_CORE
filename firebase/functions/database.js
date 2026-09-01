@@ -216,8 +216,28 @@ class Database {
         const mainAliasMatch = sql.match(new RegExp(`FROM\\s+${mainTable}\\s+(\\w+)`, 'i'));
         const mainAlias = mainAliasMatch ? mainAliasMatch[1] : mainTable;
 
+        // Extrair campos do SELECT para projeção (evitar baixar megabytes do Firestore à toa)
+        const selectMatch = sql.match(/SELECT\s+(.+?)\s+FROM/is);
+        let projectFields = [];
+        if (selectMatch) {
+            const rawFields = selectMatch[1].split(',').map(s => s.trim());
+            for (const f of rawFields) {
+                if (f.includes(' as ') || f.includes(' AS ')) continue;
+                if (f === '*' || f.endsWith('.*')) {
+                    projectFields = [];
+                    break;
+                }
+                const fieldName = f.includes('.') ? f.split('.')[1] : f;
+                projectFields.push(fieldName);
+            }
+        }
+
         // Construir query Firestore
         let query = this.db.collection(mainTable);
+        if (projectFields.length > 0) {
+            if (!projectFields.includes('_numericId')) projectFields.push('_numericId');
+            query = query.select(...projectFields);
+        }
 
         // Parse WHERE conditions
         const whereMatch = sql.match(/WHERE\s+(.+?)(?:\s+ORDER|\s+LIMIT|\s*$)/is);
