@@ -89,12 +89,29 @@ const desmontagem = {
                 }
             }).catch(e => console.warn('auto-close-partials falhou:', e));
 
-            // Fetch EVERYTHING without date filters so we can filter perfectly in-memory by event_date
+            let url = '/api/disassemblies?';
+            const params = new URLSearchParams();
+            
+            const startDateEl = document.getElementById('desmontagemFilterStartDate');
+            const endDateEl = document.getElementById('desmontagemFilterEndDate');
+            
+            const dateTypeEl = document.getElementById('desmontagemFilterDateType');
+            const dateType = dateTypeEl ? dateTypeEl.value : 'desmontagem';
+            
+            if (startDateEl && startDateEl.value) params.append('start_date', startDateEl.value);
+            if (endDateEl && endDateEl.value) params.append('end_date', endDateEl.value);
+            params.append('date_type', dateType);
+
+            // Fetch bounded data
             const assemParams = new URLSearchParams();
+            if (startDateEl && startDateEl.value) assemParams.append('start_date', startDateEl.value);
+            if (endDateEl && endDateEl.value) assemParams.append('end_date', endDateEl.value);
+            if (!assemParams.has('start_date')) assemParams.append('start_date', '2000-01-01');
+            assemParams.append('date_type', dateType);
             assemParams.append('_t', Date.now());
 
             const [response, assemRes] = await Promise.all([
-                app.apiRequest('/api/disassemblies'),
+                app.apiRequest(url + params.toString()),
                 app.apiRequest('/api/assemblies?' + assemParams.toString())
             ]);
 
