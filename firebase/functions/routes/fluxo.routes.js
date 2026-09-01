@@ -15,7 +15,7 @@ router.get('/debug-test', async (req, res) => {
             const placeholders = chunk.map(() => '?').join(',');
             chunkResults = await db.all(`SELECT id, event_id, total_value, status FROM assemblies WHERE event_id IN (${placeholders})`, chunk);
         }
-        res.json({ chunkLen: chunkResults.length, sample: chunkResults[0] });
+        res.json({ chunkLen: chunkResults.length, ids: ids.slice(0, 5) });
     } catch(e) {
         res.status(500).json({ error: e.message });
     }
