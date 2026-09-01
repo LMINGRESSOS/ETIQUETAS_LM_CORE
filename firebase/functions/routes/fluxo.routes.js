@@ -92,6 +92,9 @@ router.get('/', async (req, res) => {
                     db.all(`SELECT event_name, event_id FROM disassemblies ${dateFilter}`, params)
                 ]);
                 
+                console.log(`[FLUXO DEBUG] dateFilter=${dateFilter}, params=${JSON.stringify(params)}`);
+                console.log(`[FLUXO DEBUG] activeMontagens=${activeMontagens.length}, activeDesmontagens=${activeDesmontagens.length}`);
+                
                 const activeEventIds = new Set();
                 const activeEventNames = new Set();
                 activeMontagens.forEach(m => { if (m.event_id) activeEventIds.add(m.event_id); else if (m.event_name) activeEventNames.add(m.event_name); });
@@ -104,8 +107,12 @@ router.get('/', async (req, res) => {
                     fetchInChunks('assemblies', ids, names, assemblyFields),
                     fetchInChunks('disassemblies', ids, names, disassemblyFields)
                 ]);
+                console.log(`[FLUXO DEBUG] ids length: ${ids.length}, names length: ${names.length}`);
+                console.log(`[FLUXO DEBUG] montagensRaw: ${montagensRaw.length}, desmontagensRaw: ${desmontagensRaw.length}`);
             }
         }
+
+        console.log(`[FLUXO DEBUG] Pre-grouping: montagens=${montagensRaw.length}, desmontagens=${desmontagensRaw.length}`);
 
         // Group by event_id (UUID) instead of event_name to avoid collisions
         // For legacy records without event_id, fall back to event_name grouping
