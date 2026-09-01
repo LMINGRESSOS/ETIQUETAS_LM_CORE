@@ -308,7 +308,7 @@ const calculator = {
 // Suporte a teclado
 document.addEventListener('keydown', (e) => {
     const modal = document.getElementById('calculatorModal');
-    if (!modal.classList.contains('active')) return;
+    if (!modal || !modal.classList.contains('active')) return;
 
     if (e.key >= '0' && e.key <= '9') calculator.input(e.key);
     else if (e.key === ',' || e.key === '.') calculator.decimal();
