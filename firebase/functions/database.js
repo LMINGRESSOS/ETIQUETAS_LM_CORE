@@ -1,8 +1,8 @@
-const admin = require('firebase-admin');
+﻿const admin = require('firebase-admin');
 const bcrypt = require('bcrypt');
 const { FieldValue } = require('firebase-admin/firestore');
 
-// Cache em memória para JOINs
+// Cache em memÃ³ria para JOINs
 const joinCache = new Map();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutos
 
@@ -20,7 +20,7 @@ class Database {
         try {
             await this.createDefaultUser();
         } catch (err) {
-            console.error('Erro na inicialização do banco:', err);
+            console.error('Erro na inicializaÃ§Ã£o do banco:', err);
         }
     }
 
@@ -39,15 +39,15 @@ class Database {
                 role: 'master',
                 created_at: FieldValue.serverTimestamp()
             });
-            console.log('Usuário master padrão criado com sucesso.');
+            console.log('UsuÃ¡rio master padrÃ£o criado com sucesso.');
         }
     }
 
-    // ============ Helpers compatíveis com a interface SQLite ============
+    // ============ Helpers compatÃ­veis com a interface SQLite ============
 
     // INSERT: retorna { id, changes }
     async run(sql, params = []) {
-        // Parse da instrução SQL para determinar a operação
+        // Parse da instruÃ§Ã£o SQL para determinar a operaÃ§Ã£o
         const trimmed = sql.trim().toUpperCase();
 
         if (trimmed.startsWith('INSERT INTO')) {
@@ -57,26 +57,26 @@ class Database {
         } else if (trimmed.startsWith('DELETE')) {
             return this._handleDelete(sql, params);
         } else if (trimmed.startsWith('ALTER') || trimmed.startsWith('CREATE')) {
-            // Ignorar DDL (Firestore não precisa)
+            // Ignorar DDL (Firestore nÃ£o precisa)
             return { id: null, changes: 0 };
         }
 
-        console.warn('SQL não suportado no Firestore:', sql);
+        console.warn('SQL nÃ£o suportado no Firestore:', sql);
         return { id: null, changes: 0 };
     }
 
     async _handleInsert(sql, params) {
         const tableMatch = sql.match(/INSERT\s+INTO\s+(\w+)/i);
-        if (!tableMatch) throw new Error('Tabela não encontrada no INSERT: ' + sql);
+        if (!tableMatch) throw new Error('Tabela nÃ£o encontrada no INSERT: ' + sql);
         const table = tableMatch[1];
 
         const colsMatch = sql.match(/\(([^)]+)\)\s*VALUES/i);
-        if (!colsMatch) throw new Error('Colunas não encontradas no INSERT: ' + sql);
+        if (!colsMatch) throw new Error('Colunas nÃ£o encontradas no INSERT: ' + sql);
 
         const columns = colsMatch[1].split(',').map(c => c.trim());
         
         const valsMatch = sql.match(/VALUES\s*\(([^)]+)\)/i);
-        if (!valsMatch) throw new Error('VALUES não encontrados no INSERT: ' + sql);
+        if (!valsMatch) throw new Error('VALUES nÃ£o encontrados no INSERT: ' + sql);
         const vals = valsMatch[1].split(',').map(v => v.trim());
 
         const data = {};
@@ -99,7 +99,7 @@ class Database {
         if (table === 'labels' && !data.updated_at) data.updated_at = FieldValue.serverTimestamp();
         if (table === 'audit_logs' && !data.timestamp) data.timestamp = FieldValue.serverTimestamp();
 
-        // Obter próximo ID auto-incrementado
+        // Obter prÃ³ximo ID auto-incrementado
         const nextId = await this._getNextId(table);
         data._numericId = nextId;
 
@@ -110,15 +110,15 @@ class Database {
 
     async _handleUpdate(sql, params) {
         const tableMatch = sql.match(/UPDATE\s+(\w+)\s+SET/i);
-        if (!tableMatch) throw new Error('Tabela não encontrada no UPDATE: ' + sql);
+        if (!tableMatch) throw new Error('Tabela nÃ£o encontrada no UPDATE: ' + sql);
         const table = tableMatch[1];
 
         // Extrair WHERE clause para encontrar o documento
         const whereMatch = sql.match(/WHERE\s+(.+)$/is);
-        if (!whereMatch) throw new Error('WHERE não encontrado no UPDATE: ' + sql);
+        if (!whereMatch) throw new Error('WHERE nÃ£o encontrado no UPDATE: ' + sql);
 
         const setMatch = sql.match(/SET\s+(.+?)\s+WHERE/is);
-        if (!setMatch) throw new Error('SET não encontrado no UPDATE: ' + sql);
+        if (!setMatch) throw new Error('SET nÃ£o encontrado no UPDATE: ' + sql);
 
         const setClauses = setMatch[1].split(',').map(c => c.trim());
         const updateData = {};
@@ -130,7 +130,7 @@ class Database {
             if (val === '?') {
                 updateData[col] = params[paramIndex++];
             } else if (val && val.includes('COALESCE')) {
-                // COALESCE(?, coluna) → usar o param se não for null
+                // COALESCE(?, coluna) â†’ usar o param se nÃ£o for null
                 const paramVal = params[paramIndex++];
                 if (paramVal !== null && paramVal !== undefined) {
                     updateData[col] = paramVal;
@@ -145,7 +145,7 @@ class Database {
                 // Literal string: status = 'aguardando'
                 updateData[col] = val.match(/^'(.+)'$/)[1];
             } else if (val && val.match(/^\d+$/)) {
-                // Literal numérico: print_count = 1
+                // Literal numÃ©rico: print_count = 1
                 updateData[col] = parseInt(val, 10);
             }
         });
@@ -167,7 +167,7 @@ class Database {
 
     async _handleDelete(sql, params) {
         const tableMatch = sql.match(/DELETE\s+FROM\s+(\w+)/i);
-        if (!tableMatch) throw new Error('Tabela não encontrada no DELETE: ' + sql);
+        if (!tableMatch) throw new Error('Tabela nÃ£o encontrada no DELETE: ' + sql);
         const table = tableMatch[1];
 
         const whereMatch = sql.match(/WHERE\s+(.+)$/i);
@@ -184,16 +184,16 @@ class Database {
         return { changes: docs.length };
     }
 
-    // Buscar um único registro
+    // Buscar um Ãºnico registro
     async get(sql, params = []) {
         const rows = await this.all(sql, params);
         return rows.length > 0 ? rows[0] : undefined;
     }
 
-    // Buscar múltiplos registros
+    // Buscar mÃºltiplos registros
     async all(sql, params = []) {
         const tableMatch = sql.match(/FROM\s+(\w+)\s*/i);
-        if (!tableMatch) throw new Error('Tabela não encontrada: ' + sql);
+        if (!tableMatch) throw new Error('Tabela nÃ£o encontrada: ' + sql);
         const mainTable = tableMatch[1];
 
         // Detectar JOINs
@@ -208,7 +208,7 @@ class Database {
                 leftCol: joinMatch[4],
                 rightAlias: joinMatch[5],
                 rightCol: joinMatch[6],
-                isLeft: /^LEFT\s+/i.test(joinMatch[0])  // Verifica se o match começa com LEFT
+                isLeft: /^LEFT\s+/i.test(joinMatch[0])  // Verifica se o match comeÃ§a com LEFT
             });
         }
 
@@ -221,38 +221,31 @@ class Database {
 
         // Parse WHERE conditions
         const whereMatch = sql.match(/WHERE\s+(.+?)(?:\s+ORDER|\s+LIMIT|\s*$)/is);
-        let paramIndex = 0;
-
-        if (whereMatch) {
-            const conditions = this._parseWhereConditions(whereMatch[1], params);
-            paramIndex = conditions.paramCount;
-
-            // Aplicar filtros simples do Firestore
-            for (const cond of conditions.filters) {
-                if (cond.field && cond.op && cond.value !== undefined) {
-                    query = query.where(cond.field, cond.op, cond.value);
-                }
-            }
-        }
-
-        // ORDER BY — detectar para ordenação em memória (não aplicar no Firestore para evitar
-        // exigência de índices compostos ao combinar com filtros WHERE)
         const orderMatch = sql.match(/ORDER\s+BY\s+([\w.]+)\s*(ASC|DESC)?/i);
-
-        // LIMIT — só aplicar no Firestore se NÃO houver filtros WHERE (query simples)
         const limitMatch = sql.match(/LIMIT\s+(\d+)/i);
-        const hasWhereFilters = whereMatch && params.length > 0;
-        if (limitMatch && !hasWhereFilters) {
-            query = query.limit(parseInt(limitMatch[1]));
-        }
-
+        
         let snapshot;
         let usedFallback = false;
+        let conditions = { filters: [], memoryFilters: [] };
+
         try {
+            if (whereMatch) {
+                conditions = this._parseWhereConditions(whereMatch[1], params);
+                for (const cond of conditions.filters) {
+                    if (cond.field && cond.op && cond.value !== undefined) {
+                        query = query.where(cond.field, cond.op, cond.value);
+                    }
+                }
+            }
+
+            const hasWhereFilters = whereMatch && params.length > 0;
+            if (limitMatch && !hasWhereFilters) {
+                query = query.limit(parseInt(limitMatch[1]));
+            }
+
             snapshot = await query.get();
         } catch (err) {
-            // Se falhar por índice composto, buscar sem filtros avançados
-            console.warn('Query Firestore falhou, usando fallback em memória:', err.message);
+            console.warn('Query Firestore falhou, usando fallback em memoria:', err.message);
             snapshot = await this.db.collection(mainTable).get();
             usedFallback = true;
         }
@@ -266,11 +259,11 @@ class Database {
             };
         });
 
-        // Filtros em memória para condições complexas (LIKE, DATE, etc.)
+        // Filtros em memÃ³ria para condiÃ§Ãµes complexas (LIKE, DATE, etc.)
         if (whereMatch) {
             const conditions = this._parseWhereConditions(whereMatch[1], params);
 
-            // Se usou fallback, aplicar TAMBÉM os filtros nativos (equality) em memória
+            // Se usou fallback, aplicar TAMBÃ‰M os filtros nativos (equality) em memÃ³ria
             if (usedFallback && conditions.filters.length > 0) {
                 results = results.filter(row => {
                     return conditions.filters.every(cond => {
@@ -289,6 +282,9 @@ class Database {
                             }
                             return fVal === cVal;
                         }
+                        if (cond.op === 'in') {
+                            return cond.value.some(v => String(v) === String(val));
+                        }
                         return true;
                     });
                 });
@@ -297,12 +293,12 @@ class Database {
             results = this._applyInMemoryFilters(results, conditions.memoryFilters);
         }
 
-        // Resolver JOINs em memória
+        // Resolver JOINs em memÃ³ria
         if (joins.length > 0) {
             results = await this._resolveJoins(results, joins, mainAlias);
         }
 
-        // ORDER BY em memória (para garantir)
+        // ORDER BY em memÃ³ria (para garantir)
         if (orderMatch) {
             const orderField = orderMatch[1].includes('.') ? orderMatch[1].split('.')[1] : orderMatch[1];
             const orderDir = (orderMatch[2] || 'ASC').toUpperCase();
@@ -317,7 +313,7 @@ class Database {
             });
         }
 
-        // LIMIT em memória
+        // LIMIT em memÃ³ria
         if (limitMatch) {
             results = results.slice(0, parseInt(limitMatch[1]));
         }
@@ -330,7 +326,7 @@ class Database {
 
     _parseWhereConditions(whereStr, params) {
         const filters = [];       // Para Firestore nativo
-        const memoryFilters = []; // Para filtragem em memória
+        const memoryFilters = []; // Para filtragem em memÃ³ria
         let paramCount = 0;
 
         // Remover "1=1 AND" se existir
@@ -339,7 +335,7 @@ class Database {
             return { filters, memoryFilters, paramCount };
         }
 
-        // Dividir por AND (simples, não dentro de parênteses)
+        // Dividir por AND (simples, nÃ£o dentro de parÃªnteses)
         const parts = whereStr.split(/\s+AND\s+/gi);
 
         for (const part of parts) {
@@ -380,18 +376,22 @@ class Database {
                 const op = dateMatch[2];
                 const val = params[paramCount++];
                 
-                // Manter filtro em memória para garantir fallback e precisão exata
+                // Manter filtro em memÃ³ria para garantir fallback e precisÃ£o exata
                 memoryFilters.push({ field, op: `date${op}`, value: val });
                 
-                // Otimização Firestore NATIVO: Evita buscar a collection inteira (reduz 9.000+ reads diários)
-                if (op === '>=') {
-                    filters.push({ field, op: '>=', value: val });
-                } else if (op === '>') {
-                    filters.push({ field, op: '>', value: val.includes('T') ? val : val + 'T23:59:59.999Z' });
-                } else if (op === '<=') {
-                    filters.push({ field, op: '<=', value: val.includes('T') ? val : val + 'T23:59:59.999Z' });
-                } else if (op === '<') {
-                    filters.push({ field, op: '<', value: val.includes('T') ? val : val + 'T00:00:00.000Z' });
+                // OtimizaÃ§Ã£o Firestore NATIVO: Evita buscar a collection inteira (reduz 9.000+ reads diÃ¡rios)
+                const firestoreVal = new Date(val); // Converter string para Date do JS
+                
+                if (!isNaN(firestoreVal.getTime())) {
+                    if (op === '>=') {
+                        filters.push({ field, op: '>=', value: firestoreVal });
+                    } else if (op === '>') {
+                        filters.push({ field, op: '>', value: new Date(val.includes('T') ? val : val + 'T23:59:59.999Z') });
+                    } else if (op === '<=') {
+                        filters.push({ field, op: '<=', value: new Date(val.includes('T') ? val : val + 'T23:59:59.999Z') });
+                    } else if (op === '<') {
+                        filters.push({ field, op: '<', value: new Date(val.includes('T') ? val : val + 'T00:00:00.000Z') });
+                    }
                 }
                 continue;
             }
@@ -434,7 +434,7 @@ class Database {
             const inMatch = trimmed.match(/([\w.]+)\s+IN\s*\(([^)]+)\)/i);
             if (inMatch) {
                 const field = inMatch[1].includes('.') ? inMatch[1].split('.')[1] : inMatch[1];
-                // Conta quantos pontos de interrogação existem
+                // Conta quantos pontos de interrogaÃ§Ã£o existem
                 const count = (inMatch[2].match(/\?/g) || []).length;
                 if (count > 0) {
                     const values = params.slice(paramCount, paramCount + count);
@@ -460,10 +460,10 @@ class Database {
                 let val = params[paramCount++];
 
                 if (field === 'id') {
-                    // 'id' é virtual (mapeado de _numericId) — usar _numericId no Firestore
+                    // 'id' Ã© virtual (mapeado de _numericId) â€” usar _numericId no Firestore
                     const numVal = typeof val === 'number' ? val : parseInt(val);
                     filters.push({ field: '_numericId', op: '==', value: numVal });
-                    // Também filtrar em memória pelo campo 'id' (já mapeado no results)
+                    // TambÃ©m filtrar em memÃ³ria pelo campo 'id' (jÃ¡ mapeado no results)
                     memoryFilters.push({ field: 'id', op: '==', value: numVal });
                 } else {
                     filters.push({ field, op: '==', value: val });
@@ -643,10 +643,10 @@ class Database {
                     query = query.where(field, '==', val);
                 }
             } else {
-                // IS NULL: filtrar em memória após busca
+                // IS NULL: filtrar em memÃ³ria apÃ³s busca
                 const isNullMatch = cond.trim().match(/([\w.]+)\s+IS\s+NULL/i);
                 if (isNullMatch) {
-                    // Firestore não suporta IS NULL nativamente, marcar para filtrar depois
+                    // Firestore nÃ£o suporta IS NULL nativamente, marcar para filtrar depois
                     this._pendingNullFilters = this._pendingNullFilters || [];
                     const field = isNullMatch[1].includes('.') ? isNullMatch[1].split('.')[1] : isNullMatch[1];
                     this._pendingNullFilters.push(field);
@@ -661,7 +661,7 @@ class Database {
             id: doc.data()._numericId || doc.id
         }));
 
-        // Aplicar filtros IS NULL em memória
+        // Aplicar filtros IS NULL em memÃ³ria
         if (this._pendingNullFilters && this._pendingNullFilters.length > 0) {
             results = results.filter(doc => {
                 return this._pendingNullFilters.every(field => {
@@ -708,9 +708,10 @@ class Database {
     }
 
     async close() {
-        // Firestore não precisa fechar conexão
+        // Firestore nÃ£o precisa fechar conexÃ£o
         return Promise.resolve();
     }
 }
 
 module.exports = new Database();
+

@@ -36,8 +36,8 @@ router.get('/', async (req, res) => {
             // Fetch by IDs (chunks of 30)
             if (ids && ids.length > 0) {
                 const uniqueIds = [...new Set(ids)];
-                for (let i = 0; i < uniqueIds.length; i += 30) {
-                    const chunk = uniqueIds.slice(i, i + 30);
+                for (let i = 0; i < uniqueIds.length; i += 10) {
+                    const chunk = uniqueIds.slice(i, i + 10);
                     const placeholders = chunk.map(() => '?').join(',');
                     const chunkResults = await db.all(`SELECT ${selectFields} FROM ${tableName} WHERE event_id IN (${placeholders})`, chunk);
                     results = results.concat(chunkResults);
