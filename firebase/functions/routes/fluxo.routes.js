@@ -8,15 +8,7 @@ router.get('/debug-test', async (req, res) => {
         const start_date = req.query.start_date;
         const end_date = req.query.end_date;
         const q1 = await db.all(`SELECT event_name, event_id FROM assemblies WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)`, [start_date, end_date]);
-        const ids = [...new Set(q1.map(q => q.event_id).filter(Boolean))];
-        let chunkResults = [];
-        const names = [...new Set(q1.filter(q => !q.event_id).map(q => q.event_name).filter(Boolean))];
-        if (names.length > 0) {
-            const chunk = names.slice(0, 10);
-            const placeholders = chunk.map(() => '?').join(',');
-            chunkResults = await db.all(`SELECT id, event_name, total_value, status FROM assemblies WHERE event_name IN (${placeholders})`, chunk);
-        }
-        res.json({ chunkLen: chunkResults.length, names: names.slice(0, 5) });
+        res.json({ q1Len: q1.length, keys: q1.length > 0 ? Object.keys(q1[0]) : [], sample: q1[0] });
     } catch(e) {
         res.status(500).json({ error: e.message });
     }
