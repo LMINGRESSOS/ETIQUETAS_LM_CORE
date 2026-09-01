@@ -745,7 +745,11 @@ const desmontagem = {
         document.getElementById('desmontagemEventError').classList.add('hidden');
         
         try {
-            const response = await app.apiRequest(`/api/fluxo`);
+            const d = new Date();
+            d.setDate(d.getDate() - 15);
+            const startDate = d.toISOString().split('T')[0];
+            const endDate = new Date().toISOString().split('T')[0];
+            const response = await app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}`);
             if (response.ok) {
                 this.fluxoData = await response.json();
                 this.populateSelect();
@@ -1060,7 +1064,11 @@ const desmontagem = {
         app.showLoading('Carregando desmontagem...');
         // Obter os dados de fluxo primeiro, pois confirmStart e onScanSuccess precisam deles para validar
         try {
-            const response = await app.apiRequest(`/api/fluxo`);
+            const d = new Date();
+            d.setDate(d.getDate() - 15);
+            const startDate = d.toISOString().split('T')[0];
+            const endDate = new Date().toISOString().split('T')[0];
+            const response = await app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}`);
             if (response.ok) {
                 this.fluxoData = await response.json();
             }
@@ -1111,13 +1119,16 @@ const desmontagem = {
 
     async loadAssembliesAndInitScanner() {
         try {
-            // Fetch all assemblies to validate labels (since some events are created months in advance)
-            let assembliesUrl = `/api/assemblies?_t=${Date.now()}`;
+            // Carregar montagens prévias para validar as etiquetas (limite 90 dias para otimização)
+            const d = new Date();
+            d.setDate(d.getDate() - 15);
+            const startDate = d.toISOString().split('T')[0];
+            const endDate = new Date().toISOString().split('T')[0];
+            let assembliesUrl = `/api/assemblies?_t=${Date.now()}&start_date=${startDate}&end_date=${endDate}`;
             if (this.eventId) assembliesUrl += `&event_id=${encodeURIComponent(this.eventId)}`;
             const response = await app.apiRequest(assembliesUrl);
             if (response.ok) {
                 let data = await response.json(); 
-                // Keep all assemblies (do not deduplicate by event_id), because a single event can have multiple assemblies (e.g. multiple boxes)
                 this.loadedAssemblies = data.filter(a => a.status !== 'cancelado' && a.status !== 'parcial');
             } else {
                 this.loadedAssemblies = [];
@@ -2022,7 +2033,11 @@ const desmontagem = {
 
         if (isTotal) {
             try {
-                const res = await app.apiRequest(`/api/fluxo`);
+                const d = new Date();
+                d.setDate(d.getDate() - 15);
+                const startDate = d.toISOString().split('T')[0];
+                const endDate = new Date().toISOString().split('T')[0];
+                const res = await app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}`);
                 if (res.ok) {
                     const fluxo = await res.json();
                     let evt = null;
@@ -2245,7 +2260,11 @@ const desmontagem = {
                 
                 this.totalDesmontadoAnterior = 0;
                 try {
-                    const res = await app.apiRequest(`/api/fluxo`);
+                    const dt = new Date();
+                    dt.setDate(dt.getDate() - 15);
+                    const startDate = dt.toISOString().split('T')[0];
+                    const endDate = new Date().toISOString().split('T')[0];
+                    const res = await app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}`);
                     if (res.ok) {
                         this.fluxoData = await res.json();
                         const evtInfo = this.fluxoData.find(e => 
