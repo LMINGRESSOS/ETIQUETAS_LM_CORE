@@ -461,11 +461,9 @@ class Database {
                         const dbField = field === 'id' ? '_numericId' : field;
                         const mappedValues = field === 'id' ? values.map(v => typeof v === 'number' ? v : parseInt(v, 10)) : values;
                         filters.push({ field: dbField, op: 'in', value: mappedValues });
-                        if (field === 'id') {
-                            memoryFilters.push({ field: 'id', op: 'in', values: mappedValues });
-                        }
+                        memoryFilters.push({ field, op: 'in', value: mappedValues });
                     } else {
-                        memoryFilters.push({ field, op: 'in', values });
+                        memoryFilters.push({ field, op: 'in', value: values });
                     }
                 }
                 continue;

@@ -47,8 +47,8 @@ router.get('/', async (req, res) => {
             // Fetch by names (for legacy records without IDs)
             if (names && names.length > 0) {
                 const uniqueNames = [...new Set(names)];
-                for (let i = 0; i < uniqueNames.length; i += 30) {
-                    const chunk = uniqueNames.slice(i, i + 30);
+                for (let i = 0; i < uniqueNames.length; i += 10) {
+                    const chunk = uniqueNames.slice(i, i + 10);
                     const placeholders = chunk.map(() => '?').join(',');
                     const chunkResults = await db.all(`SELECT ${selectFields} FROM ${tableName} WHERE event_name IN (${placeholders})`, chunk);
                     results = results.concat(chunkResults);
