@@ -3,6 +3,19 @@ const router = express.Router();
 const authService = require('../auth');
 const db = require('../database');
 
+router.get('/debug-test', async (req, res) => {
+    try {
+        const start_date = req.query.start_date;
+        const end_date = req.query.end_date;
+        const dateFilter = `WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)`;
+        const params = [start_date, end_date];
+        const asm = await db.all(`SELECT event_name, event_id FROM assemblies ${dateFilter}`, params);
+        res.json({ length: asm.length, sample: asm.slice(0,2) });
+    } catch(e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // Todas as rotas requerem autenticação
 router.use(authService.authMiddleware.bind(authService));
 
