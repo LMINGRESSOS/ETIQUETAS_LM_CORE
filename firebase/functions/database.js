@@ -1,4 +1,4 @@
-﻿const admin = require('firebase-admin');
+const admin = require('firebase-admin');
 const bcrypt = require('bcrypt');
 const { FieldValue } = require('firebase-admin/firestore');
 
@@ -380,18 +380,16 @@ class Database {
                 memoryFilters.push({ field, op: `date${op}`, value: val });
                 
                 // OtimizaÃ§Ã£o Firestore NATIVO: Evita buscar a collection inteira (reduz 9.000+ reads diÃ¡rios)
-                const firestoreVal = new Date(val); // Converter string para Date do JS
-                
-                if (!isNaN(firestoreVal.getTime())) {
-                    if (op === '>=') {
-                        filters.push({ field, op: '>=', value: firestoreVal });
-                    } else if (op === '>') {
-                        filters.push({ field, op: '>', value: new Date(val.includes('T') ? val : val + 'T23:59:59.999Z') });
-                    } else if (op === '<=') {
-                        filters.push({ field, op: '<=', value: new Date(val.includes('T') ? val : val + 'T23:59:59.999Z') });
-                    } else if (op === '<') {
-                        filters.push({ field, op: '<', value: new Date(val.includes('T') ? val : val + 'T00:00:00.000Z') });
-                    }
+                // Usamos new Date() porque os campos created_at/updated_at são Timestamps nativos no Firestore.
+                // Se tentarmos comparar Timestamp com String, o Firestore retorna vazio.
+                if (op === '>=') {
+                    filters.push({ field, op: '>=', value: new Date(val.includes('T') ? val : val + 'T00:00:00.000Z') });
+                } else if (op === '>') {
+                    filters.push({ field, op: '>', value: new Date(val.includes('T') ? val : val + 'T23:59:59.999Z') });
+                } else if (op === '<=') {
+                    filters.push({ field, op: '<=', value: new Date(val.includes('T') ? val : val + 'T23:59:59.999Z') });
+                } else if (op === '<') {
+                    filters.push({ field, op: '<', value: new Date(val.includes('T') ? val : val + 'T00:00:00.000Z') });
                 }
                 continue;
             }
