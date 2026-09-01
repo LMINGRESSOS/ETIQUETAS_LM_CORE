@@ -298,6 +298,9 @@ router.get('/', async (req, res) => {
         if (req.query.event_id) {
             conditions.push(`a.event_id = ?`);
             params.push(String(req.query.event_id));
+        } else if (req.query.event_name) {
+            conditions.push(`LOWER(a.event_name) = ?`);
+            params.push(String(req.query.event_name).toLowerCase());
         }
 
         if (req.query.id) {
