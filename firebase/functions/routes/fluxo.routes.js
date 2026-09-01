@@ -7,10 +7,9 @@ router.get('/debug-test', async (req, res) => {
     try {
         const start_date = req.query.start_date;
         const end_date = req.query.end_date;
-        const dateFilter = `WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)`;
-        const params = [start_date, end_date];
-        const asm = await db.all(`SELECT event_name, event_id FROM assemblies ${dateFilter}`, params);
-        res.json({ length: asm.length, sample: asm.slice(0,2) });
+        const q1 = await db.all(`SELECT * FROM assemblies WHERE date(created_at) >= date(?) AND date(created_at) <= date(?)`, [start_date, end_date]);
+        const q2 = await db.all(`SELECT * FROM assemblies WHERE date(a.created_at) >= ? AND date(a.created_at) <= ?`, [start_date, end_date]);
+        res.json({ q1: q1.length, q2: q2.length });
     } catch(e) {
         res.status(500).json({ error: e.message });
     }
