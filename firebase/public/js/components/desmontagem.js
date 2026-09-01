@@ -1374,7 +1374,7 @@ const desmontagem = {
                         
                         let eventAssemblies = [];
                         if (this.eventId) {
-                            eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId && a.status !== 'cancelado' && a.status !== 'parcial');
+                            eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && String(a.event_id) === String(this.eventId) && a.status !== 'cancelado' && a.status !== 'parcial');
                         } else {
                             eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName && a.status !== 'cancelado' && a.status !== 'parcial');
                         }
@@ -1775,7 +1775,7 @@ const desmontagem = {
             const normalizedTargetName = this.eventName.trim().toLowerCase();
             let eventAssemblies;
             if (this.eventId) {
-                eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && a.event_id === this.eventId && a.status !== 'cancelado' && a.status !== 'parcial');
+                eventAssemblies = this.loadedAssemblies.filter(a => a.event_id && String(a.event_id) === String(this.eventId) && a.status !== 'cancelado' && a.status !== 'parcial');
             } else {
                 eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName && a.status !== 'cancelado' && a.status !== 'parcial');
             }
