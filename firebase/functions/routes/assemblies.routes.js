@@ -251,8 +251,12 @@ router.delete('/:id', async (req, res) => {
 // Listar montagens (histÃ³rico)
 router.get('/', async (req, res) => {
     try {
+        const fields = req.query.exclude_labels === 'true' 
+            ? 'a.id, a.event_id, a.event_name, a.total_value, a.box_count, a.box_data, a.loose_change, a.client_id, a.client_name, a.event_parameters, a.status, a.created_at, a.created_by, a.manager_ids' 
+            : 'a.*';
+
         let sql = `
-            SELECT a.*, u.username as created_by_username
+            SELECT ${fields}, u.username as created_by_username
             FROM assemblies a
             LEFT JOIN users u ON a.created_by = u.id
         `;
