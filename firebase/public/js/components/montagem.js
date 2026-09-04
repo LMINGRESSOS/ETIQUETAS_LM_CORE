@@ -3202,7 +3202,7 @@ const montagem = {
                                 <h2>Gerente(s) Responsável(is)</h2>
                             </div>
                             <div class="input-group" style="text-align: left; margin-bottom: 1rem;">
-                                <label>Por favor, informe quem é o gerente do evento:</label>
+                                <label>Por favor, informe quem é o gerente do evento <strong>${this.eventName || 'Avulso'}</strong>:</label>
                                 <div id="tempManagerSelect" style="width: 100%; border-radius: 4px; background: var(--bg-input);"></div>
                                 <small style="color: var(--text-secondary);">Busque e clique para selecionar vários.</small>
                             </div>
