@@ -337,98 +337,100 @@ router.get('/', async (req, res) => {
             }
         }
         
-        // Count photos per assembly efficiently (in-memory since database.js lacks GROUP BY)
-        const photoCountsRaw = await db.all('SELECT assembly_id FROM assembly_photos');
-        const photoCounts = {};
-        photoCountsRaw.forEach(p => {
-            if (!photoCounts[p.assembly_id]) photoCounts[p.assembly_id] = 0;
-            photoCounts[p.assembly_id]++;
-        });
-        assemblies.forEach(a => {
-            a.photo_count = photoCounts[a.id] || 0;
-        });
-
-        // Enriquecer dados de etiquetas para exibir tipos corretos nos detalhes
-        {
-            const labelIds = new Set();
+        if (req.query.simple !== 'true') {
+            // Count photos per assembly efficiently (in-memory since database.js lacks GROUP BY)
+            const photoCountsRaw = await db.all('SELECT assembly_id FROM assembly_photos');
+            const photoCounts = {};
+            photoCountsRaw.forEach(p => {
+                if (!photoCounts[p.assembly_id]) photoCounts[p.assembly_id] = 0;
+                photoCounts[p.assembly_id]++;
+            });
             assemblies.forEach(a => {
-                if (a.scanned_labels) {
-                    try {
-                        const parsed = JSON.parse(a.scanned_labels);
-                        parsed.forEach(lbl => {
-                            const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
-                            if (id && String(id).trim() !== '') {
-                                labelIds.add(id);
-                            }
-                        });
-                    } catch(e) {}
-                }
+                a.photo_count = photoCounts[a.id] || 0;
             });
 
-            const labelMap = {};
-            const idArray = Array.from(labelIds);
-            
-            // Buscar as etiquetas em lotes de 30
-            const chunkSize = 30;
-            for (let i = 0; i < idArray.length; i += chunkSize) {
-                const chunk = idArray.slice(i, i + chunkSize);
-                const placeholders = chunk.map(() => '?').join(',');
-                const fetchedLabels = await db.all(`SELECT id, code, note_type, status FROM labels WHERE id IN (${placeholders})`, chunk);
-                fetchedLabels.forEach(l => {
-                    if (l) labelMap[String(l.id)] = l;
+            // Enriquecer dados de etiquetas para exibir tipos corretos nos detalhes
+            {
+                const labelIds = new Set();
+                assemblies.forEach(a => {
+                    if (a.scanned_labels) {
+                        try {
+                            const parsed = JSON.parse(a.scanned_labels);
+                            parsed.forEach(lbl => {
+                                const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
+                                if (id && String(id).trim() !== '') {
+                                    labelIds.add(id);
+                                }
+                            });
+                        } catch(e) {}
+                    }
+                });
+
+                const labelMap = {};
+                const idArray = Array.from(labelIds);
+                
+                // Buscar as etiquetas em lotes de 30
+                const chunkSize = 30;
+                for (let i = 0; i < idArray.length; i += chunkSize) {
+                    const chunk = idArray.slice(i, i + chunkSize);
+                    const placeholders = chunk.map(() => '?').join(',');
+                    const fetchedLabels = await db.all(`SELECT id, code, note_type, status FROM labels WHERE id IN (${placeholders})`, chunk);
+                    fetchedLabels.forEach(l => {
+                        if (l) labelMap[String(l.id)] = l;
+                    });
+                }
+
+                assemblies.forEach(a => {
+                    if (a.scanned_labels) {
+                        try {
+                            const parsed = JSON.parse(a.scanned_labels);
+                            a.scanned_labels_data = parsed.map(lbl => {
+                                const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
+                                const box = typeof lbl === 'object' && lbl !== null ? (lbl.box || 1) : 1;
+                                const labelInfo = labelMap[String(id)] || {};
+                                return {
+                                    id: id,
+                                    box: box,
+                                    code: labelInfo.code || '-',
+                                    note_type: labelInfo.note_type || 'Desconhecido',
+                                    status: labelInfo.status || 'desconhecido'
+                                };
+                            });
+                        } catch(e) {}
+                    }
                 });
             }
 
-            assemblies.forEach(a => {
-                if (a.scanned_labels) {
-                    try {
-                        const parsed = JSON.parse(a.scanned_labels);
-                        a.scanned_labels_data = parsed.map(lbl => {
-                            const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
-                            const box = typeof lbl === 'object' && lbl !== null ? (lbl.box || 1) : 1;
-                            const labelInfo = labelMap[String(id)] || {};
-                            return {
-                                id: id,
-                                box: box,
-                                code: labelInfo.code || '-',
-                                note_type: labelInfo.note_type || 'Desconhecido',
-                                status: labelInfo.status || 'desconhecido'
-                            };
-                        });
-                    } catch(e) {}
-                }
-            });
-        }
+            // Fetch managers to attach names
+            try {
+                const managersDb = await db.all('SELECT * FROM managers');
+                const managerMap = {};
+                managersDb.forEach(m => { managerMap[String(m.id)] = m.name; });
 
-        // Fetch managers to attach names
-        try {
-            const managersDb = await db.all('SELECT * FROM managers');
-            const managerMap = {};
-            managersDb.forEach(m => { managerMap[String(m.id)] = m.name; });
-
-            for (let a of assemblies) {
-                let managerNames = [];
-                let mIdsRaw = a.manager_ids;
-                if (!mIdsRaw && a.event_parameters) {
-                    try {
-                        const params = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
-                        if (params.manager_ids) mIdsRaw = JSON.stringify(params.manager_ids);
-                    } catch(e) {}
+                for (let a of assemblies) {
+                    let managerNames = [];
+                    let mIdsRaw = a.manager_ids;
+                    if (!mIdsRaw && a.event_parameters) {
+                        try {
+                            const params = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                            if (params.manager_ids) mIdsRaw = JSON.stringify(params.manager_ids);
+                        } catch(e) {}
+                    }
+                    if (mIdsRaw) {
+                        try {
+                            const ids = JSON.parse(mIdsRaw);
+                            if (Array.isArray(ids)) {
+                                managerNames = ids.map(id => managerMap[String(id)]).filter(n => n);
+                            }
+                        } catch(e) {}
+                    }
+                    if (managerNames.length > 0) {
+                        a.manager_names = managerNames.join(', ');
+                    }
                 }
-                if (mIdsRaw) {
-                    try {
-                        const ids = JSON.parse(mIdsRaw);
-                        if (Array.isArray(ids)) {
-                            managerNames = ids.map(id => managerMap[String(id)]).filter(n => n);
-                        }
-                    } catch(e) {}
-                }
-                if (managerNames.length > 0) {
-                    a.manager_names = managerNames.join(', ');
-                }
+            } catch (e) {
+                console.error('Erro ao buscar gerentes para histórico:', e);
             }
-        } catch (e) {
-            console.error('Erro ao buscar gerentes para histórico:', e);
         }
 
         res.json(assemblies);

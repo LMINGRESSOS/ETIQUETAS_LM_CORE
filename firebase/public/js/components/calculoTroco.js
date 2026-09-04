@@ -952,7 +952,7 @@ const calculoTrocoModule = {
           input.value = '';
           datalist.innerHTML = '';
           try {
-              const res = await app.apiRequest('/api/assemblies');
+              const res = await app.apiRequest('/api/assemblies?simple=true');
               if(res.ok) {
                   const items = await res.json();
                   this._cachedAssemblies = items;
