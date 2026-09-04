@@ -18,6 +18,7 @@ const montagem = {
     _labelSearchTerms: {},   // { assemblyId: searchTerm }
     initialized: false,
     photosCache: {},  // { assemblyId: [photos] }
+    labelsCache: null, // Cache para acelerar a leitura (0ms delay)
 
     init() {
         if (this.isScanning) {
@@ -28,6 +29,16 @@ const montagem = {
                 }
             }, 100);
             return; // Já está na tela de escaneamento, não precisa carregar o histórico
+        }
+
+        // Fazer prefetch das etiquetas disponíveis em background para zerar a latência do scanner
+        if (!this.labelsCache) {
+            app.apiRequest('/api/labels?view=montagem')
+                .then(res => res.ok ? res.json() : null)
+                .then(data => {
+                    if (data) this.labelsCache = data;
+                })
+                .catch(e => console.error('Erro no prefetch de etiquetas para montagem:', e));
         }
 
         if (!this.initialized) {
@@ -1670,52 +1681,68 @@ const montagem = {
             }
 
             try {
-                // Buscar etiqueta no backend
-                const response = await app.apiRequest(`/api/labels?search=${encodeURIComponent(code)}&view=montagem`);
-                
-                if (response.ok) {
-                    const labels = await response.json();
-                    
-                    const searchCode = code.toLowerCase();
-                    const matchedLabel = labels.find(l => 
+                const searchCode = code.toLowerCase();
+                let matchedLabel = null;
+
+                // 1. Tentar encontrar no cache primeiro (sem latência de rede)
+                if (this.labelsCache) {
+                    matchedLabel = this.labelsCache.find(l => 
                         (l.code && String(l.code).toLowerCase() === searchCode) || 
                         String(l.id) === searchCode
                     );
+                }
 
-                    if (matchedLabel) {
-                        if (this.scannedLabels.some(l => String(l.id) === String(matchedLabel.id))) {
-                            if (rawCodes.length === 1) {
-                                this.playWarningBeep();
-                                this.showErrorPopup(`A etiqueta #${matchedLabel.id} já foi adicionada!`);
-                            }
-                        } else if (matchedLabel.status === 'montada') {
-                            if (rawCodes.length === 1) {
-                                this.playMontadaBeep();
-                                this.showErrorPopup(`Etiqueta #${matchedLabel.id} já montada em outro troco!`);
-                            }
-                        } else {
-                            this.playTypeBeep(matchedLabel.note_type);
-                            
-                            // Assinalar a etiqueta à caixa atualmente aberta
-                            matchedLabel.box = this.boxCount + 1;
-                            matchedLabel.scannedByQR = isQR;
-                            matchedLabel.scannedAt = new Date().toLocaleString('pt-BR');
-                            
-                            this.scannedLabels.unshift(matchedLabel);
-                            this.showBlockPopup(matchedLabel);
-                            const valor = dashboard.getLabelValue(matchedLabel.note_type);
-                            this.totalValue += valor;
-                            this.updateTable();
-                            setTimeout(() => this.checkMetaAfterScan(matchedLabel.note_type), 1500);
+                // 2. Se não encontrou no cache, busca no backend
+                if (!matchedLabel) {
+                    const response = await app.apiRequest(`/api/labels?search=${encodeURIComponent(code)}&view=montagem`);
+                    if (response.ok) {
+                        const labels = await response.json();
+                        matchedLabel = labels.find(l => 
+                            (l.code && String(l.code).toLowerCase() === searchCode) || 
+                            String(l.id) === searchCode
+                        );
+                        // Adicionar ao cache para próximas leituras
+                        if (matchedLabel && this.labelsCache) {
+                            this.labelsCache.push(matchedLabel);
                         }
                     } else {
+                        console.error('Erro na requisição da etiqueta:', code);
+                    }
+                }
+
+                if (matchedLabel) {
+                    if (this.scannedLabels.some(l => String(l.id) === String(matchedLabel.id))) {
                         if (rawCodes.length === 1) {
-                            this.playErrorBeep();
-                            this.showErrorPopup(`Etiqueta não encontrada: ${code}`);
+                            this.playWarningBeep();
+                            this.showErrorPopup(`A etiqueta #${matchedLabel.id} já foi adicionada!`);
                         }
+                    } else if (matchedLabel.status === 'montada') {
+                        if (rawCodes.length === 1) {
+                            this.playMontadaBeep();
+                            this.showErrorPopup(`Etiqueta #${matchedLabel.id} já montada em outro troco!`);
+                        }
+                    } else {
+                        this.playTypeBeep(matchedLabel.note_type);
+                        
+                        // Assinalar a etiqueta à caixa atualmente aberta
+                        // Fazer uma cópia para não alterar o cache original
+                        const newLabel = { ...matchedLabel };
+                        newLabel.box = this.boxCount + 1;
+                        newLabel.scannedByQR = isQR;
+                        newLabel.scannedAt = new Date().toLocaleString('pt-BR');
+                        
+                        this.scannedLabels.unshift(newLabel);
+                        this.showBlockPopup(newLabel);
+                        const valor = dashboard.getLabelValue(newLabel.note_type);
+                        this.totalValue += valor;
+                        this.updateTable();
+                        setTimeout(() => this.checkMetaAfterScan(newLabel.note_type), 1500);
                     }
                 } else {
-                    console.error('Erro na requisição da etiqueta:', code);
+                    if (rawCodes.length === 1) {
+                        this.playErrorBeep();
+                        this.showErrorPopup(`Etiqueta não encontrada: ${code}`);
+                    }
                 }
             } catch (error) {
                 console.error('Erro ao processar leitura do código:', code, error);
