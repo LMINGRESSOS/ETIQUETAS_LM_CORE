@@ -61,7 +61,13 @@ const calculoTrocoModule = {
           <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem;">
             <div class="input-group" style="margin-bottom: 0;">
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Fluxo Espécie</label>
-              <input type="text" id="ct-b3" value="Médio" placeholder="Digite..." autocomplete="off" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+              <input type="text" id="ct-b3" value="Médio" placeholder="Digite..." autocomplete="off" list="fluxoEspecieList" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+              <datalist id="fluxoEspecieList">
+                <option value="Alto"></option>
+                <option value="Médio"></option>
+                <option value="Baixo"></option>
+                <option value="Muito Baixo"></option>
+              </datalist>
             </div>
             <div class="input-group" style="margin-bottom: 0;">
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Caixas (DUO)</label>
@@ -253,26 +259,6 @@ const calculoTrocoModule = {
       }
     });
     
-    // Inline autocomplete for ct-b3
-    const b3Input = document.getElementById('ct-b3');
-    if (b3Input) {
-      const options = ['Alto', 'Médio', 'Baixo', 'Muito Baixo'];
-      b3Input.addEventListener('input', (e) => {
-        if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteContentForward') return;
-        const val = b3Input.value;
-        if (!val) return;
-        
-        // Normalize val for searching (remove accents, to lowercase)
-        const normVal = val.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-        
-        const match = options.find(o => o.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().startsWith(normVal));
-        if (match && match.length > val.length) {
-          b3Input.value = val + match.substring(val.length);
-          b3Input.setSelectionRange(val.length, match.length);
-        }
-      });
-    }
-
     // Custom autocomplete para Parceiro
     this._bindPartnerAutocomplete();
   },
