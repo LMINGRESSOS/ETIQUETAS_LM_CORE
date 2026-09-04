@@ -255,6 +255,11 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
                                 window._activeManagers.push(res);
                             }
                             
+                            // Adicionar à lista custom se estiver sendo usada
+                            if (customManagers && Array.isArray(customManagers)) {
+                                customManagers.push(res);
+                            }
+                            
                             const current = container.getSelectedIds();
                             current.push(res.id);
                             utils.renderManagerSelector(containerId, current, onChangeCallback, customManagers);
