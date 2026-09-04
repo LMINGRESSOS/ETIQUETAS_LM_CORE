@@ -316,8 +316,12 @@ router.get('/', async (req, res) => {
             sql += ` WHERE ` + conditions.join(' AND ');
         }
 
-        sql += ` ORDER BY a.created_at ASC`;
+        sql += ` ORDER BY a.created_at DESC`;
         
+        if (!req.query.id && !req.query.event_id && !req.query.start_date) {
+            sql += ' LIMIT 150';
+        }
+
         const assemblies = await db.all(sql, params);
         
         // OPTIMIZATION: Calculate label_count but keep scanned_labels for frontend logic

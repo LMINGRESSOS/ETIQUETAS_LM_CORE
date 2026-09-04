@@ -114,6 +114,11 @@ router.get('/', async (req, res) => {
 
         console.log(`[FLUXO DEBUG] Pre-grouping: montagens=${montagensRaw.length}, desmontagens=${desmontagensRaw.length}`);
 
+        const activeEventIds = new Set();
+        const activeEventNames = new Set();
+        montagensRaw.forEach(m => { if (m.event_id) activeEventIds.add(m.event_id); else if (m.event_name) activeEventNames.add(m.event_name); });
+        desmontagensRaw.forEach(d => { if (d.event_id) activeEventIds.add(d.event_id); else if (d.event_name) activeEventNames.add(d.event_name); });
+
         // Group by event_id (UUID) instead of event_name to avoid collisions
         // For legacy records without event_id, fall back to event_name grouping
         montagensRaw = montagensRaw.filter(m => m.status !== 'cancelado' && m.status !== 'parcial');
@@ -196,7 +201,11 @@ router.get('/', async (req, res) => {
         }
 
         // Obter observações dos eventos
-        const observacoesRaw = await db.all('SELECT event_name, event_id, observation FROM fluxo_observations');
+        // Somente para os eventos que estão nos arrays activeEventIds e activeEventNames (reaproveitando Set)
+        const eventIds = Array.from(activeEventIds).filter(Boolean);
+        const eventNames = Array.from(activeEventNames).filter(Boolean);
+        
+        const observacoesRaw = await fetchInChunks('fluxo_observations', eventIds, eventNames, 'event_name, event_id, observation');
         const observacaoMap = {};
         observacoesRaw.forEach(obs => {
             // Index by event_id and event_name for lookup

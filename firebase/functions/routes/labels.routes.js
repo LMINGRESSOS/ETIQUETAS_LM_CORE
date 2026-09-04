@@ -147,7 +147,11 @@ router.get('/', async (req, res) => {
 
         sql += ' ORDER BY l.created_at DESC';
 
-                let labels = await db.all(sql, params);
+        if (!req.query.ids) {
+            sql += ' LIMIT 250';
+        }
+
+        let labels = await db.all(sql, params);
         
         if (view === 'desmontagem') {
             const uniqueEventIds = [...new Set(labels.map(l => l.event_id).filter(Boolean))];
