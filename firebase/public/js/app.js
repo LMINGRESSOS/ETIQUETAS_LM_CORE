@@ -679,3 +679,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }, cooldown);
     }, true); // 'true' = fase de captura, executa ANTES dos handlers
 });
+
+// Intercept Enter key on inputs with a datalist to auto-select the first matching option
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.getAttribute('list')) {
+        const input = e.target;
+        const datalist = document.getElementById(input.getAttribute('list'));
+        if (datalist && input.value.trim() !== '') {
+            const typedValue = input.value.toLowerCase().trim();
+            const options = Array.from(datalist.options);
+            
+            // Tenta encontrar o valor exato, se não, pega o primeiro que começa ou inclui o texto
+            let match = options.find(opt => opt.value.toLowerCase() === typedValue);
+            if (!match) {
+                match = options.find(opt => opt.value.toLowerCase().includes(typedValue));
+            }
+            
+            if (match && input.value !== match.value) {
+                input.value = match.value;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                input.blur(); // Remove focus
+                e.preventDefault(); // Impede outros submits se aplicável
+            }
+        }
+    }
+});
