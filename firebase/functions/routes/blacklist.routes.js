@@ -265,12 +265,19 @@ router.delete('/managers/:id', async (req, res) => {
 // Obter dados da Black List agregados com detalhes por evento
 router.get('/stats', async (req, res) => {
     try {
-        const [managers, breakages, assemblies, disassemblies] = await Promise.all([
-            db.all("SELECT * FROM managers WHERE status = 'active'"),
-            db.all('SELECT * FROM manager_breakages'),
-            db.all('SELECT * FROM assemblies'),
-            db.all('SELECT * FROM disassemblies')
-        ]);
+        // Cache persistente no Firestore (15 min TTL) — evita 4 full-scans por chamada
+        const STATS_CACHE_TTL = 15 * 60 * 1000; // 15 minutos
+        const cachedData = await db.getCachedData('blacklist_stats_data', STATS_CACHE_TTL, async () => {
+            const [managers, breakages, assembliesRaw, disassembliesRaw] = await Promise.all([
+                db.all("SELECT id, name, status FROM managers WHERE status = 'active'"),
+                db.all('SELECT id, manager_id, breakage_value FROM manager_breakages'),
+                db.all('SELECT id, event_id, event_name, total_value, loose_change, manager_ids, event_parameters, created_at FROM assemblies'),
+                db.all('SELECT id, event_id, event_name, total_value, loose_change, manager_ids, breakage_value, within_tolerance, created_at FROM disassemblies')
+            ]);
+            return { managers, breakages, assemblies: assembliesRaw, disassemblies: disassembliesRaw };
+        });
+
+        const { managers, breakages, assemblies, disassemblies } = cachedData;
 
         // Build event lookup by event_id
         const assemblyByEvent = {};

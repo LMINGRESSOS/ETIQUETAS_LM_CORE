@@ -49,8 +49,8 @@ router.get('/previsao', async (req, res) => {
 });
 
 
-// Cache para o status de blocagem (evita ler todos os labels a cada chamada)
-let blocagemCache = {};
+// Cache para o status de blocagem — Agora PERSISTENTE no Firestore
+// Sobrevive a cold starts do Cloud Functions (diferente de variável em memória)
 const BLOCAGEM_CACHE_TTL = 30 * 60 * 1000; // 30 minutos
 
 // GET /api/blocagem/status
@@ -59,72 +59,56 @@ router.get('/status', async (req, res) => {
     try {
         const month = req.query.month || new Date().toISOString().slice(0, 7); // YYYY-MM
         
-        // Buscar previsão (leitura leve, sem cache)
+        // Buscar previsão (leitura leve: 1 doc)
         const previsaoRow = await db.get(
             'SELECT * FROM blocagem_previsoes WHERE month = ?',
             [month]
         );
         
-        // Verificar cache antes de ler todos os labels
-        const now = Date.now();
-        const cached = blocagemCache[month];
-        
-        if (cached && (now - cached.timestamp < BLOCAGEM_CACHE_TTL)) {
-            // Retornar resultado cacheado
-            return res.json({
-                previsao: previsaoRow || {
-                    month, tipo_2: 0, tipo_5: 0, tipo_10: 0, tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
-                },
-                sistema: cached.sistema,
-                montada: cached.montada
+        // Usar cache persistente no Firestore (1 leitura de cache vs 3000+ leituras de labels)
+        const cacheKey = `blocagem_status_${month}`;
+        const cachedStatus = await db.getCachedData(cacheKey, BLOCAGEM_CACHE_TTL, async () => {
+            // Cache expirado — ler todos os labels (única vez a cada 30 min)
+            const allLabels = await db.all(`
+                SELECT note_type, status
+                FROM labels 
+                WHERE deleted_at IS NULL 
+            `);
+
+            const sistemaCounts = {
+                tipo_2: 0, tipo_5: 0, tipo_10: 0,
+                tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
+            };
+
+            const montadaCounts = {
+                tipo_2: 0, tipo_5: 0, tipo_10: 0,
+                tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
+            };
+
+            allLabels.forEach(row => {
+                const status = row.status ? row.status.toLowerCase() : '';
+                if (status === 'consumida' || status === 'desfeita') return;
+
+                const t = String(row.note_type).toLowerCase();
+                const isMontada = status === 'montada';
+                
+                if (t === '2') { sistemaCounts.tipo_2++; if (isMontada) montadaCounts.tipo_2++; }
+                else if (t === '5') { sistemaCounts.tipo_5++; if (isMontada) montadaCounts.tipo_5++; }
+                else if (t === '10') { sistemaCounts.tipo_10++; if (isMontada) montadaCounts.tipo_10++; }
+                else if (t === 'bloco') { sistemaCounts.tipo_bloco++; if (isMontada) montadaCounts.tipo_bloco++; }
+                else if (t === 'moedas') { sistemaCounts.tipo_moedas++; if (isMontada) montadaCounts.tipo_moedas++; }
+                else if (t === 'moedas_miudas' || t === 'moedas miudas' || t === 'moedas miúdas') { sistemaCounts.tipo_moedas_miudas++; if (isMontada) montadaCounts.tipo_moedas_miudas++; }
             });
-        }
-        
-        // Cache expirado ou inexistente — ler todos os labels
-        const allLabels = await db.all(`
-            SELECT * 
-            FROM labels 
-            WHERE deleted_at IS NULL 
-        `);
 
-        const sistemaCounts = {
-            tipo_2: 0, tipo_5: 0, tipo_10: 0,
-            tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
-        };
-
-        const montadaCounts = {
-            tipo_2: 0, tipo_5: 0, tipo_10: 0,
-            tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
-        };
-
-        allLabels.forEach(row => {
-            const status = row.status ? row.status.toLowerCase() : '';
-            if (status === 'consumida' || status === 'desfeita') return;
-
-            const t = String(row.note_type).toLowerCase();
-            const isMontada = status === 'montada';
-            
-            if (t === '2') { sistemaCounts.tipo_2++; if (isMontada) montadaCounts.tipo_2++; }
-            else if (t === '5') { sistemaCounts.tipo_5++; if (isMontada) montadaCounts.tipo_5++; }
-            else if (t === '10') { sistemaCounts.tipo_10++; if (isMontada) montadaCounts.tipo_10++; }
-            else if (t === 'bloco') { sistemaCounts.tipo_bloco++; if (isMontada) montadaCounts.tipo_bloco++; }
-            else if (t === 'moedas') { sistemaCounts.tipo_moedas++; if (isMontada) montadaCounts.tipo_moedas++; }
-            else if (t === 'moedas_miudas' || t === 'moedas miudas' || t === 'moedas miúdas') { sistemaCounts.tipo_moedas_miudas++; if (isMontada) montadaCounts.tipo_moedas_miudas++; }
+            return { sistema: sistemaCounts, montada: montadaCounts };
         });
-
-        // Salvar no cache
-        blocagemCache[month] = {
-            sistema: sistemaCounts,
-            montada: montadaCounts,
-            timestamp: now
-        };
 
         res.json({
             previsao: previsaoRow || {
                 month, tipo_2: 0, tipo_5: 0, tipo_10: 0, tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
             },
-            sistema: sistemaCounts,
-            montada: montadaCounts
+            sistema: cachedStatus.sistema,
+            montada: cachedStatus.montada
         });
 
     } catch (error) {

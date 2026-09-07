@@ -452,6 +452,10 @@ router.post('/', async (req, res) => {
         // Registrar cooldown após criação bem-sucedida (PERSISTENTE no Firestore)
         await setCooldown(req.user.id, note_type);
 
+        // Invalidar cache de blocagem para refletir novas etiquetas
+        const currentMonth = new Date().toISOString().slice(0, 7);
+        db.invalidateCache(`blocagem_status_${currentMonth}`).catch(() => {});
+
         res.status(201).json({ success: true, labelId: createdLabels[0].id, label: createdLabels[0], labels: createdLabels });
     } catch (error) {
         console.error('Erro ao criar etiqueta:', error);

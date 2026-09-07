@@ -338,13 +338,18 @@ router.get('/', async (req, res) => {
         }
         
         if (req.query.simple !== 'true') {
-            // Count photos per assembly efficiently (in-memory since database.js lacks GROUP BY)
-            const photoCountsRaw = await db.all('SELECT assembly_id FROM assembly_photos');
-            const photoCounts = {};
-            photoCountsRaw.forEach(p => {
-                if (!photoCounts[p.assembly_id]) photoCounts[p.assembly_id] = 0;
-                photoCounts[p.assembly_id]++;
+            // Count photos per assembly using cached data (evita ler TODAS as fotos a cada chamada)
+            const PHOTO_CACHE_TTL = 10 * 60 * 1000; // 10 minutos
+            const photoData = await db.getCachedData('assembly_photo_counts', PHOTO_CACHE_TTL, async () => {
+                const photoCountsRaw = await db.all('SELECT assembly_id FROM assembly_photos');
+                const counts = {};
+                photoCountsRaw.forEach(p => {
+                    if (!counts[p.assembly_id]) counts[p.assembly_id] = 0;
+                    counts[p.assembly_id]++;
+                });
+                return { counts };
             });
+            const photoCounts = photoData.counts || {};
             assemblies.forEach(a => {
                 a.photo_count = photoCounts[a.id] || 0;
             });
@@ -403,9 +408,13 @@ router.get('/', async (req, res) => {
 
             // Fetch managers to attach names
             try {
-                const managersDb = await db.all('SELECT * FROM managers');
-                const managerMap = {};
-                managersDb.forEach(m => { managerMap[String(m.id)] = m.name; });
+                const managersData = await db.getCachedData('managers_lookup', 5 * 60 * 1000, async () => {
+                    const managersDb = await db.all('SELECT id, name FROM managers');
+                    const map = {};
+                    managersDb.forEach(m => { map[String(m.id)] = m.name; });
+                    return { map };
+                });
+                const managerMap = managersData.map || {};
 
                 for (let a of assemblies) {
                     let managerNames = [];

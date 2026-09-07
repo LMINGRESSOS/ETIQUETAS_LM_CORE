@@ -316,6 +316,7 @@ const app = {
         this.stopSessionMonitor();
         this.stopInactivityWatcher();
         this.stopBlocagemAlert();
+        this.clearApiCache();
         this.token = null;
         this.user = null;
         localStorage.removeItem('token');
@@ -476,6 +477,35 @@ const app = {
             sidebar.classList.toggle('collapsed');
         }
     },
+    // === Cache de Respostas GET (evita chamadas duplicadas ao Firestore) ===
+    _responseCache: new Map(),
+    _CACHE_TTL: 2 * 60 * 1000, // 2 minutos
+
+    async cachedApiRequest(url, ttlMs) {
+        const cacheTtl = ttlMs || this._CACHE_TTL;
+        const now = Date.now();
+        const cached = this._responseCache.get(url);
+        if (cached && (now - cached.timestamp < cacheTtl)) {
+            return { ok: true, status: 200, json: async () => cached.data };
+        }
+        const response = await this.apiRequest(url);
+        if (response.ok) {
+            try {
+                const data = await response.json();
+                this._responseCache.set(url, { data, timestamp: now });
+                return { ok: true, status: 200, json: async () => data };
+            } catch(e) { /* fallthrough */ }
+        }
+        return response;
+    },
+
+    clearApiCache() { this._responseCache.clear(); },
+
+    invalidateCacheFor(prefix) {
+        for (const key of this._responseCache.keys()) {
+            if (key.includes(prefix)) this._responseCache.delete(key);
+        }
+    },
 
     async apiRequest(url, options = {}) {
         const defaultOptions = {
@@ -491,6 +521,13 @@ const app = {
             ...options,
             headers: { ...defaultOptions.headers, ...options.headers }
         };
+
+        // Invalidar cache quando houver mutações
+        const method = (mergedOptions.method || 'GET').toUpperCase();
+        if (method !== 'GET') {
+            const m = url.match(/\/api\/([^/?]+)/);
+            if (m) this.invalidateCacheFor('/api/' + m[1]);
+        }
 
         let response;
         try {

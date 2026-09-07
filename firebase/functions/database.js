@@ -16,6 +16,72 @@ class Database {
         // Removido this.initialize() no construtor para evitar timeout e gRPC hanging durante o firebase deploy
     }
 
+    // ============ Cache Persistente no Firestore ============
+    // Sobrevive a cold starts do Cloud Functions (diferente do cache em memória)
+
+    async getCachedData(cacheKey, ttlMs, fetchFn) {
+        const cacheRef = this.db.collection('_cache').doc(cacheKey);
+        try {
+            const doc = await cacheRef.get();
+            if (doc.exists) {
+                const cached = doc.data();
+                if (cached._cachedAt && cached._cachedAt.toDate) {
+                    const elapsed = Date.now() - cached._cachedAt.toDate().getTime();
+                    if (elapsed < ttlMs) {
+                        // Cache válido — retorna sem ler a collection inteira
+                        const result = { ...cached };
+                        delete result._cachedAt;
+                        return result;
+                    }
+                }
+            }
+        } catch (e) {
+            console.warn('Erro ao ler cache:', e.message);
+        }
+
+        // Cache expirado ou inexistente — buscar dados frescos
+        const freshData = await fetchFn();
+
+        // Salvar no cache (async, não bloqueia resposta)
+        cacheRef.set({ ...freshData, _cachedAt: FieldValue.serverTimestamp() }).catch(e => {
+            console.warn('Erro ao salvar cache:', e.message);
+        });
+
+        return freshData;
+    }
+
+    async invalidateCache(cacheKey) {
+        try {
+            await this.db.collection('_cache').doc(cacheKey).delete();
+        } catch (e) {
+            // Silenciar — cache será recriado na próxima chamada
+        }
+    }
+
+    // ============ Contadores Agregados ============
+    // Mantém contadores em tempo real via FieldValue.increment()
+    // Evita ler TODOS os documentos apenas para contar
+
+    async incrementCounter(counterDocId, field, delta = 1) {
+        const ref = this.db.collection('_aggregates').doc(counterDocId);
+        try {
+            await ref.set({ [field]: FieldValue.increment(delta) }, { merge: true });
+        } catch (e) {
+            console.warn('Erro ao incrementar contador:', e.message);
+        }
+    }
+
+    async getCounters(counterDocId) {
+        const ref = this.db.collection('_aggregates').doc(counterDocId);
+        try {
+            const doc = await ref.get();
+            return doc.exists ? doc.data() : {};
+        } catch (e) {
+            console.warn('Erro ao ler contadores:', e.message);
+            return {};
+        }
+    }
+
     async initialize() {
         try {
             await this.createDefaultUser();

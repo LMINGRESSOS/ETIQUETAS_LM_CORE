@@ -67,10 +67,10 @@ const mainDashboard = {
             
             const dates = this.getDatesFromFilter();
             const [responseLabels, responseFluxo, responseAssemblies, responseDisassemblies] = await Promise.all([
-                app.apiRequest(`/api/labels?start_date=${dates.start}&end_date=${dates.end}`),
-                app.apiRequest(`/api/fluxo?start_date=${dates.start}&end_date=${dates.end}`),
-                app.apiRequest(`/api/assemblies?start_date=${dates.start}&end_date=${dates.end}`),
-                app.apiRequest(`/api/disassemblies?start_date=${dates.start}&end_date=${dates.end}`)
+                app.cachedApiRequest(`/api/labels?start_date=${dates.start}&end_date=${dates.end}`),
+                app.cachedApiRequest(`/api/fluxo?start_date=${dates.start}&end_date=${dates.end}`),
+                app.cachedApiRequest(`/api/assemblies?start_date=${dates.start}&end_date=${dates.end}`),
+                app.cachedApiRequest(`/api/disassemblies?start_date=${dates.start}&end_date=${dates.end}`)
             ]);
 
             const labelsData = responseLabels.ok ? await responseLabels.json() : [];
@@ -105,7 +105,7 @@ const mainDashboard = {
             const endDate90 = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
             // Buscar provisões pendentes (incluindo atrasadas do mês anterior)
             const startDatePast = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-            const response = await app.apiRequest(`/api/calendario?start_date=${startDatePast}&end_date=${endDate90}`);
+            const response = await app.cachedApiRequest(`/api/calendario?start_date=${startDatePast}&end_date=${endDate90}`, 5 * 60 * 1000);
             if (response.ok) {
                 const data = await response.json();
                 
@@ -224,7 +224,7 @@ const mainDashboard = {
             const monthParam = dates.start.slice(0, 7);
 
             const [responseBlocagemStatus] = await Promise.all([
-                app.apiRequest(`/api/blocagem/status?month=${monthParam}`)
+                app.cachedApiRequest(`/api/blocagem/status?month=${monthParam}`, 5 * 60 * 1000)
             ]);
 
             // --- Labels KPI ---
@@ -594,7 +594,7 @@ const mainDashboard = {
             // Tabela Blacklist
             const tbBlacklist = document.getElementById('dashBlacklistTableBody');
             if (tbBlacklist) {
-                const resBlack = await app.apiRequest(`/api/blacklist/stats`);
+                const resBlack = await app.cachedApiRequest(`/api/blacklist/stats`, 5 * 60 * 1000);
                 if (resBlack.ok) {
                     const stats = await resBlack.json();
                     
