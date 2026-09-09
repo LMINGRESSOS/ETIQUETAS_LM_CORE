@@ -1,11 +1,7 @@
-const admin = require('firebase-admin');
-admin.initializeApp({ projectId: 'etiqueta-lm-core' });
-const db = admin.firestore();
+const db = require('./database');
 async function run() {
-    const snapshot = await db.collection('assemblies').where('event_name', '==', 'VIJAZZ BLUES 1º DIA').get();
-    snapshot.forEach(doc => {
-        const data = doc.data();
-        console.log({ id: doc.id, created_at: data.created_at, status: data.status });
-    });
+  const data = await db.all('SELECT * FROM disassemblies WHERE event_name LIKE \%TOMATE AGRO%\');
+  console.log(data.map(d => ({id: d.id, event_name: d.event_name, total_value: d.total_value, is_total: d.is_total})));
 }
-run();
+run().catch(console.error);
+

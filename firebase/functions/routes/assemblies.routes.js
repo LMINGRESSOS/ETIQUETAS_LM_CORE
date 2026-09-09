@@ -318,8 +318,8 @@ router.get('/', async (req, res) => {
 
         sql += ` ORDER BY a.created_at DESC`;
         
-        if (!req.query.id && !req.query.event_id && !req.query.start_date) {
-            sql += ' LIMIT 150';
+        if (!req.query.id && !req.query.event_id) {
+            sql += ' LIMIT 500';
         }
 
         const assemblies = await db.all(sql, params);

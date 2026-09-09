@@ -324,15 +324,30 @@ class Database {
                 }
             }
 
-            const hasWhereFilters = whereMatch && params.length > 0;
-            if (limitMatch && !hasWhereFilters) {
-                query = query.limit(parseInt(limitMatch[1]));
+            // SEMPRE enviar LIMIT ao Firestore (antes só enviava sem WHERE — causava full-scans)
+            // Nota: se há memoryFilters (LIKE, IS NULL, OR), o limit nativo pode cortar resultados
+            // necessários. Nesse caso, usamos um limit maior como safety net.
+            if (limitMatch) {
+                const requestedLimit = parseInt(limitMatch[1]);
+                if (conditions.memoryFilters && conditions.memoryFilters.length > 0) {
+                    // Com filtros em memória, buscar mais docs para compensar (3x o limit, máx 1000)
+                    query = query.limit(Math.min(requestedLimit * 3, 1000));
+                } else {
+                    query = query.limit(requestedLimit);
+                }
             }
 
             snapshot = await query.get();
         } catch (err) {
-            console.warn('Query Firestore falhou, usando fallback em memoria:', err.message);
-            snapshot = await this.db.collection(mainTable).get();
+            // Fallback mais inteligente: ainda lê a collection, mas com LIMIT para evitar catástrofe
+            console.warn('Query Firestore falhou, usando fallback limitado:', err.message);
+            let fallbackQuery = this.db.collection(mainTable);
+            if (limitMatch) {
+                fallbackQuery = fallbackQuery.limit(Math.min(parseInt(limitMatch[1]) * 3, 1000));
+            } else {
+                fallbackQuery = fallbackQuery.limit(1000); // Safety cap: nunca ler mais de 1000 docs no fallback
+            }
+            snapshot = await fallbackQuery.get();
             usedFallback = true;
         }
 
@@ -634,19 +649,34 @@ class Database {
     async _resolveJoins(results, joins, mainAlias) {
         for (const join of joins) {
             const now = Date.now();
-            const cachedEntry = joinCache.get(join.table);
             let joinData;
 
-            if (cachedEntry && (now - cachedEntry.timestamp < CACHE_TTL)) {
-                joinData = cachedEntry.data;
+            // Para tabelas pequenas como 'users', usar cache persistente no Firestore
+            // Para outras tabelas, usar cache em memória
+            if (join.table === 'users') {
+                const cached = await this.getCachedData(`join_${join.table}`, 30 * 60 * 1000, async () => {
+                    const snap = await this.db.collection(join.table).get();
+                    const data = snap.docs.map(doc => ({
+                        ...doc.data(),
+                        id: doc.data()._numericId || doc.id,
+                        _docId: doc.id
+                    }));
+                    return { rows: data };
+                });
+                joinData = cached.rows || [];
             } else {
-                const snap = await this.db.collection(join.table).get();
-                joinData = snap.docs.map(doc => ({
-                    ...doc.data(),
-                    id: doc.data()._numericId || doc.id,
-                    _docId: doc.id
-                }));
-                joinCache.set(join.table, { data: joinData, timestamp: now });
+                const cachedEntry = joinCache.get(join.table);
+                if (cachedEntry && (now - cachedEntry.timestamp < CACHE_TTL)) {
+                    joinData = cachedEntry.data;
+                } else {
+                    const snap = await this.db.collection(join.table).get();
+                    joinData = snap.docs.map(doc => ({
+                        ...doc.data(),
+                        id: doc.data()._numericId || doc.id,
+                        _docId: doc.id
+                    }));
+                    joinCache.set(join.table, { data: joinData, timestamp: now });
+                }
             }
 
             const rightCol = join.rightCol;

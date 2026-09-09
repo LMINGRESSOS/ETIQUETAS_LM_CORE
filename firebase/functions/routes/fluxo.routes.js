@@ -80,10 +80,10 @@ router.get('/', async (req, res) => {
             desmontagensRaw = await fetchInChunks('disassemblies', eventIds, eventNames, disassemblyFields);
         } else {
             if (!dateFilter) {
-                // Performance: run queries in parallel
+                // Performance: run queries in parallel (com LIMIT para evitar full-scan)
                 [montagensRaw, desmontagensRaw] = await Promise.all([
-                    db.all(`SELECT ${assemblyFields} FROM assemblies`),
-                    db.all(`SELECT ${disassemblyFields} FROM disassemblies`)
+                    db.all(`SELECT ${assemblyFields} FROM assemblies ORDER BY created_at DESC LIMIT 500`),
+                    db.all(`SELECT ${disassemblyFields} FROM disassemblies ORDER BY created_at DESC LIMIT 500`)
                 ]);
             } else {
                 // Performance: run queries in parallel

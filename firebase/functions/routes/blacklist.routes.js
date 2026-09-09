@@ -18,10 +18,10 @@ router.get('/debug-managers', async (req, res) => {
 router.get('/debug-stats', async (req, res) => {
     try {
         const [managers, breakages, assemblies, disassemblies] = await Promise.all([
-            db.all('SELECT * FROM managers'),
-            db.all('SELECT * FROM manager_breakages'),
-            db.all('SELECT * FROM assemblies'),
-            db.all('SELECT * FROM disassemblies')
+            db.all('SELECT id, name, status FROM managers'),
+            db.all('SELECT id, manager_id, breakage_value FROM manager_breakages LIMIT 500'),
+            db.all('SELECT id, event_name, event_id, manager_ids, total_value, loose_change, created_at FROM assemblies ORDER BY created_at DESC LIMIT 200'),
+            db.all('SELECT id, event_name, event_id, manager_ids, total_value, loose_change, created_at FROM disassemblies ORDER BY created_at DESC LIMIT 200')
         ]);
 
         const statsMap = {};
@@ -81,9 +81,9 @@ router.get('/debug-stats', async (req, res) => {
 router.get('/debug-breakages', async (req, res) => {
     try {
         const [breakages, disassemblies, assemblies] = await Promise.all([
-            db.all('SELECT * FROM manager_breakages'),
-            db.all('SELECT * FROM disassemblies'),
-            db.all('SELECT * FROM assemblies')
+            db.all('SELECT id, manager_id, breakage_value, event_name, event_id FROM manager_breakages LIMIT 500'),
+            db.all('SELECT id, event_name, event_id, manager_ids, total_value, loose_change, created_at FROM disassemblies ORDER BY created_at DESC LIMIT 200'),
+            db.all('SELECT id, event_name, event_id, manager_ids, total_value, loose_change, created_at FROM assemblies ORDER BY created_at DESC LIMIT 200')
         ]);
         const disWithManagers = disassemblies.filter(d => d.manager_ids && d.manager_ids !== '[]').map(d => ({
             id: d.id,
