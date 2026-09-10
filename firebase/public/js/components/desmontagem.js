@@ -1340,18 +1340,34 @@ const desmontagem = {
             }
 
             try {
-                const response = await app.apiRequest(`/api/labels?search=${encodeURIComponent(code)}&view=desmontagem`);
+                const searchCode = code.toLowerCase();
+                let matchedLabel = null;
+                const isNumeric = /^\\d+$/.test(code);
                 
-                if (response.ok) {
-                    const labels = await response.json();
-                    
-                    const searchCode = code.toLowerCase();
-                    const matchedLabel = labels.find(l => 
-                        (l.code && String(l.code).toLowerCase() === searchCode) || 
-                        String(l.id) === searchCode
-                    );
-
-                    if (matchedLabel) {
+                // Tentar por ID primeiro se for número (muito rápido)
+                if (isNumeric) {
+                    try {
+                        const res = await app.apiRequest(`/api/labels?ids=${code}&view=desmontagem`);
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data && data.length > 0) matchedLabel = data[0];
+                        }
+                    } catch(e) {}
+                }
+                
+                // Se não encontrou por ID, tentar por código exato
+                if (!matchedLabel) {
+                    try {
+                        const res = await app.apiRequest(`/api/labels?exact_code=${encodeURIComponent(code)}&view=desmontagem`);
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data && data.length > 0) matchedLabel = data[0];
+                        }
+                    } catch(e) {}
+                }
+                
+                // Se encontrou, garantimos o formato do objeto original esperado abaixo
+                if (matchedLabel) {
                         if (this.scannedLabels.some(l => String(l.id) === String(matchedLabel.id))) {
                             if (rawCodes.length === 1) {
                                 this.playWarningBeep();
@@ -1413,9 +1429,6 @@ const desmontagem = {
                             this.showErrorPopup(`Etiqueta não encontrada na base de dados: ${code}`);
                         }
                     }
-                } else {
-                    console.error('Erro na requisição da etiqueta:', code);
-                }
             } catch (error) {
                 console.error('Erro ao processar leitura do código:', code, error);
             }

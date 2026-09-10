@@ -104,6 +104,11 @@ router.get('/', async (req, res) => {
             }
         }
 
+        if (req.query.exact_code) {
+            sql += ' AND l.code = ?';
+            params.push(req.query.exact_code);
+        }
+
         if (start_date && !req.query.search) {
             sql += ' AND l.generation_datetime >= ?';
             params.push(start_date + 'T00:00:00');

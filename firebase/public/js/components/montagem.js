@@ -1694,19 +1694,33 @@ const montagem = {
 
                 // 2. Se não encontrou no cache, busca no backend
                 if (!matchedLabel) {
-                    const response = await app.apiRequest(`/api/labels?search=${encodeURIComponent(code)}&view=montagem`);
-                    if (response.ok) {
-                        const labels = await response.json();
-                        matchedLabel = labels.find(l => 
-                            (l.code && String(l.code).toLowerCase() === searchCode) || 
-                            String(l.id) === searchCode
-                        );
-                        // Adicionar ao cache para próximas leituras
-                        if (matchedLabel && this.labelsCache) {
-                            this.labelsCache.push(matchedLabel);
-                        }
-                    } else {
-                        console.error('Erro na requisição da etiqueta:', code);
+                    const isNumeric = /^\\d+$/.test(code);
+                    
+                    // Tentar por ID primeiro se for número (muito rápido)
+                    if (isNumeric) {
+                        try {
+                            const res = await app.apiRequest(`/api/labels?ids=${code}&view=montagem`);
+                            if (res.ok) {
+                                const data = await res.json();
+                                if (data && data.length > 0) matchedLabel = data[0];
+                            }
+                        } catch(e) {}
+                    }
+                    
+                    // Se não encontrou por ID, tentar por código exato
+                    if (!matchedLabel) {
+                        try {
+                            const res = await app.apiRequest(`/api/labels?exact_code=${encodeURIComponent(code)}&view=montagem`);
+                            if (res.ok) {
+                                const data = await res.json();
+                                if (data && data.length > 0) matchedLabel = data[0];
+                            }
+                        } catch(e) {}
+                    }
+                    
+                    // Adicionar ao cache para próximas leituras
+                    if (matchedLabel && this.labelsCache) {
+                        this.labelsCache.push(matchedLabel);
                     }
                 }
 

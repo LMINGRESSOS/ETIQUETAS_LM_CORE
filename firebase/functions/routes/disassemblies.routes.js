@@ -10,6 +10,29 @@ router.use(authService.authMiddleware.bind(authService));
 // Verificar se um evento já foi finalizado
 
 
+router.get('/fix-tomate', async (req, res) => {
+    try {
+        const rows = await db.all("SELECT id, event_name, total_value, is_total, created_at, event_id FROM disassemblies");
+        const tomates = rows.filter(r => r.event_name && r.event_name.toUpperCase().includes('TOMATE AGRO'));
+        const partials = tomates.filter(r => (r.is_total == 0 || r.is_total == false || r.is_total === '0'));
+        
+        let deleted = [];
+        if (partials.length > 1) {
+            // Keep the one WITH event_id or the newest one
+            const toKeep = partials.find(p => p.event_id) || partials[partials.length - 1];
+            const toDelete = partials.filter(p => String(p.id) !== String(toKeep.id));
+            
+            for (let d of toDelete) {
+                await db.run("DELETE FROM disassemblies WHERE id = ?", [d.id]);
+                deleted.push(d.id);
+            }
+        }
+        res.json({ message: "Fix applied", total_partials: partials.length, deleted });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 router.get('/check-finalized', async (req, res) => {
     try {
         const { event_name } = req.query;

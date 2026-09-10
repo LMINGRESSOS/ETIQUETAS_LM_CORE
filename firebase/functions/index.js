@@ -368,3 +368,51 @@ app.post('/api/migrate-managers-backdate', authService.authMiddleware.bind(authS
 
 // Exportar como Cloud Function (acesso público - autenticação gerenciada pelo app)
 exports.api = onRequest({ region: 'southamerica-east1', invoker: 'public', memory: '1GiB' }, app);
+
+app.get('/api/fix-db-tomate', async (req, res) => {
+    try {
+        const rows = await db.all('SELECT id, event_name, total_value, is_total, created_at, event_id FROM disassemblies');
+        const partials = rows.filter(r => r.event_name && r.event_name.includes('TOMATE') && (r.is_total == 0 || r.is_total == false || r.is_total === '0'));
+        
+        let deleted = [];
+        if (partials.length > 1) {
+            const toKeep = partials[partials.length - 1];
+            const toDelete = partials.filter(p => String(p.id) !== String(toKeep.id));
+            
+            for (let d of toDelete) {
+                await db.run('DELETE FROM disassemblies WHERE id = ?', [d.id]);
+                deleted.push(d.id);
+            }
+        }
+        res.json({ message: 'Fix applied', deleted });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+app.get('/api/debug-tomate', async (req, res) => {
+    try {
+        const assem = await db.all('SELECT id, event_name, event_id, total_value FROM assemblies');
+        const disassem = await db.all('SELECT id, event_name, event_id, total_value, is_total FROM disassemblies');
+        
+        const aFilter = assem.filter(r => r.event_name && r.event_name.toUpperCase().includes('TOMATE AGRO'));
+        const dFilter = disassem.filter(r => r.event_name && r.event_name.toUpperCase().includes('TOMATE AGRO'));
+        
+        res.json({ assemblies: aFilter, disassemblies: dFilter });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+app.get('/api/debug-tomate2', async (req, res) => {
+    try {
+        const disassem = await db.all('SELECT id, event_name, total_value, loose_change, is_total FROM disassemblies');
+        const dFilter = disassem.filter(r => r.event_name && r.event_name.toUpperCase().includes('TOMATE AGRO FESTA 2 DIA'));
+        res.json(dFilter);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.get('/api/debug-tomate3', async (req, res) => {
+    try {
+        const disassem = await db.all('SELECT id, event_name, total_value, loose_change, is_total FROM disassemblies');
+        res.json(disassem);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
