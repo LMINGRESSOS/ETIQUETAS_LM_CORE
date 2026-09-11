@@ -1768,7 +1768,17 @@ const desmontagem = {
 
     updateTable() {
         const looseTotal = this.getLooseChangeTotal();
-        const currentSessionTotal = this.totalValue + looseTotal;
+        
+        let sessionNewLabelsTotal = 0;
+        this.scannedLabels.forEach(l => {
+            if (l.isLoaded && !l.isLoadedFromCurrentEdit) {
+                // Rótulos de desmontagens anteriores já estão em totalDesmontadoAnterior
+            } else {
+                sessionNewLabelsTotal += dashboard.getLabelValue(l.note_type);
+            }
+        });
+        
+        const currentSessionTotal = sessionNewLabelsTotal + looseTotal;
         
         let projectedFinalTotal = (this.totalDesmontadoAnterior || 0) + currentSessionTotal;
         if (this.editingId) {
