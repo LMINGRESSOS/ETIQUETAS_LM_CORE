@@ -1342,7 +1342,7 @@ const desmontagem = {
             try {
                 const searchCode = code.toLowerCase();
                 let matchedLabel = null;
-                const isNumeric = /^\\d+$/.test(code);
+                const isNumeric = /^\d+$/.test(code);
                 
                 // Tentar por ID primeiro se for número (muito rápido)
                 if (isNumeric) {

@@ -1694,7 +1694,7 @@ const montagem = {
 
                 // 2. Se não encontrou no cache, busca no backend
                 if (!matchedLabel) {
-                    const isNumeric = /^\\d+$/.test(code);
+                    const isNumeric = /^\d+$/.test(code);
                     
                     // Tentar por ID primeiro se for número (muito rápido)
                     if (isNumeric) {
