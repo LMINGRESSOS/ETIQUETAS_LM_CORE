@@ -1521,6 +1521,9 @@ const montagem = {
         document.getElementById('montagemContent').classList.remove('hidden');
         document.getElementById('montagemEventName').textContent = this.eventName;
 
+        const searchInput = document.getElementById('montagemSearchLidas');
+        if (searchInput) searchInput.value = '';
+
         this.updateClientSelect();
         this.updateManagerSelect();
 
@@ -2843,8 +2846,16 @@ const montagem = {
             };
             const sortedTypes = Object.entries(typeCounts).sort((a, b) => b[1].value - a[1].value);
             if (sortedTypes.length > 0) {
+                const searchInput = document.getElementById('montagemSearchLidas');
+                const currentSearch = searchInput ? searchInput.value.toLowerCase().trim() : '';
+                
                 typeSummaryEl.innerHTML = sortedTypes.map(([type, data]) => {
-                    return `<span onclick="document.getElementById('montagemSearchLidas').value = 'tipo:${type}'; montagem.updateTable();" style="cursor:pointer; background:var(--bg-card); padding:0.2rem 0.5rem; border-radius:4px; border-left:3px solid ${getColor(type)}; display:inline-flex; align-items:center; gap:0.3rem;" title="Clique para filtrar apenas etiquetas do tipo ${type}">
+                    const typeFilterStr = `tipo:${type}`.toLowerCase();
+                    const isActive = currentSearch === typeFilterStr;
+                    const shadowStyle = isActive ? `box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 4px ${getColor(type)}; border-left: 4px solid ${getColor(type)}; opacity: 1;` : `border-left: 4px solid ${getColor(type)}; opacity: 0.8;`;
+                    const clickLogic = `const input = document.getElementById('montagemSearchLidas'); if (input) { if (input.value.trim().toLowerCase() === '${typeFilterStr}') { input.value = ''; } else { input.value = 'tipo:${type}'; } } if (typeof montagem !== 'undefined' && montagem.updateTable) montagem.updateTable();`;
+                    
+                    return `<span onclick="${clickLogic}" style="cursor:pointer; background:var(--bg-card); padding:0.3rem 0.6rem; border-radius:4px; ${shadowStyle} display:inline-flex; align-items:center; gap:0.3rem; transition: all 0.2s ease;" title="${isActive ? 'Clique para remover o filtro' : 'Clique para filtrar apenas etiquetas do tipo ' + type}">
                         <strong style="color:${getColor(type)};">Tipo ${type}</strong> = ${dashboard.formatCurrency(data.value)} <span style="color:var(--text-muted);">(${data.count})</span>
                     </span>`;
                 }).join('');
@@ -3401,6 +3412,9 @@ const montagem = {
                 
                 const prevHeader = document.getElementById('montagemPrevisaoHeader');
                 if (prevHeader) prevHeader.classList.add('hidden');
+                
+                const searchInput = document.getElementById('montagemSearchLidas');
+                if (searchInput) searchInput.value = '';
                 
                 this.loadAssemblies();
             }, 100);
