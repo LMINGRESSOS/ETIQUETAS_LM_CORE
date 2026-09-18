@@ -527,5 +527,26 @@ router.get('/debug/3295', async (req, res) => {
     }
 });
 
+// Busca pontual de etiquetas para Detalhamento de Desmontagem
+router.post('/labels_by_ids', async (req, res) => {
+    try {
+        const { ids } = req.body;
+        if (!ids || !Array.isArray(ids) || ids.length === 0) return res.json({});
+        
+        // SQLite doesn't support array parameters easily, we map to ?
+        const placeholders = ids.map(() => '?').join(',');
+        const rows = await db.all(`SELECT id, scanned_labels FROM assemblies WHERE id IN (${placeholders})`, ids);
+        
+        const result = {};
+        rows.forEach(r => {
+            result[r.id] = r.scanned_labels;
+        });
+        
+        res.json(result);
+    } catch(e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 module.exports = router;
 

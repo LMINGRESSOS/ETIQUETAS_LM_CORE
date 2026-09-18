@@ -186,6 +186,41 @@ const desmontagem = {
             const finalHistory = [...pendingRows, ...disassemblies];
             finalHistory.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
             
+            // Busca pontual das etiquetas das montagens renderizadas para no sobrecarregar o trfego (Novas/Consumidas)
+            const assemblyIdsToFetch = new Set();
+            finalHistory.forEach(row => {
+                if (!row.is_pending) {
+                    const assem = validAssemblies.find(a => (a.event_id && String(a.event_id) === String(row.event_id)) || (a.event_name && a.event_name.trim().toLowerCase() === String(row.event_name).trim().toLowerCase()));
+                    if (assem) {
+                        assemblyIdsToFetch.add(assem.id);
+                        row._matched_assembly_id = assem.id;
+                    }
+                }
+            });
+
+            if (assemblyIdsToFetch.size > 0) {
+                try {
+                    const lRes = await app.apiRequest('/api/assemblies/labels_by_ids', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ ids: Array.from(assemblyIdsToFetch) })
+                    });
+                    if (lRes.ok) {
+                        const labelsMap = await lRes.json();
+                        finalHistory.forEach(row => {
+                            if (!row.is_pending && row._matched_assembly_id && labelsMap[row._matched_assembly_id]) {
+                                try {
+                                    const parsed = JSON.parse(typeof labelsMap[row._matched_assembly_id] === 'string' ? labelsMap[row._matched_assembly_id] : JSON.stringify(labelsMap[row._matched_assembly_id]));
+                                    row._assemblyLabelIds = new Set(parsed.map(l => String(typeof l === 'object' && l !== null ? l.id : l)));
+                                } catch(e) {}
+                            }
+                        });
+                    }
+                } catch (e) {
+                    console.error('Erro ao buscar etiquetas da montagem:', e);
+                }
+            }
+            
             this.renderHistory(finalHistory);
             this._populateEventFilter();
         } catch (error) {
