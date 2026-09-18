@@ -117,7 +117,7 @@ app.get('/api/debug-label/:id', async (req, res) => {
 app.get('/api/query-labels', async (req, res) => {
     try {
         const db = require('./database');
-        let sql = 'SELECT id, note_type, source, status, event_name, created_at, created_by FROM labels WHERE deleted_at IS NULL';
+        let sql = 'SELECT id, note_type, source, status, event_name, created_at, generation_datetime, created_by FROM labels WHERE deleted_at IS NULL';
         const params = [];
 
         if (req.query.note_type) {
@@ -133,14 +133,14 @@ app.get('/api/query-labels', async (req, res) => {
             params.push(req.query.status);
         }
         if (req.query.after) {
-            sql += ' AND created_at >= ?';
+            sql += ' AND generation_datetime >= ?';
             params.push(req.query.after);
         }
         if (req.query.before) {
-            sql += ' AND created_at <= ?';
+            sql += ' AND generation_datetime <= ?';
             params.push(req.query.before);
         }
-        sql += ' ORDER BY created_at DESC';
+        sql += ' ORDER BY generation_datetime DESC';
 
         const labels = await db.all(sql, params);
         res.json({ count: labels.length, labels });
