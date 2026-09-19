@@ -1692,6 +1692,15 @@ const montagem = {
                         (l.code && String(l.code).toLowerCase() === searchCode) || 
                         String(l.id) === searchCode
                     );
+                    // Se não encontrou pelo código exato, extrair o ID do formato "1791U..." 
+                    // (código antigo pode diferir após reciclagem, mas o ID permanece)
+                    if (!matchedLabel) {
+                        const idMatch = code.match(/^(\d+)[uU]/);
+                        if (idMatch) {
+                            const extractedId = idMatch[1];
+                            matchedLabel = this.labelsCache.find(l => String(l.id) === extractedId);
+                        }
+                    }
                 }
 
                 // 2. Se não encontrou no cache, busca no backend
@@ -1718,6 +1727,20 @@ const montagem = {
                                 if (data && data.length > 0) matchedLabel = data[0];
                             }
                         } catch(e) {}
+                    }
+
+                    // Se não encontrou, extrair ID do formato "1791U..." (etiqueta reciclada com código antigo)
+                    if (!matchedLabel) {
+                        const idMatch = code.match(/^(\d+)[uU]/);
+                        if (idMatch) {
+                            try {
+                                const res = await app.apiRequest(`/api/labels?ids=${idMatch[1]}&view=montagem`);
+                                if (res.ok) {
+                                    const data = await res.json();
+                                    if (data && data.length > 0) matchedLabel = data[0];
+                                }
+                            } catch(e) {}
+                        }
                     }
                     
                     // Adicionar ao cache para próximas leituras
