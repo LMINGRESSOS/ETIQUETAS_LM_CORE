@@ -32,14 +32,13 @@ const montagem = {
         }
 
         // Fazer prefetch das etiquetas disponíveis em background para zerar a latência do scanner
-        if (!this.labelsCache) {
-            app.apiRequest('/api/labels?view=montagem')
-                .then(res => res.ok ? res.json() : null)
-                .then(data => {
-                    if (data) this.labelsCache = data;
-                })
-                .catch(e => console.error('Erro no prefetch de etiquetas para montagem:', e));
-        }
+        // Sempre recarregar para garantir status atualizado (evita cache stale com status 'montada' antigo)
+        app.apiRequest('/api/labels?view=montagem')
+            .then(res => res.ok ? res.json() : null)
+            .then(data => {
+                if (data) this.labelsCache = data;
+            })
+            .catch(e => console.error('Erro no prefetch de etiquetas para montagem:', e));
 
         if (!this.initialized) {
             this.initialized = true;
