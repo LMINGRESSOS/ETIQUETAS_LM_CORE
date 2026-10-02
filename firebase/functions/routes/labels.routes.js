@@ -149,10 +149,15 @@ router.get('/', async (req, res) => {
                 params.push(`%${search}%`, `%${search}%`);
             }
         }
+        // Quando há filtro de data, ordenar por generation_datetime para que etiquetas
+        // recicladas (created_at antigo mas generation_datetime novo) apareçam corretamente
+        if ((start_date || end_date) && !req.query.search) {
+            sql += ' ORDER BY l.generation_datetime DESC';
+        } else {
+            sql += ' ORDER BY l.created_at DESC';
+        }
 
-        sql += ' ORDER BY l.created_at DESC';
-
-        if (!req.query.ids) {
+        if (!req.query.ids && !start_date && !end_date) {
             sql += ' LIMIT 250';
         }
 
