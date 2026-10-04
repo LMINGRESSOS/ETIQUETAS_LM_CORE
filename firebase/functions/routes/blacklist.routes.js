@@ -5,7 +5,10 @@ const authService = require('../auth');
 
 // === DEBUG ENDPOINTS (sem auth) ===
 
-router.get('/debug-managers', async (req, res) => {
+// Proteção: endpoints de debug não podem ficar públicos (expunham dados e permitiam deleção sem login)
+const debugAuth = authService.authMiddleware.bind(authService);
+
+router.get('/debug-managers', debugAuth, async (req, res) => {
     try {
         const managers = await db.all('SELECT * FROM managers WHERE status = ?', ['active']);
         managers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -15,7 +18,7 @@ router.get('/debug-managers', async (req, res) => {
     }
 });
 
-router.get('/debug-stats', async (req, res) => {
+router.get('/debug-stats', debugAuth, async (req, res) => {
     try {
         const [managers, breakages, assemblies, disassemblies] = await Promise.all([
             db.all('SELECT id, name, status FROM managers'),
@@ -78,7 +81,7 @@ router.get('/debug-stats', async (req, res) => {
     }
 });
 
-router.get('/debug-breakages', async (req, res) => {
+router.get('/debug-breakages', debugAuth, async (req, res) => {
     try {
         const [breakages, disassemblies, assemblies] = await Promise.all([
             db.all('SELECT id, manager_id, breakage_value, event_name, event_id FROM manager_breakages LIMIT 500'),
@@ -109,7 +112,7 @@ router.get('/debug-breakages', async (req, res) => {
     }
 });
 
-router.get('/force-delete-duplicates', async (req, res) => {
+router.get('/force-delete-duplicates', debugAuth, async (req, res) => {
     try {
         const firestore = db.db;
         const snapshot = await firestore.collection('managers').get();
