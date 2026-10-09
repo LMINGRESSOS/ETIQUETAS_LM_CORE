@@ -230,6 +230,10 @@ const calculoTrocoModule = {
             </div>
           </div>
           <div class="input-group" style="margin-top: 0.5rem;">
+            <label>Gerente(s) Responsável(is) (Opcional)</label>
+            <div id="ct-modalManagerSelect" style="width: 100%; border-radius: 4px; background: var(--bg-input);"></div>
+          </div>
+          <div class="input-group" style="margin-top: 0.5rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
               <label style="margin: 0;">Cliente B2B Parceiro (Opcional)</label>
               <button onclick="if(window.clientesModule) clientesModule.openCreateModal();" type="button" style="background: transparent; border: none; color: var(--primary); cursor: pointer; font-size: 0.8rem; font-weight: bold; padding: 0;">+ Novo Parceiro</button>
@@ -905,6 +909,15 @@ const calculoTrocoModule = {
         document.getElementById('ct-modalEventMonth').value = String(today.getMonth() + 1).padStart(2, '0');
         document.getElementById('ct-modalEventYear').value = today.getFullYear();
     }
+    
+    // Clear and render manager selector
+    this._selectedManagerIds = [];
+    if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
+        utils.renderManagerSelector('ct-modalManagerSelect', this._selectedManagerIds, (ids) => {
+            this._selectedManagerIds = ids;
+        });
+    }
+    
     document.getElementById('ct-modalError').style.display = 'none';
     const formatR = (val) => val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -1164,6 +1177,7 @@ const calculoTrocoModule = {
         atracao_famosa: document.getElementById('ct-b15').value || '',
         tipo5: parseFloat(document.getElementById('ct-b16').value) || 0,
         tipo6: parseFloat(document.getElementById('ct-b17').value) || 0,
+        manager_ids: this._selectedManagerIds || [],
         event_date: (() => {
             const d = document.getElementById('ct-modalEventDay');
             const m = document.getElementById('ct-modalEventMonth');
