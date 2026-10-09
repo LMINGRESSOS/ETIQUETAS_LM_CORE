@@ -2383,7 +2383,7 @@ const montagem = {
 
         // Nome do Evento (Topo, centralizado)
         ctx.textAlign = 'center';
-        this._drawMultilineEventName(ctx, eventName, widthPx, heightPx, heightPx * 0.15);
+        this._drawMultilineEventName(ctx, eventName, widthPx, heightPx, heightPx * 0.22);
 
         // Valor em destaque (centro, grande)
         ctx.textAlign = 'center';
@@ -2413,7 +2413,7 @@ const montagem = {
             if (ctx.measureText(cName).width > (widthPx - 16)) {
                 cName = cName.substring(0, 20) + '...';
             }
-            ctx.fillText(cName, widthPx - 4, heightPx * 0.05);
+            ctx.fillText(cName, widthPx - 4, heightPx * 0.03);
         }
 
         const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
@@ -2479,7 +2479,7 @@ const montagem = {
         ctx.textAlign = 'center';
 
         // Nome do Evento (Topo, com quebra de linha)
-        this._drawMultilineEventName(ctx, eventName, widthPx, heightPx, heightPx * 0.18);
+        this._drawMultilineEventName(ctx, eventName, widthPx, heightPx, heightPx * 0.25);
 
         // Número da caixa / total (centro, grande)
         const boxStr = String(boxNumber).padStart(2, '0');
@@ -2500,7 +2500,7 @@ const montagem = {
             if (ctx.measureText(cName).width > widthPx - 16) {
                 cName = cName.substring(0, 20) + '...';
             }
-            ctx.fillText(cName, widthPx - 4, heightPx * 0.05);
+            ctx.fillText(cName, widthPx - 4, heightPx * 0.03);
         }
 
         const dataUrl = canvas.toDataURL('image/jpeg', 0.6);
@@ -2568,7 +2568,7 @@ const montagem = {
 
             // Nome do Evento (Topo, centralizado)
             ctx.textAlign = 'center';
-            this._drawMultilineEventName(ctx, a.event_name, widthPx, heightPx, heightPx * 0.18);
+            this._drawMultilineEventName(ctx, a.event_name, widthPx, heightPx, heightPx * 0.25);
 
             const boxStr = String(i).padStart(2, '0');
             const totalStr = String(totalBoxes).padStart(2, '0');
@@ -2617,7 +2617,7 @@ const montagem = {
 
             // Nome do Evento (Topo, centralizado)
             ctx.textAlign = 'center';
-            this._drawMultilineEventName(ctx, a.event_name, widthPx, heightPx, heightPx * 0.15);
+            this._drawMultilineEventName(ctx, a.event_name, widthPx, heightPx, heightPx * 0.22);
 
             ctx.textAlign = 'center';
             const valueText = dashboard.formatCurrency(b.subtotal);
@@ -3333,7 +3333,7 @@ const montagem = {
                     
                     // Nome do Evento (Topo, centralizado)
                     ctxSub.textAlign = 'center';
-                    this._drawMultilineEventName(ctxSub, this.eventName, widthPx, heightPx, heightPx * 0.15);
+                    this._drawMultilineEventName(ctxSub, this.eventName, widthPx, heightPx, heightPx * 0.22);
 
                     // Forçar o recálculo exato do valor da caixa aberta para evitar bugs de estado
                     const exactOpenBox = this.calculateBoxTotals().openBoxTotal;
@@ -3385,7 +3385,7 @@ const montagem = {
                     ctx.textAlign = 'center';
 
                     // Nome do Evento (Topo, com quebra de linha)
-                    this._drawMultilineEventName(ctx, this.eventName, widthPx, heightPx, heightPx * 0.18);
+                    this._drawMultilineEventName(ctx, this.eventName, widthPx, heightPx, heightPx * 0.25);
 
                     const boxStr = String(i).padStart(2, '0');
                     const totalStr = String(savedBoxCount).padStart(2, '0');
@@ -3405,7 +3405,7 @@ const montagem = {
                         if (ctx.measureText(cName).width > widthPx - 16) {
                             cName = cName.substring(0, 20) + '...';
                         }
-                        ctx.fillText(cName, widthPx - 4, heightPx * 0.05);
+                        ctx.fillText(cName, widthPx - 4, heightPx * 0.03);
                     }
 
                     images.push(canvas.toDataURL('image/jpeg', 0.6));
