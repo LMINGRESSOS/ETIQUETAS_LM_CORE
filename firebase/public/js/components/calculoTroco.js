@@ -222,11 +222,11 @@ const calculoTrocoModule = {
           <div class="input-group" style="margin-top: 0.5rem;">
             <label>Data do Evento (Opcional)</label>
             <div style="display: flex; gap: 0.3rem; align-items: center;">
-              <input type="number" id="ct-modalEventDay" placeholder="Dia" min="1" max="31" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+              <input type="number" id="ct-modalEventDay" onchange="calculoTrocoModule._refreshManagerSelector()" placeholder="Dia" min="1" max="31" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
               <span style="color: var(--text-secondary);">/</span>
-              <input type="number" id="ct-modalEventMonth" placeholder="Mês" min="1" max="12" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+              <input type="number" id="ct-modalEventMonth" onchange="calculoTrocoModule._refreshManagerSelector()" placeholder="Mês" min="1" max="12" autocomplete="off" style="width: 60px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
               <span style="color: var(--text-secondary);">/</span>
-              <input type="number" id="ct-modalEventYear" placeholder="Ano" autocomplete="off" style="width: 80px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
+              <input type="number" id="ct-modalEventYear" onchange="calculoTrocoModule._refreshManagerSelector()" placeholder="Ano" autocomplete="off" style="width: 80px; padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-family: inherit;">
             </div>
           </div>
           <div class="input-group" style="margin-top: 0.5rem;">
@@ -881,7 +881,7 @@ const calculoTrocoModule = {
     this._lastResults = results;
   },
 
-  openCreateModal() {
+  async openCreateModal() {
     const modal = document.getElementById('ct-criarModal');
     if (!modal) return;
     
@@ -903,19 +903,21 @@ const calculoTrocoModule = {
       return;
     }
     document.getElementById('ct-modalEventName').value = '';
+    
+    let targetDate = new Date();
     if (document.getElementById('ct-modalEventDay')) {
         document.getElementById('ct-modalEventDay').value = '';
-        const today = new Date();
-        document.getElementById('ct-modalEventMonth').value = String(today.getMonth() + 1).padStart(2, '0');
-        document.getElementById('ct-modalEventYear').value = today.getFullYear();
+        document.getElementById('ct-modalEventMonth').value = String(targetDate.getMonth() + 1).padStart(2, '0');
+        document.getElementById('ct-modalEventYear').value = targetDate.getFullYear();
     }
     
-    // Clear and render manager selector
+    // Clear and render manager selector with available managers
     this._selectedManagerIds = [];
     if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
+        const availableManagers = await this._getAvailableManagers(targetDate);
         utils.renderManagerSelector('ct-modalManagerSelect', this._selectedManagerIds, (ids) => {
             this._selectedManagerIds = ids;
-        });
+        }, availableManagers);
     }
     
     document.getElementById('ct-modalError').style.display = 'none';
@@ -949,6 +951,91 @@ const calculoTrocoModule = {
     this.reloadClientsDropdown(selectedPartner);
 
     setTimeout(() => document.getElementById('ct-modalEventName').focus(), 100);
+  },
+
+  async _getAvailableManagers(targetDateObj) {
+      const managers = window._activeManagers || [];
+      if (!managers.length) return [];
+      
+      const getYYYYMMDD = (d) => {
+          if (!d || isNaN(d.getTime())) return null;
+          return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      };
+      const targetDateStr = getYYYYMMDD(targetDateObj);
+      
+      const frequencies = {};
+      managers.forEach(m => frequencies[m.id] = 0);
+      const busyManagerIds = new Set();
+      
+      try {
+          // Fetch simple assemblies to check manager availability
+          const res = await app.apiRequest('/api/assemblies?simple=true');
+          if (res.ok) {
+              const assemblies = await res.json();
+              assemblies.forEach(a => {
+                  let assemblyManagers = [];
+                  if (a.event_parameters) {
+                      try {
+                          const ep = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                          if (ep.manager_ids) assemblyManagers = ep.manager_ids;
+                      } catch(e) {}
+                  }
+                  
+                  assemblyManagers.forEach(mId => {
+                      if (frequencies[mId] !== undefined) frequencies[mId]++;
+                  });
+                  
+                  if (targetDateStr) {
+                      let aDateObj;
+                      try {
+                          if (a.event_parameters) {
+                              const ep = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                              if (ep.event_date) {
+                                  const parts = ep.event_date.split('-');
+                                  if (parts.length === 3) aDateObj = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+                              }
+                          }
+                      } catch(e) {}
+                      if (!aDateObj) aDateObj = new Date(a.created_at || 0);
+                      
+                      if (getYYYYMMDD(aDateObj) === targetDateStr) {
+                          assemblyManagers.forEach(mId => busyManagerIds.add(String(mId)));
+                      }
+                  }
+              });
+          }
+      } catch(e) {
+          console.error("Erro ao buscar montagens para checar disponibilidade:", e);
+      }
+      
+      const available = managers.filter(m => !busyManagerIds.has(String(m.id)));
+      
+      available.sort((a, b) => {
+          const freqA = frequencies[a.id] || 0;
+          const freqB = frequencies[b.id] || 0;
+          if (freqB !== freqA) return freqB - freqA;
+          return a.name.localeCompare(b.name);
+      });
+      
+      return available;
+  },
+
+  async _refreshManagerSelector() {
+      if (typeof utils === 'undefined' || typeof utils.renderManagerSelector !== 'function') return;
+      
+      let targetDate = new Date();
+      const dStr = document.getElementById('ct-modalEventDay')?.value;
+      const mStr = document.getElementById('ct-modalEventMonth')?.value;
+      const yStr = document.getElementById('ct-modalEventYear')?.value;
+      
+      if (dStr && mStr && yStr) {
+          targetDate = new Date(parseInt(yStr), parseInt(mStr)-1, parseInt(dStr));
+      }
+      
+      const availableManagers = await this._getAvailableManagers(targetDate);
+      utils.renderManagerSelector('ct-modalManagerSelect', this._selectedManagerIds, (ids) => {
+          this._selectedManagerIds = ids;
+      }, availableManagers);
   },
 
   closeCreateModal() {
