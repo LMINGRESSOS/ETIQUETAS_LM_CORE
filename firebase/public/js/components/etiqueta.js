@@ -451,8 +451,15 @@ const etiquetaModule = {
         const endEl = document.getElementById('etq-filterEndDate');
         const now = new Date();
 
+        const formatLocalDate = (d) => {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        };
+
         if (value === 'hoje') {
-            const todayStr = now.toISOString().split('T')[0];
+            const todayStr = formatLocalDate(now);
             startEl.value = todayStr;
             endEl.value = todayStr;
         } else if (value === 'semana_atual') {
@@ -463,8 +470,8 @@ const etiquetaModule = {
             monday.setDate(now.getDate() + diffToMonday);
             const sunday = new Date(monday);
             sunday.setDate(monday.getDate() + 6);
-            startEl.value = monday.toISOString().split('T')[0];
-            endEl.value = sunday.toISOString().split('T')[0];
+            startEl.value = formatLocalDate(monday);
+            endEl.value = formatLocalDate(sunday);
         } else if (value === 'semana_passada') {
             const day = now.getDay();
             const diffToMonday = (day === 0) ? -6 : 1 - day;
@@ -474,13 +481,13 @@ const etiquetaModule = {
             lastMonday.setDate(thisMonday.getDate() - 7);
             const lastSunday = new Date(lastMonday);
             lastSunday.setDate(lastMonday.getDate() + 6);
-            startEl.value = lastMonday.toISOString().split('T')[0];
-            endEl.value = lastSunday.toISOString().split('T')[0];
+            startEl.value = formatLocalDate(lastMonday);
+            endEl.value = formatLocalDate(lastSunday);
         } else if (value === 'mes') {
             const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
             const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-            startEl.value = firstDay.toISOString().split('T')[0];
-            endEl.value = lastDay.toISOString().split('T')[0];
+            startEl.value = formatLocalDate(firstDay);
+            endEl.value = formatLocalDate(lastDay);
         } else if (value === 'todos') {
             startEl.value = '';
             endEl.value = '';
