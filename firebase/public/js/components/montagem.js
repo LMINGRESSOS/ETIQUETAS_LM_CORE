@@ -330,11 +330,11 @@ const montagem = {
     _getTypeConfig(tipo) {
         if (!tipo) tipo = 'Desconhecido';
         const t = String(tipo).toLowerCase();
-        if (t.includes('nota 2') || t === '2') return { key: '2', label: 'Nota 2', bg: '#003366', text: '#ffffff' };
-        if (t.includes('nota 5') || t === '5') return { key: '5', label: 'Nota 5', bg: '#4A148C', text: '#ffffff' };
-        if (t.includes('nota 10') || t === '10') return { key: '10', label: 'Nota 10', bg: '#B71C1C', text: '#ffffff' };
-        if (t.includes('nota 20') || t === '20') return { key: '20', label: 'Nota 20', bg: '#E65100', text: '#ffffff' };
-        if (t.includes('nota 50') || t === '50') return { key: '50', label: 'Nota 50', bg: '#827717', text: '#ffffff' };
+        if (/nota 2(?!\d)/.test(t) || t === '2') return { key: '2', label: 'Nota 2', bg: '#003366', text: '#ffffff' };
+        if (/nota 5(?!\d)/.test(t) || t === '5') return { key: '5', label: 'Nota 5', bg: '#4A148C', text: '#ffffff' };
+        if (/nota 10(?!\d)/.test(t) || t === '10') return { key: '10', label: 'Nota 10', bg: '#B71C1C', text: '#ffffff' };
+        if (/nota 20(?!\d)/.test(t) || t === '20') return { key: '20', label: 'Nota 20', bg: '#E65100', text: '#ffffff' };
+        if (/nota 50(?!\d)/.test(t) || t === '50') return { key: '50', label: 'Nota 50', bg: '#827717', text: '#ffffff' };
         if (t.includes('nota 100') || t === '100') return { key: '100', label: 'Nota 100', bg: '#004D40', text: '#ffffff' };
         if (t.includes('nota 200') || t === '200') return { key: '200', label: 'Nota 200', bg: '#3E2723', text: '#ffffff' };
         if (t.includes('bloco') || t.includes('bloquinho')) return { key: 'bloco', label: 'Bloquinho', bg: '#E65100', text: '#ffffff' };
@@ -639,8 +639,8 @@ const montagem = {
                     <td style="text-align: center;">${formatEventDate(a)}</td>
                     
                     <td style="text-align: center;">
-                        <strong>${a.event_name}</strong>
-                        <br><small class="text-muted" style="color: var(--primary);">${a.client_name || 'Sem Parceiro'} ${a.manager_names ? ' | Gerente: ' + app.escapeHtml(a.manager_names) : ''}</small>
+                        <strong>${app.escapeHtml(a.event_name)}</strong>
+                        <br><small class="text-muted" style="color: var(--primary);">${app.escapeHtml(a.client_name || 'Sem Parceiro')} ${a.manager_names ? ' | Gerente: ' + app.escapeHtml(a.manager_names) : ''}</small>
                     </td>
                     <td style="text-align: center;">${a.created_by_username || '-'}</td>
                     <td style="text-align: center;">${labelCount}</td>
@@ -1038,7 +1038,7 @@ const montagem = {
                 
                 document.getElementById('btnNoPhoto').onclick = () => {
                     document.body.removeChild(overlay);
-                    this.loadHistory();
+                    this.loadAssemblies();
                 };
                 
                 document.getElementById('btnYesPhoto').onclick = () => {
@@ -1178,7 +1178,7 @@ const montagem = {
             if (response.ok) {
                 const assemblies = await response.json();
                 const a = assemblies.find(x => String(x.id) === String(id));
-                if (!a) return alert('Montagem não encontrada');
+                if (!a) { app.hideLoading(); return alert('Montagem não encontrada'); }
 
                 this.editingId = id;
                 this.eventId = a.event_id || null;
@@ -1234,6 +1234,8 @@ const montagem = {
                         }
                     }
                 }
+                // Etiquetas já salvas nesta montagem (status 'montada' por pertencerem a ela)
+                this._sessionLabelIds = new Set(this.scannedLabels.map(l => String(l.id)));
                 // Carregar troco avulso como entradas
                 const savedLooseChange = parseFloat(a.loose_change) || 0;
                 this.looseChangeEntries = [];
@@ -1310,6 +1312,9 @@ const montagem = {
                 this.initScanner();
                 app.hideLoading();
 
+            } else {
+                app.hideLoading();
+                alert('Erro ao carregar montagem.');
             }
         } catch (error) {
             app.hideLoading();
@@ -1393,6 +1398,7 @@ const montagem = {
         this._lcNextId = 1;
         this.boxCount = 0;
         this.manager_ids = [];
+        this._sessionLabelIds = new Set();
         
         const select = document.getElementById('montagemEventSelect');
         const input = document.getElementById('montagemEventInput');
@@ -1504,6 +1510,7 @@ const montagem = {
         this.totalValue = 0;
         this.scannedLabels = [];
         this.manager_ids = [];
+        this._sessionLabelIds = new Set();
 
         this.closeModal();
 
@@ -1685,6 +1692,7 @@ const montagem = {
             try {
                 const searchCode = code.toLowerCase();
                 let matchedLabel = null;
+                let matchedFromCache = false;
 
                 // 1. Tentar encontrar no cache primeiro (sem latência de rede)
                 if (this.labelsCache) {
@@ -1701,6 +1709,7 @@ const montagem = {
                             matchedLabel = this.labelsCache.find(l => String(l.id) === extractedId);
                         }
                     }
+                    if (matchedLabel) matchedFromCache = true;
                 }
 
                 // 2. Se não encontrou no cache, busca no backend
@@ -1749,13 +1758,33 @@ const montagem = {
                     }
                 }
 
+                // 3. Cache pode estar desatualizado: se o cache diz 'montada', reconfirmar no backend
+                // antes de rejeitar (a etiqueta pode ter sido liberada após o prefetch)
+                const isOwnSessionLabel = (lbl) => !!(this._sessionLabelIds && this._sessionLabelIds.has(String(lbl.id)));
+                if (matchedLabel && matchedFromCache && matchedLabel.status === 'montada' && !isOwnSessionLabel(matchedLabel)) {
+                    try {
+                        const res = await app.apiRequest(`/api/labels?ids=${encodeURIComponent(matchedLabel.id)}&view=montagem`);
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (Array.isArray(data) && data.length > 0) {
+                                const fresh = data[0];
+                                if (this.labelsCache) {
+                                    const idx = this.labelsCache.findIndex(l => String(l.id) === String(fresh.id));
+                                    if (idx > -1) this.labelsCache[idx] = fresh;
+                                }
+                                matchedLabel = fresh;
+                            }
+                        }
+                    } catch(e) {}
+                }
+
                 if (matchedLabel) {
                     if (this.scannedLabels.some(l => String(l.id) === String(matchedLabel.id))) {
                         if (rawCodes.length === 1) {
                             this.playWarningBeep();
                             this.showErrorPopup(`A etiqueta #${matchedLabel.id} já foi adicionada!`);
                         }
-                    } else if (matchedLabel.status === 'montada') {
+                    } else if (matchedLabel.status === 'montada' && !isOwnSessionLabel(matchedLabel)) {
                         if (rawCodes.length === 1) {
                             this.playMontadaBeep();
                             this.showErrorPopup(`Etiqueta #${matchedLabel.id} já montada em outro troco!`);
@@ -1780,7 +1809,7 @@ const montagem = {
                 } else {
                     if (rawCodes.length === 1) {
                         this.playErrorBeep();
-                        this.showErrorPopup(`Etiqueta não encontrada: ${code}`);
+                        this.showErrorPopup(`Etiqueta não encontrada: ${app.escapeHtml(code)}`);
                     }
                 }
             } catch (error) {
@@ -2793,7 +2822,7 @@ const montagem = {
                 return;
             }
             if (entry.box && entry.box <= this.boxCount) {
-                alert('Este Troco Avulso pertence a uma caixa já fechada. Reabra a caixa para removÃƒª-lo.');
+                alert('Este Troco Avulso pertence a uma caixa já fechada. Reabra a caixa para removê-lo.');
                 return;
             }
             this.looseChangeEntries.splice(idx, 1);
@@ -3145,6 +3174,10 @@ const montagem = {
             });
         }
 
+        // Ao finalizar, itens da caixa aberta (box indefinido, ex: após reabrir caixa) recebem o número da última caixa
+        const closesOpenBox = finalize && finalBoxCount > this.boxCount;
+        const resolveBox = (b) => (closesOpenBox && (!b || b > this.boxCount)) ? finalBoxCount : b;
+
         const payload = {
             event_id: this.eventId,
             event_name: this.eventName,
@@ -3152,7 +3185,7 @@ const montagem = {
             loose_change: loose_change,
             box_count: finalBoxCount,
             box_data: finalBoxData,
-            scanned_labels: this.scannedLabels.map(l => ({ id: l.id, box: l.box })),
+            scanned_labels: this.scannedLabels.map(l => ({ id: l.id, box: resolveBox(l.box) })),
             status: status
         };
 
@@ -3176,7 +3209,7 @@ const montagem = {
             payload.event_parameters.manager_ids = this.manager_ids;
         }
 
-        payload.event_parameters.looseChangeEntries = this.looseChangeEntries.map(e => ({ value: e.value, box: e.box }));
+        payload.event_parameters.looseChangeEntries = this.looseChangeEntries.map(e => ({ value: e.value, box: resolveBox(e.box) }));
 
         const url = this.editingId ? `/api/assemblies/${this.editingId}` : '/api/assemblies';
         const method = this.editingId ? 'PUT' : 'POST';
@@ -3191,6 +3224,19 @@ const montagem = {
             if (!this.editingId && method === 'POST') {
                 const data = await response.json();
                 this.editingId = data.assemblyId;
+            }
+            // Etiquetas salvas agora estão 'montada' nesta montagem: registrar na sessão e atualizar o cache do scanner
+            if (!this._sessionLabelIds) this._sessionLabelIds = new Set();
+            const savedIds = new Set(this.scannedLabels.map(l => String(l.id)));
+            savedIds.forEach(id => this._sessionLabelIds.add(id));
+            if (this.labelsCache) {
+                this.labelsCache.forEach(l => {
+                    if (savedIds.has(String(l.id))) {
+                        l.status = 'montada';
+                        l.event_name = this.eventName;
+                        l.event_id = this.eventId || null;
+                    }
+                });
             }
             return { finalBoxCount, openBoxTotal };
         } else {
@@ -3301,6 +3347,9 @@ const montagem = {
                 console.error("Erro ao selecionar gerente:", e);
             }
         } // Fechamento do if (!this.manager_ids || this.manager_ids.length === 0)
+
+        if (this._concluindo) return;
+        this._concluindo = true;
 
         const btn = document.getElementById('btnConcluirMontagem');
         if (btn) {
@@ -3425,6 +3474,7 @@ const montagem = {
                 alert('Montagem concluída com sucesso!');
                 
                 this.isScanning = false;
+                this._concluindo = false;
                 document.getElementById('btnStartMontagem').classList.remove('hidden');
                 document.getElementById('montagemHistoryContainer').classList.remove('hidden');
                 document.getElementById('montagemContent').classList.add('hidden');
@@ -3442,6 +3492,7 @@ const montagem = {
             }, 100);
             
         } catch (error) {
+            this._concluindo = false;
             app.hideLoading();
             if (btn) {
                 btn.disabled = false;

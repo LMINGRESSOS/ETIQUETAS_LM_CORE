@@ -13,6 +13,12 @@ const calculoTrocoModule = {
     K14: 'muitobaixo'
   },
 
+  // Escapa texto para uso seguro em innerHTML e atributos (inclui aspas)
+  _esc(v) {
+    if (v === null || v === undefined) return '';
+    return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  },
+
   handleOverride(key, val) {
     if (!this._manualOverrides) this._manualOverrides = {};
     if (val === '' || isNaN(val)) {
@@ -293,21 +299,21 @@ const calculoTrocoModule = {
 
       highlightIndex = -1;
       dropdown.innerHTML = filtered.map((c, i) => {
-        let displayName = c.name;
+        let displayName = this._esc(c.name);
         if (query) {
           const normName = c.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
           const idx = normName.indexOf(query);
           if (idx >= 0) {
-            displayName = c.name.substring(0, idx)
-              + '<strong style="color:var(--primary);">' + c.name.substring(idx, idx + query.length) + '</strong>'
-              + c.name.substring(idx + query.length);
+            displayName = this._esc(c.name.substring(0, idx))
+              + '<strong style="color:var(--primary);">' + this._esc(c.name.substring(idx, idx + query.length)) + '</strong>'
+              + this._esc(c.name.substring(idx + query.length));
           }
         }
-        return `<div class="ct-partner-option" data-index="${i}" data-name="${c.name.replace(/"/g, '&quot;')}" 
+        return `<div class="ct-partner-option" data-index="${i}" data-name="${this._esc(c.name)}" 
           style="padding:0.5rem 0.8rem; font-size:0.85rem; cursor:pointer; transition:background 0.1s; border-bottom:1px solid var(--border-color);"
           onmouseenter="this.style.background='var(--bg-hover, rgba(59,130,246,0.1))'" 
           onmouseleave="this.style.background='transparent'"
-          onmousedown="calculoTrocoModule._selectPartner('${c.name.replace(/'/g, "\\'")}')"
+          onmousedown="calculoTrocoModule._selectPartner(this.getAttribute('data-name'))"
         >${displayName}</div>`;
       }).join('');
       dropdown.style.display = 'block';
@@ -1064,7 +1070,7 @@ const calculoTrocoModule = {
                   const recentItems = sorted.slice(0, 100);
                   
                   // Formato do valor: "Nome do Evento (14/05/2026) - ID:123"
-                  datalist.innerHTML = recentItems.map(a => `<option value="${a.event_name || 'Sem nome'} (${new Date(a.created_at).toLocaleDateString('pt-BR')}) - ID:${a.id}">`).join('');
+                  datalist.innerHTML = recentItems.map(a => `<option value="${this._esc(a.event_name || 'Sem nome')} (${new Date(a.created_at).toLocaleDateString('pt-BR')}) - ID:${a.id}">`).join('');
               }
           } catch(e) {
               console.error(e);
@@ -1158,6 +1164,11 @@ const calculoTrocoModule = {
              if(p.tipo5 !== undefined) document.getElementById('ct-b16').value = p.tipo5;
              if(p.tipo6 !== undefined) document.getElementById('ct-b17').value = p.tipo6;
              
+             // Sincronizar checkboxes (5/10) com os valores ocultos clonados
+             ['b8', 'b9'].forEach(f => {
+               const hiddenVal = parseFloat(document.getElementById(`ct-${f}`).value) || 0;
+               document.querySelectorAll(`.ct-chk-${f}`).forEach(c => { c.checked = parseFloat(c.value) === hiddenVal; });
+             });
           } catch(e){}
       } else {
          document.getElementById('ct-b3').value = "Médio"; 
@@ -1184,6 +1195,7 @@ const calculoTrocoModule = {
   },
 
   async confirmCreateMontagem() {
+    if (this._creatingMontagem) return;
     const eventName = document.getElementById('ct-modalEventName').value.trim();
     const errorEl = document.getElementById('ct-modalError');
     
@@ -1276,6 +1288,7 @@ const calculoTrocoModule = {
         })()
     };
 
+    this._creatingMontagem = true;
     try {
       const payload = {
         event_id: utils.generateUUID(),
@@ -1351,6 +1364,8 @@ const calculoTrocoModule = {
       console.error('Erro ao criar previsão de troco:', error);
       errorEl.textContent = 'Falha: ' + (error.message || 'Erro de comunicação com o servidor.');
       errorEl.style.display = 'block';
+    } finally {
+      this._creatingMontagem = false;
     }
   }
 };

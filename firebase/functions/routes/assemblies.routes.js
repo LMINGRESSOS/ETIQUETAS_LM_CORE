@@ -6,8 +6,67 @@ const db = require('../database');
 // Todas as rotas requerem autenticação
 router.use(authService.authMiddleware.bind(authService));
 
+// Executa fn para cada item em lotes paralelos (evita N+1 sequencial que pode estourar o timeout da função)
+async function runInChunks(items, size, fn) {
+    for (let i = 0; i < items.length; i += size) {
+        await Promise.all(items.slice(i, i + size).map(fn));
+    }
+}
+
+function extractLabelIds(scannedLabels) {
+    let parsed = scannedLabels;
+    if (typeof parsed === 'string') {
+        try { parsed = JSON.parse(parsed); } catch (e) { parsed = []; }
+    }
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+        .map(l => Number(typeof l === 'object' && l !== null ? l.id : l))
+        .filter(id => Number.isFinite(id) && id > 0);
+}
+
+// Libera etiquetas que saíram de uma montagem (removidas na edição ou montagem excluída):
+// 'montada' -> 'aguardando', SOMENTE se a etiqueta ainda estiver montada neste mesmo evento
+// (se já foi montada em outro evento, não mexe).
+async function releaseAssemblyLabels(labelIds, events, userId, reason, assemblyId) {
+    // Não liberar etiquetas que ainda constam em OUTRA montagem do mesmo evento
+    const stillMounted = new Set();
+    for (const ev of events) {
+        if (!ev || (!ev.event_id && !ev.event_name)) continue;
+        const siblings = ev.event_id
+            ? await db.all('SELECT id, scanned_labels FROM assemblies WHERE event_id = ?', [ev.event_id])
+            : await db.all('SELECT id, scanned_labels FROM assemblies WHERE event_name = ?', [ev.event_name]);
+        siblings
+            .filter(a => String(a.id) !== String(assemblyId))
+            .forEach(a => extractLabelIds(a.scanned_labels).forEach(lid => stillMounted.add(lid)));
+    }
+    const ids = [...new Set(labelIds)].filter(lid => !stillMounted.has(lid));
+    const norm = (v) => String(v || '').trim().toLowerCase();
+    const belongs = (label) => events.some(ev => {
+        if (!ev) return false;
+        if (ev.event_id && label.event_id) return String(label.event_id) === String(ev.event_id);
+        return !!ev.event_name && norm(label.event_name) === norm(ev.event_name);
+    });
+
+    let released = 0;
+    for (let i = 0; i < ids.length; i += 30) {
+        const chunk = ids.slice(i, i + 30);
+        const placeholders = chunk.map(() => '?').join(',');
+        const rows = await db.all(`SELECT id, status, event_id, event_name FROM labels WHERE id IN (${placeholders})`, chunk);
+        const toRelease = rows.filter(l => l.status === 'montada' && belongs(l));
+        await runInChunks(toRelease, 15, async (label) => {
+            await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ? WHERE id = ? AND status = ?', ['aguardando', null, null, label.id, 'montada']);
+            await db.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                [userId, 'update', 'label', label.id, JSON.stringify({ status: 'aguardando', reason, from_event: label.event_name || null })]
+            );
+        });
+        released += toRelease.length;
+    }
+    return released;
+}
+
 // TEMPORARY ENDPOINT TO FIX PHANTOMS
-router.post('/fix_phantoms', async (req, res) => {
+router.post('/fix_phantoms', authService.roleMiddleware(['master']), async (req, res) => {
     function getLabelValue(type) {
         if (!type) return 0;
         type = String(type).toLowerCase();
@@ -114,14 +173,14 @@ router.post('/', async (req, res) => {
 
         // --- LÃ³gica de Ciclo de Vida (Status da Etiqueta) ---
         try {
-            const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
-            for (const labelId of assembledIds) {
+            const assembledIds = [...new Set(extractLabelIds(scanned_labels))];
+            await runInChunks(assembledIds, 15, async (labelId) => {
                 await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ? WHERE id = ?', ['montada', event_name, event_id || null, labelId]);
                 await db.run(
                     'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
                     [req.user.id, 'update', 'label', labelId, JSON.stringify({ status: 'montada', event_name })]
                 );
-            }
+            });
         } catch (statusError) {
             console.error('Erro ao atualizar status das etiquetas (nÃ£o fatal):', statusError);
         }
@@ -148,7 +207,7 @@ router.put('/:id', async (req, res) => {
         // Removido: Qualquer usuÃ¡rio pode editar/concluir uma montagem (ex: previsÃ£o feita por outro)
 
         // Buscar registro existente para merge
-        const existingRecord = await db.get(`SELECT total_value, loose_change, scanned_labels FROM assemblies WHERE id = ?`, [id]);
+        const existingRecord = await db.get(`SELECT total_value, loose_change, scanned_labels, event_id, event_name FROM assemblies WHERE id = ?`, [id]);
         if (!existingRecord) return res.status(404).json({ error: 'Montagem não encontrada' });
 
         const scannedLabelsJson = JSON.stringify(scanned_labels);
@@ -176,12 +235,25 @@ router.put('/:id', async (req, res) => {
 
         // --- LÃ³gica de Ciclo de Vida (Status da Etiqueta) ---
         try {
-            const assembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
-            for (const labelId of assembledIds) {
+            const assembledIds = [...new Set(extractLabelIds(scanned_labels))];
+            await runInChunks(assembledIds, 15, async (labelId) => {
                 await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ? WHERE id = ?', ['montada', event_name, event_id || null, labelId]);
                 await db.run(
                     'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
                     [req.user.id, 'update', 'label', labelId, JSON.stringify({ status: 'montada', event_name })]
+                );
+            });
+
+            // Etiquetas removidas nesta edição: antes ficavam presas como 'montada' (e a montagem recusa bipá-las)
+            const newIdsSet = new Set(assembledIds);
+            const removedIds = extractLabelIds(existingRecord.scanned_labels).filter(lid => !newIdsSet.has(lid));
+            if (removedIds.length > 0) {
+                await releaseAssemblyLabels(
+                    removedIds,
+                    [{ event_id: existingRecord.event_id, event_name: existingRecord.event_name }, { event_id: event_id || null, event_name }],
+                    req.user.id,
+                    'Removida da montagem (edição)',
+                    id
                 );
             }
         } catch (statusError) {
@@ -225,9 +297,10 @@ router.delete('/:id', async (req, res) => {
     try {
         const id = req.params.id;
 
+        const assembly = await db.get('SELECT created_by, event_id, event_name, scanned_labels FROM assemblies WHERE id = ?', [id]);
+
         // --- AutorizaÃ§Ã£o ---
         if (req.user.role !== 'master') {
-            const assembly = await db.get('SELECT created_by FROM assemblies WHERE id = ?', [id]);
             if (!assembly || assembly.created_by !== req.user.id) {
                 return res.status(403).json({ error: 'VocÃª nÃ£o tem permissÃ£o para excluir esta montagem.' });
             }
@@ -240,6 +313,22 @@ router.delete('/:id', async (req, res) => {
         );
 
         await db.run('DELETE FROM assemblies WHERE id = ?', [id]);
+
+        // Liberar etiquetas desta montagem (antes ficavam 'montada' para sempre e não podiam ser montadas de novo)
+        try {
+            const labelIds = assembly ? extractLabelIds(assembly.scanned_labels) : [];
+            if (labelIds.length > 0) {
+                await releaseAssemblyLabels(
+                    labelIds,
+                    [{ event_id: assembly.event_id, event_name: assembly.event_name }],
+                    req.user.id,
+                    'Montagem excluída',
+                    id
+                );
+            }
+        } catch (releaseError) {
+            console.error('Erro ao liberar etiquetas da montagem excluída (não fatal):', releaseError);
+        }
 
         res.json({ success: true });
     } catch (error) {

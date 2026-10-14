@@ -172,7 +172,7 @@ router.use(authService.authMiddleware.bind(authService));
 // Listar todos os gerentes ativos
 router.get('/managers', async (req, res) => {
     try {
-        const managers = await db.all("SELECT * FROM managers WHERE status = 'active'");
+        const managers = await db.all('SELECT * FROM managers WHERE status = ?', ['active']);
         managers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
         res.json(managers);
     } catch (error) {
@@ -198,6 +198,7 @@ router.post('/managers', async (req, res) => {
             if (exactMatch.status === 'inactive') {
                 // Reactivate
                 await db.run("UPDATE managers SET status = 'active' WHERE id = ?", [exactMatch.id]);
+                await db.invalidateCache('blacklist_stats_data');
                 return res.json({ ...exactMatch, status: 'active', reactivated: true });
             }
             return res.status(409).json({ error: 'Gerente já cadastrado com este nome.' });
@@ -229,6 +230,7 @@ router.post('/managers', async (req, res) => {
             "INSERT INTO managers (name, status, created_at) VALUES (?, 'active', CURRENT_TIMESTAMP)",
             [trimmedName]
         );
+        await db.invalidateCache('blacklist_stats_data');
         res.json({ id: result.id, name: trimmedName, status: 'active' });
     } catch (error) {
         console.error('Erro ao salvar gerente:', error);
@@ -246,6 +248,7 @@ router.put('/managers/:id', async (req, res) => {
     try {
         const trimmedName = name.trim().toUpperCase();
         await db.run('UPDATE managers SET name = ? WHERE id = ?', [trimmedName, id]);
+        await db.invalidateCache('blacklist_stats_data');
         res.json({ id, name: trimmedName, success: true });
     } catch (error) {
         console.error('Erro ao atualizar gerente:', error);
@@ -258,6 +261,7 @@ router.delete('/managers/:id', async (req, res) => {
     const { id } = req.params;
     try {
         await db.run("DELETE FROM managers WHERE id = ?", [id]);
+        await db.invalidateCache('blacklist_stats_data');
         res.json({ success: true });
     } catch (error) {
         console.error('Erro ao remover gerente:', error);
@@ -272,7 +276,7 @@ router.get('/stats', async (req, res) => {
         const STATS_CACHE_TTL = 15 * 60 * 1000; // 15 minutos
         const cachedData = await db.getCachedData('blacklist_stats_data', STATS_CACHE_TTL, async () => {
             const [managers, breakages, assembliesRaw, disassembliesRaw] = await Promise.all([
-                db.all("SELECT id, name, status FROM managers WHERE status = 'active'"),
+                db.all('SELECT id, name, status FROM managers WHERE status = ?', ['active']),
                 db.all('SELECT id, manager_id, breakage_value FROM manager_breakages'),
                 db.all('SELECT id, event_id, event_name, total_value, loose_change, manager_ids, event_parameters, created_at FROM assemblies'),
                 db.all('SELECT id, event_id, event_name, total_value, loose_change, manager_ids, breakage_value, within_tolerance, created_at FROM disassemblies')
@@ -402,7 +406,7 @@ router.get('/stats', async (req, res) => {
                 managerEventKeys[key].add(eventKey);
 
                 stat.linked_trocos++;
-                const totalEnviado = (a.total_value || 0) + (a.loose_change || 0);
+                const totalEnviado = (a.total_value || 0); // total_value já inclui loose_change
                 const differenceValue = 0; // Pending events have no difference yet
                 stat.net_difference += differenceValue;
 

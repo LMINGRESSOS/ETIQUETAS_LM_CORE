@@ -2,6 +2,7 @@ const blacklist = {
     _stats: [],
 
     init() {
+        if (!app.token) return; // showApp() carrega os gerentes após o login
         this.loadManagers();
     },
 
@@ -16,7 +17,7 @@ const blacklist = {
                 return;
             }
             this._stats = await response.json();
-            this.renderTable(this._stats);
+            this.filterTable();
         } catch (error) {
             console.error('Erro ao carregar black list:', error);
             if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="padding: 2rem; text-align: center; color: var(--error-color);">Erro: ${error.message}</td></tr>`;
@@ -236,11 +237,12 @@ const blacklist = {
         const nameSpan = document.getElementById('mgr-name-' + id);
         if (!nameSpan) return;
         nameSpan.innerHTML = `
-            <input type="text" id="mgr-edit-${id}" value="${currentName}" 
+            <input type="text" id="mgr-edit-${id}"
                 style="width: 100%; padding: 2px 6px; border: 1px solid var(--primary-color); border-radius: 4px; background: var(--bg-input, #171717); color: var(--text-primary); font-size: 0.9rem;"
                 onkeydown="if(event.key==='Enter'){event.preventDefault();blacklist.updateManager('${id}');}if(event.key==='Escape'){blacklist.loadManagersList();}">
         `;
         const input = document.getElementById('mgr-edit-' + id);
+        input.value = currentName || '';
         input.focus();
         input.select();
     },
@@ -251,15 +253,19 @@ const blacklist = {
         const newName = input.value.trim();
         if (!newName) { alert('Nome não pode ser vazio.'); return; }
         try {
-            await app.apiRequest('/api/blacklist/managers/' + id, {
+            const res = await app.apiRequest('/api/blacklist/managers/' + id, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name: newName })
             });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || 'Erro ao atualizar nome.');
+            }
             this.loadManagersList();
             this.loadManagers();
         } catch(e) {
-            alert('Erro ao atualizar nome.');
+            alert(e.message || 'Erro ao atualizar nome.');
         }
     },
 
@@ -267,8 +273,9 @@ const blacklist = {
     async loadManagers() {
         try {
             const res = await app.apiRequest('/api/blacklist/managers');
+            if (!res.ok) { window._activeManagers = []; return; }
             const managers = await res.json();
-            window._activeManagers = managers || [];
+            window._activeManagers = Array.isArray(managers) ? managers : [];
         } catch(e) {
             console.error('Erro ao carregar gerentes globais:', e);
             window._activeManagers = [];

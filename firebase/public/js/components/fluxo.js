@@ -174,8 +174,9 @@ const fluxo = {
         });
 
         if (processedData.length === 0) {
-            html = `<tr><td colspan="5" class="text-center text-muted">Nenhuma movimentação financeira encontrada.</td></tr>`;
+            html = `<tr><td colspan="6" class="text-center text-muted">Nenhuma movimentação financeira encontrada.</td></tr>`;
         } else {
+            const escAttr = (v) => app.escapeHtml(v || '').replace(/"/g, '&quot;');
             processedData.forEach(item => {
                 totalMontado += item.total_montado;
                 totalDesmontado += item.total_desmontado;
@@ -196,8 +197,8 @@ const fluxo = {
                 }
 
                 // Observação (clicável para edição)
-                const obsText = item.observacao ? item.observacao : 'Adicionar...';
-                const obsHtml = `<span style="font-size: 0.85rem; color: var(--text-muted); cursor: pointer; text-decoration: underline dotted; padding: 0.2rem;" onclick="fluxo.addObservation('${item.event_name}', '${item.event_id || ''}', '${(item.observacao || '').replace(/'/g, "\\'")}')" title="Clique para editar">${obsText}</span>`;
+                const obsText = item.observacao ? app.escapeHtml(item.observacao) : 'Adicionar...';
+                const obsHtml = `<span style="font-size: 0.85rem; color: var(--text-muted); cursor: pointer; text-decoration: underline dotted; padding: 0.2rem;" data-event-name="${escAttr(item.event_name)}" data-event-id="${escAttr(item.event_id)}" data-obs="${escAttr(item.observacao)}" onclick="fluxo.addObservation(this.dataset.eventName, this.dataset.eventId, this.dataset.obs)" title="Clique para editar">${obsText}</span>`;
 
                 // Justificativas da desmontagem (se houver)
                 let justHtml = '';
@@ -205,7 +206,7 @@ const fluxo = {
                     const justItems = item.justificativas.map(j => 
                         `<div style="display: flex; align-items: flex-start; gap: 0.3rem; margin-top: 0.3rem;">
                             <span style="flex-shrink: 0;">⚠️</span>
-                            <span style="font-size: 0.8rem; color: var(--error-color); font-weight: 500; word-break: break-word;">${j}</span>
+                            <span style="font-size: 0.8rem; color: var(--error-color); font-weight: 500; word-break: break-word;">${app.escapeHtml(j)}</span>
                         </div>`
                     ).join('');
                     justHtml = `<div style="margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px dashed var(--border-color);">
@@ -217,7 +218,7 @@ const fluxo = {
                 html += `
                     <tr>
                         <td style="white-space: nowrap; font-size: 0.85rem; color: var(--text-muted); text-align: center;">${item.last_updated ? new Date(item.last_updated).toLocaleDateString('pt-BR') : '-'}</td>
-                        <td style="word-break: break-word;"><strong>${item.event_name}</strong></td>
+                        <td style="word-break: break-word;"><strong>${app.escapeHtml(item.event_name || '')}</strong></td>
                         <td style="text-align: right; color: var(--primary-color); white-space: nowrap;"><strong>${this.formatCurrency(item.total_montado)}</strong></td>
                         <td style="text-align: right; color: var(--success-color); white-space: nowrap;"><strong>${this.formatCurrency(item.total_desmontado)}</strong></td>
                         <td style="text-align: right; font-weight: bold; white-space: nowrap; ${diffColor}">${diffHtml}</td>

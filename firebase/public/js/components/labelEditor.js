@@ -153,6 +153,7 @@ async function printLabel(labelsData) {
         ctx.fillStyle = '#000000';
         ctx.textAlign = 'center';
         const type = String(labelData.note_type).toLowerCase();
+        let valueText = '';
 
         if (type === '2') {
             valueText = "R$ 200,00";
@@ -294,9 +295,12 @@ const labelEditor = {
         }
 
         modal.classList.add('active');
-        // Iniciar timer do relógio só quando modal está aberto
+        // Iniciar timer do relógio só quando modal está aberto (apenas criação: na edição preserva a data original da etiqueta)
         if (this._clockInterval) clearInterval(this._clockInterval);
-        this._clockInterval = setInterval(() => this.updateDateTime(), 1000);
+        this._clockInterval = null;
+        if (!labelId) {
+            this._clockInterval = setInterval(() => this.updateDateTime(), 1000);
+        }
 
         // Gerar token de idempotência único para esta criação
         if (!labelId) {

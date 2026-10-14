@@ -134,8 +134,8 @@ window.extrato = {
             const valStr = `R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
             tr.innerHTML = `
-                <td style="text-align: center;">${dateStr}</td>
-                <td>${item.description || '-'}</td>
+                <td style="text-align: center;">${app.escapeHtml(dateStr)}</td>
+                <td>${app.escapeHtml(item.description || '-')}</td>
                 <td style="text-align: center; color: ${typeColor}; font-weight: bold;">${typeLabel}</td>
                 <td style="text-align: right; font-weight: bold; color: ${typeColor};">${isEntrada ? '+' : '-'}${valStr}</td>
                 <td style="text-align: center;">
@@ -197,11 +197,13 @@ window.extrato = {
             </div>
         `;
         document.body.insertAdjacentHTML('beforeend', modalHtml);
-        const todayStr = new Date().toISOString().split('T')[0];
+        const now = new Date();
+        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         document.getElementById('extratoNewDate').value = todayStr;
     },
 
     async save() {
+        if (this._saving) return;
         const type = document.getElementById('extratoNewType').value;
         const date = document.getElementById('extratoNewDate').value;
         const description = document.getElementById('extratoNewDesc').value;
@@ -214,13 +216,15 @@ window.extrato = {
             return;
         }
 
+        this._saving = true;
         try {
             const res = await app.apiRequest('/api/extrato', 'POST', {
                 type, date, description, amount: parseFloat(amount), recurrence, installments
             });
 
             if (res.ok) {
-                document.getElementById('extratoModal').remove();
+                const modal = document.getElementById('extratoModal');
+                if (modal) modal.remove();
                 this.load();
             } else {
                 alert('Erro ao salvar lançamento');
@@ -228,6 +232,8 @@ window.extrato = {
         } catch (e) {
             console.error(e);
             alert('Erro de conexão ao salvar');
+        } finally {
+            this._saving = false;
         }
     },
 

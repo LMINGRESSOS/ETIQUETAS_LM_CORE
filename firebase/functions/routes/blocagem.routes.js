@@ -10,7 +10,7 @@ router.use(auth.authMiddleware.bind(auth));
 // Retorna a previsão para o mês informado (ou mês atual)
 router.get('/previsao', async (req, res) => {
     try {
-        const month = req.query.month || new Date().toISOString().slice(0, 7); // YYYY-MM
+        const month = req.query.month || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7); // YYYY-MM (horário de Brasília)
 
         const row = await db.get(
             'SELECT * FROM blocagem_previsoes WHERE month = ?',
@@ -57,7 +57,7 @@ const BLOCAGEM_CACHE_TTL = 30 * 60 * 1000; // 30 minutos
 // Retorna a previsão do mês e a contagem universal de etiquetas ativas no sistema
 router.get('/status', async (req, res) => {
     try {
-        const month = req.query.month || new Date().toISOString().slice(0, 7); // YYYY-MM
+        const month = req.query.month || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7); // YYYY-MM (horário de Brasília)
         
         // Buscar previsão (leitura leve: 1 doc)
         const previsaoRow = await db.get(

@@ -300,10 +300,9 @@ class Database {
 
         // Construir query Firestore
         let query = this.db.collection(mainTable);
-        if (projectFields.length > 0) {
-            if (!projectFields.includes('_numericId')) projectFields.push('_numericId');
-            query = query.select(...projectFields);
-        }
+        // Projeção (select) é aplicada mais abaixo, depois do parse do WHERE, para incluir também
+        // os campos usados em filtros em memória / ORDER BY / JOIN (ver extraFields).
+        let extraFields = [];
 
         // Parse WHERE conditions
         const whereMatch = sql.match(/WHERE\s+(.+?)(?:\s+ORDER|\s+LIMIT|\s*$)/is);
@@ -322,6 +321,30 @@ class Database {
                         query = query.where(cond.field, cond.op, cond.value);
                     }
                 }
+            }
+
+            // Projeção: além dos campos do SELECT, baixar também os campos usados nos filtros em memória
+            // (IS NULL, LIKE, OR...), no ORDER BY e no JOIN. Antes, ex: "SELECT id ... WHERE deleted_at IS NULL"
+            // não baixava deleted_at, o filtro via undefined e deixava passar etiquetas deletadas.
+            // Os campos extras são removidos do resultado no final (formato de saída inalterado).
+            if (projectFields.length > 0) {
+                const needed = new Set(projectFields);
+                needed.add('_numericId');
+                const extra = new Set();
+                this._collectFilterFields(conditions.memoryFilters, extra);
+                if (orderMatch) {
+                    extra.add(orderMatch[1].includes('.') ? orderMatch[1].split('.')[1] : orderMatch[1]);
+                }
+                for (const j of joins) {
+                    if (j.leftAlias === mainAlias) extra.add(j.leftCol);
+                }
+                for (const f of extra) {
+                    if (!needed.has(f) && f !== 'id' && f !== '_docId' && /^[A-Za-z_]\w*$/.test(f)) {
+                        needed.add(f);
+                        extraFields.push(f);
+                    }
+                }
+                query = query.select(...needed);
             }
 
             // SEMPRE enviar LIMIT ao Firestore (antes só enviava sem WHERE — causava full-scans)
@@ -368,12 +391,26 @@ class Database {
             if (usedFallback && conditions.filters.length > 0) {
                 results = results.filter(row => {
                     return conditions.filters.every(cond => {
-                        const val = row[cond.field];
-                        if (cond.op === '==') return String(val) === String(cond.value);
-                        if (cond.op === '>=') return val >= cond.value;
-                        if (cond.op === '<=') return val <= cond.value;
-                        if (cond.op === '>') return val > cond.value;
-                        if (cond.op === '<') return val < cond.value;
+                        let val = row[cond.field];
+                        let target = cond.value;
+                        // Filtros de DATE() usam objetos Date; o campo pode ser Timestamp do Firestore
+                        // (Timestamp.valueOf() é string e não compara corretamente com Date) ou string ISO.
+                        if (target instanceof Date) {
+                            target = target.getTime();
+                            if (val && typeof val.toDate === 'function') {
+                                val = val.toDate().getTime();
+                            } else if (val !== null && val !== undefined) {
+                                const t = new Date(val).getTime();
+                                val = isNaN(t) ? undefined : t;
+                            }
+                            if (val === null || val === undefined) return false;
+                        }
+                        if (cond.op === '==') return String(val) === String(target);
+                        if (cond.op === '!=') return val !== undefined && String(val) !== String(target);
+                        if (cond.op === '>=') return val >= target;
+                        if (cond.op === '<=') return val <= target;
+                        if (cond.op === '>') return val > target;
+                        if (cond.op === '<') return val < target;
                         if (cond.op === 'funcEq') {
                             let fVal = String(val);
                             let cVal = String(cond.value);
@@ -419,6 +456,15 @@ class Database {
             results = results.slice(0, parseInt(limitMatch[1]));
         }
 
+        // Remover campos que só foram baixados para filtros/ORDER BY/JOIN (não estavam no SELECT)
+        if (extraFields.length > 0 && !usedFallback) {
+            results = results.map(row => {
+                const r = { ...row };
+                for (const f of extraFields) delete r[f];
+                return r;
+            });
+        }
+
         // Converter timestamps do Firestore para strings ISO
         results = results.map(row => this._convertTimestamps(row));
 
@@ -436,11 +482,47 @@ class Database {
             return { filters, memoryFilters, paramCount };
         }
 
-        // Dividir por AND (simples, nÃ£o dentro de parÃªnteses)
-        const parts = whereStr.split(/\s+AND\s+/gi);
+        // OR no nível superior (sem parênteses), ex: "a IS NULL OR a = ''": pela precedência SQL o WHERE
+        // inteiro é uma disjunção — avaliar tudo em memória.
+        if (this._splitTopLevel(whereStr, 'OR').length > 1) {
+            const state = { idx: paramCount };
+            memoryFilters.push(this._parseExpr(whereStr, params, state));
+            paramCount = state.idx;
+            return { filters, memoryFilters, paramCount };
+        }
+
+        // Dividir por AND (somente no nível superior — não dentro de parênteses/aspas)
+        const parts = this._splitTopLevel(whereStr, 'AND');
 
         for (const part of parts) {
             const trimmed = part.trim();
+
+            // Grupos entre parênteses com OR: (a = ? OR a IS NULL OR a = '' OR b LIKE ? ...)
+            // Precisa vir ANTES dos matchers de IS NULL/LIKE/DATE (não ancorados), senão eles capturam
+            // só um pedaço do grupo e dessincronizam os parâmetros "?".
+            if (trimmed.startsWith('(') && /\s+OR\s+/i.test(trimmed)) {
+                const state = { idx: paramCount };
+                memoryFilters.push(this._parseExpr(trimmed, params, state));
+                paramCount = state.idx;
+                continue;
+            }
+
+            // Subconsultas (EXISTS/NOT EXISTS/IN (SELECT...)) não são suportadas: ignorar a condição
+            // (consumindo os "?" dela) em vez de extrair pedaços aleatórios dela.
+            if (/\bSELECT\b/i.test(trimmed)) {
+                console.warn('Subconsulta não suportada no WHERE (condição ignorada):', trimmed.substring(0, 120));
+                paramCount += (trimmed.match(/\?/g) || []).length;
+                continue;
+            }
+
+            // Constante: "1 = 0" (sempre falso) / "1 = 1" (sempre verdadeiro)
+            const constMatch = trimmed.match(/^(\d+)\s*=\s*(\d+)$/);
+            if (constMatch) {
+                if (Number(constMatch[1]) !== Number(constMatch[2])) {
+                    memoryFilters.push({ op: 'const', value: false });
+                }
+                continue;
+            }
 
             // Ignorar "1=1"
             if (trimmed === '1=1') continue;
@@ -495,29 +577,7 @@ class Database {
                 continue;
             }
 
-            // Parenthesized OR conditions: (field = ? OR field LIKE ?)
-            if (trimmed.startsWith('(') && trimmed.includes(' OR ')) {
-                const orParts = trimmed.replace(/^\(|\)$/g, '').split(/\s+OR\s+/gi);
-                const orConditions = [];
-                for (const orPart of orParts) {
-                    const eqMatch = orPart.trim().match(/([\w.]+)\s*=\s*\?/);
-                    if (eqMatch) {
-                        const fld = eqMatch[1].includes('.') ? eqMatch[1].split('.')[1] : eqMatch[1];
-                        orConditions.push({ field: fld, op: '==', value: params[paramCount++] });
-                        continue;
-                    }
-                    const lkMatch = orPart.trim().match(/([\w.]+)\s+LIKE\s+\?/i);
-                    if (lkMatch) {
-                        const fld = lkMatch[1].includes('.') ? lkMatch[1].split('.')[1] : lkMatch[1];
-                        orConditions.push({ field: fld, op: 'like', value: params[paramCount++] });
-                        continue;
-                    }
-                }
-                if (orConditions.length > 0) {
-                    memoryFilters.push({ op: 'or', conditions: orConditions });
-                }
-                continue;
-            }
+            // (Grupos OR entre parênteses são tratados no início do loop via _parseExpr)
 
             // Function wrapper equality: LOWER(field) = ?
             const funcEqMatch = trimmed.match(/(\w+)\(([\w.]+)\)\s*=\s*\?/i);
@@ -574,7 +634,12 @@ class Database {
                 const field = cmpMatch[1].includes('.') ? cmpMatch[1].split('.')[1] : cmpMatch[1];
                 const op = cmpMatch[2];
                 const val = params[paramCount++];
-                filters.push({ field, op, value: val });
+                if (field === 'id') {
+                    // 'id' é virtual (mapeado de _numericId) — o campo 'id' não existe nos documentos
+                    filters.push({ field: '_numericId', op, value: typeof val === 'number' ? val : parseInt(val, 10) });
+                } else {
+                    filters.push({ field, op, value: val });
+                }
                 continue;
             }
         }
@@ -584,14 +649,10 @@ class Database {
 
     _applyInMemoryFilters(results, memoryFilters) {
         for (const filter of memoryFilters) {
-            if (filter.op === 'or') {
-                results = results.filter(row => {
-                    return filter.conditions.some(cond => {
-                        if (cond.op === '==') return String(row[cond.field]) === String(cond.value);
-                        if (cond.op === 'like') return this._matchLike(row[cond.field], cond.value);
-                        return true;
-                    });
-                });
+            if (filter.op === 'or' || filter.op === 'and') {
+                results = results.filter(row => this._evalCondition(row, filter));
+            } else if (filter.op === 'const') {
+                if (!filter.value) results = [];
             } else if (filter.op === 'isNull') {
                 results = results.filter(row => row[filter.field] === null || row[filter.field] === undefined);
             } else if (filter.op === 'isNotNull') {
@@ -613,6 +674,32 @@ class Database {
                     }
                     return fVal === cVal;
                 });
+            } else if (filter.op === 'unsupported') {
+                results = [];
+            } else if (filter.op === '!=') {
+                // SQL: NULL != x não é verdadeiro
+                results = results.filter(row => {
+                    const v = row[filter.field];
+                    return v !== null && v !== undefined && String(v) !== String(filter.value);
+                });
+            } else if (filter.op === '>=' || filter.op === '<=' || filter.op === '>' || filter.op === '<') {
+                results = results.filter(row => {
+                    let v = row[filter.field];
+                    if (v === null || v === undefined) return false;
+                    if (typeof v.toDate === 'function') v = v.toDate().toISOString();
+                    if (filter.op === '>=') return v >= filter.value;
+                    if (filter.op === '<=') return v <= filter.value;
+                    if (filter.op === '>') return v > filter.value;
+                    return v < filter.value;
+                });
+            } else if (filter.op === 'numEq' || filter.op === 'numNe') {
+                // Literal numérico (ex: is_total = 1). Aceita 1/'1'/true; NULL/'' nunca casam.
+                results = results.filter(row => {
+                    const v = row[filter.field];
+                    if (v === null || v === undefined || v === '') return false;
+                    const eq = Number(v) === filter.value;
+                    return filter.op === 'numEq' ? eq : !eq;
+                });
             } else if (filter.op.startsWith('date')) {
                 const op = filter.op.replace('date', '');
                 results = results.filter(row => {
@@ -629,6 +716,128 @@ class Database {
             }
         }
         return results;
+    }
+
+    // ============ Parser de expressões com OR/AND/parênteses (avaliadas em memória) ============
+
+    // Avalia um nó (or/and/folha) para uma linha
+    _evalCondition(row, cond) {
+        if (cond.op === 'or') return cond.conditions.some(c => this._evalCondition(row, c));
+        if (cond.op === 'and') return cond.conditions.every(c => this._evalCondition(row, c));
+        return this._applyInMemoryFilters([row], [cond]).length > 0;
+    }
+
+    // Divide "str" pela palavra-chave (AND/OR) apenas no nível superior (fora de parênteses e aspas)
+    _splitTopLevel(str, keyword) {
+        const parts = [];
+        const re = new RegExp(`^\\s+${keyword}\\s+`, 'i');
+        let depth = 0;
+        let inQuote = false;
+        let last = 0;
+        for (let i = 0; i < str.length; i++) {
+            const ch = str[i];
+            if (ch === "'") { inQuote = !inQuote; continue; }
+            if (inQuote) continue;
+            if (ch === '(') depth++;
+            else if (ch === ')') depth--;
+            else if (depth === 0 && /\s/.test(ch)) {
+                const m = str.slice(i).match(re);
+                if (m) {
+                    parts.push(str.slice(last, i));
+                    i += m[0].length - 1;
+                    last = i + 1;
+                }
+            }
+        }
+        parts.push(str.slice(last));
+        return parts;
+    }
+
+    // Remove parênteses externos que envolvem a expressão inteira: "((a OR b))" -> "a OR b"
+    _stripOuterParens(str) {
+        let s = str.trim();
+        while (s.startsWith('(') && s.endsWith(')')) {
+            let depth = 0;
+            let inQuote = false;
+            let wrapsAll = true;
+            for (let i = 0; i < s.length; i++) {
+                const ch = s[i];
+                if (ch === "'") { inQuote = !inQuote; continue; }
+                if (inQuote) continue;
+                if (ch === '(') depth++;
+                else if (ch === ')') {
+                    depth--;
+                    if (depth === 0 && i < s.length - 1) { wrapsAll = false; break; }
+                }
+            }
+            if (!wrapsAll) break;
+            s = s.slice(1, -1).trim();
+        }
+        return s;
+    }
+
+    // Converte uma expressão (com OR/AND/parênteses) em árvore de condições para avaliação em memória.
+    // state.idx = índice do próximo parâmetro "?" (consumido da esquerda para a direita).
+    _parseExpr(str, params, state) {
+        const s = this._stripOuterParens(str);
+        const orParts = this._splitTopLevel(s, 'OR');
+        if (orParts.length > 1) {
+            return { op: 'or', conditions: orParts.map(p => this._parseExpr(p, params, state)) };
+        }
+        const andParts = this._splitTopLevel(s, 'AND');
+        if (andParts.length > 1) {
+            return { op: 'and', conditions: andParts.map(p => this._parseExpr(p, params, state)) };
+        }
+        return this._parseLeaf(s, params, state);
+    }
+
+    _parseLeaf(s, params, state) {
+        const fld = (name) => name.includes('.') ? name.split('.')[1] : name;
+        const countParams = () => { state.idx += (s.match(/\?/g) || []).length; };
+        let m;
+
+        if (/\bSELECT\b/i.test(s)) { countParams(); return { op: 'unsupported' }; }
+        if ((m = s.match(/^([\w.]+)\s+IS\s+NOT\s+NULL$/i))) return { field: fld(m[1]), op: 'isNotNull' };
+        if ((m = s.match(/^([\w.]+)\s+IS\s+NULL$/i))) return { field: fld(m[1]), op: 'isNull' };
+        if ((m = s.match(/^([\w.]+)\s+LIKE\s+\?$/i))) return { field: fld(m[1]), op: 'like', value: params[state.idx++] };
+        if ((m = s.match(/^([\w.]+)\s+IN\s*\(([^)]*)\)$/i))) {
+            const count = (m[2].match(/\?/g) || []).length;
+            const values = params.slice(state.idx, state.idx + count);
+            state.idx += count;
+            return { field: fld(m[1]), op: 'in', value: values };
+        }
+        if ((m = s.match(/^DATE\(([\w.]+)\)\s*(>=|<=|=|>|<)\s*(?:DATE\(\?\)|\?)$/i))) {
+            return { field: fld(m[1]), op: `date${m[2]}`, value: params[state.idx++] };
+        }
+        if ((m = s.match(/^(\w+)\(([\w.]+)\)\s*=\s*\?$/i))) {
+            return { field: fld(m[2]), op: 'funcEq', func: m[1].toLowerCase(), value: params[state.idx++] };
+        }
+        if ((m = s.match(/^([\w.]+)\s*(=|!=|<>|>=|<=|>|<)\s*\?$/))) {
+            const op = m[2] === '=' ? '==' : (m[2] === '<>' ? '!=' : m[2]);
+            return { field: fld(m[1]), op, value: params[state.idx++] };
+        }
+        if ((m = s.match(/^([\w.]+)\s*(=|!=|<>)\s*'([^']*)'$/))) {
+            return { field: fld(m[1]), op: m[2] === '=' ? '==' : '!=', value: m[3] };
+        }
+        if ((m = s.match(/^([\w.]+)\s*(=|!=|<>)\s*(-?\d+(?:\.\d+)?)$/))) {
+            if (/^\d+$/.test(m[1])) {
+                const eq = Number(m[1]) === Number(m[3]);
+                return { op: 'const', value: m[2] === '=' ? eq : !eq };
+            }
+            return { field: fld(m[1]), op: m[2] === '=' ? 'numEq' : 'numNe', value: Number(m[3]) };
+        }
+
+        console.warn('Condição não suportada dentro de grupo OR (tratada como falsa):', s.substring(0, 120));
+        countParams();
+        return { op: 'unsupported' };
+    }
+
+    // Coleta (recursivamente) os campos usados por filtros em memória
+    _collectFilterFields(filters, set) {
+        for (const f of filters || []) {
+            if (f.conditions) this._collectFilterFields(f.conditions, set);
+            else if (f.field) set.add(f.field);
+        }
     }
 
     _matchLike(value, pattern) {
@@ -727,6 +936,10 @@ class Database {
     async _findByWhere(table, whereStr, params) {
         let query = this.db.collection(table);
         let paramIndex = 0;
+        // Local (antes era this._pendingNullFilters, compartilhado entre requisições concorrentes:
+        // durante o await abaixo outra requisição podia aplicar/limpar os filtros desta)
+        const pendingNullFilters = [];
+        let recognized = 0;
 
         // Parse simples: "id = ?" ou "campo = ? AND campo2 = 'valor'"
         const conditions = whereStr.split(/\s+AND\s+/gi);
@@ -746,6 +959,7 @@ class Database {
                 } else {
                     query = query.where(field, '==', val);
                 }
+                recognized++;
             } else if (matchLiteral) {
                 const field = matchLiteral[1].includes('.') ? matchLiteral[1].split('.')[1] : matchLiteral[1];
                 const val = matchLiteral[2];
@@ -755,16 +969,22 @@ class Database {
                 } else {
                     query = query.where(field, '==', val);
                 }
+                recognized++;
             } else {
                 // IS NULL: filtrar em memÃ³ria apÃ³s busca
                 const isNullMatch = cond.trim().match(/([\w.]+)\s+IS\s+NULL/i);
                 if (isNullMatch) {
                     // Firestore nÃ£o suporta IS NULL nativamente, marcar para filtrar depois
-                    this._pendingNullFilters = this._pendingNullFilters || [];
                     const field = isNullMatch[1].includes('.') ? isNullMatch[1].split('.')[1] : isNullMatch[1];
-                    this._pendingNullFilters.push(field);
+                    pendingNullFilters.push(field);
+                    recognized++;
                 }
             }
+        }
+
+        // Segurança: nenhum filtro reconhecido => o UPDATE/DELETE atingiria a collection inteira
+        if (recognized === 0) {
+            throw new Error('WHERE não suportado em UPDATE/DELETE (nenhuma condição reconhecida): ' + whereStr);
         }
 
         const snapshot = await query.get();
@@ -775,14 +995,13 @@ class Database {
         }));
 
         // Aplicar filtros IS NULL em memÃ³ria
-        if (this._pendingNullFilters && this._pendingNullFilters.length > 0) {
+        if (pendingNullFilters.length > 0) {
             results = results.filter(doc => {
-                return this._pendingNullFilters.every(field => {
+                return pendingNullFilters.every(field => {
                     const val = doc.data[field];
                     return val === null || val === undefined;
                 });
             });
-            this._pendingNullFilters = [];
         }
 
         return results;

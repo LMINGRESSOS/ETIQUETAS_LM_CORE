@@ -46,7 +46,7 @@ async function runBackgroundJobs() {
 
         // Pega todos os trocos desmontados. IMPORTANTE: Foi refatorado para não varrer todas as montagens em memória!
         const limitStr = limitDate.toISOString().split('T')[0];
-        const assemblies = await db.all("SELECT id, event_name, scanned_labels, updated_at FROM assemblies WHERE status = 'desmontado' AND date(updated_at) <= date(?)", [limitStr]);
+        const assemblies = await db.all("SELECT id, event_name, scanned_labels, updated_at FROM assemblies WHERE status = ? AND date(updated_at) <= date(?)", ['desmontado', limitStr]);
         
         let changedCount = 0;
         for (const assembly of assemblies) {
@@ -193,7 +193,10 @@ app.get('/api/scan-zombie-labels', async (req, res) => {
 
 // Expirar etiquetas montadas há mais de 1 mês → "em reutilizacao"
 // Params: ?limit=50 (default 50), ?dry_run=1 (apenas listar sem alterar)
-app.get('/api/expire-mounted', async (req, res) => {
+// Requer autenticação: este endpoint ALTERA status de etiquetas.
+// (require local porque `authService` só é declarado mais abaixo neste arquivo)
+const expireAuth = require('./auth');
+app.get('/api/expire-mounted', expireAuth.authMiddleware.bind(expireAuth), async (req, res) => {
     try {
         const db = require('./database');
         const limit = parseInt(req.query.limit) || 50;
@@ -406,7 +409,7 @@ app.post('/api/migrate-managers-backdate', authService.authMiddleware.bind(authS
 // Exportar como Cloud Function (acesso público - autenticação gerenciada pelo app)
 exports.api = onRequest({ region: 'southamerica-east1', invoker: 'public', memory: '1GiB' }, app);
 
-app.get('/api/fix-db-tomate', async (req, res) => {
+app.get('/api/fix-db-tomate', authService.authMiddleware.bind(authService), async (req, res) => {
     try {
         const rows = await db.all('SELECT id, event_name, total_value, is_total, created_at, event_id FROM disassemblies');
         const partials = rows.filter(r => r.event_name && r.event_name.includes('TOMATE') && (r.is_total == 0 || r.is_total == false || r.is_total === '0'));

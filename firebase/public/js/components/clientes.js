@@ -37,11 +37,13 @@ const clientesModule = {
         let html = '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem;">';
         
         this.clientsData.forEach(client => {
+            const safeName = app.escapeHtml(client.name || '');
+            const jsName = safeName.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
             html += `
-                <div class="card" style="cursor: pointer; transition: transform 0.2s;" onclick="b2b.showPartner('${client.id}', '${client.name}')">
-                    <h3 style="margin: 0 0 0.5rem 0; color: var(--primary);">${client.name}</h3>
+                <div class="card" style="cursor: pointer; transition: transform 0.2s;" onclick="b2b.showPartner('${client.id}', '${jsName}')">
+                    <h3 style="margin: 0 0 0.5rem 0; color: var(--primary);">${safeName}</h3>
                     <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">
-                        📍 ${client.cities || 'Local não informado'}
+                        📍 ${app.escapeHtml(client.cities || 'Local não informado')}
                     </p>
                 </div>
             `;
@@ -61,7 +63,7 @@ const clientesModule = {
     },
 
     openEditModal(client = null) {
-        if (typeof client === 'string') {
+        if (typeof client === 'string' || typeof client === 'number') {
             client = this.clientsData.find(c => String(c.id) === String(client));
         }
         client = client || this.selectedClient;
@@ -111,14 +113,14 @@ const clientesModule = {
                 await this.loadClients();
                 
                 // If we were editing the selected client, update the profile view
-                if (id && this.selectedClient && this.selectedClient.id === id) {
-                    this.selectedClient = this.clientsData.find(c => c.id === id);
+                if (id && this.selectedClient && String(this.selectedClient.id) === String(id)) {
+                    this.selectedClient = this.clientsData.find(c => String(c.id) === String(id)) || this.selectedClient;
                     document.getElementById('profile-clientName').textContent = this.selectedClient.name;
                     document.getElementById('profile-clientCities').textContent = this.selectedClient.cities || 'Cidades não informadas';
                 }
 
                 // If B2B dashboard is open for this client, update it too
-                if (window.b2b && b2b.partnerId === id) {
+                if (window.b2b && String(b2b.partnerId) === String(id)) {
                     b2b.partnerName = name;
                     const b2bHeader = document.getElementById('b2bPartnerName');
                     if (b2bHeader) b2bHeader.textContent = name;
@@ -140,7 +142,7 @@ const clientesModule = {
     },
 
     async openClientProfile(id) {
-        this.selectedClient = this.clientsData.find(c => c.id === id);
+        this.selectedClient = this.clientsData.find(c => String(c.id) === String(id));
         if (!this.selectedClient) return;
 
         // Fetch assemblies BEFORE opening the profile
@@ -298,7 +300,7 @@ const clientesModule = {
             html += `
                 <tr>
                     <td>${utils.formatDateTime(a.created_at)}</td>
-                    <td><strong>${a.event_name}</strong></td>
+                    <td><strong>${app.escapeHtml(a.event_name || '')}</strong></td>
                     <td style="color: var(--success-color); font-weight: bold;">${dashboard.formatCurrency(a.total_value)}</td>
                     <td>${paramsHtml}</td>
                 </tr>

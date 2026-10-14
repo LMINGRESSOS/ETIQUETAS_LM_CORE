@@ -25,10 +25,8 @@ const b2b = {
             const endInput = document.getElementById('b2bFilterEndDate');
             if (!startInput.value || !endInput.value) {
                 const now = new Date();
-                const firstDay = new Date(now.getFullYear(), 0, 1);
-                const lastDay = new Date(now.getFullYear(), 11, 31);
-                startInput.value = firstDay.toISOString().split('T')[0];
-                endInput.value = lastDay.toISOString().split('T')[0];
+                startInput.value = `${now.getFullYear()}-01-01`;
+                endInput.value = `${now.getFullYear()}-12-31`;
             }
             this.loadPartnerData();
         }
@@ -114,6 +112,7 @@ const b2b = {
 
                 this.partnerAssemblies = allAssemblies.filter(a => {
                     if (a.client_id != this.currentClientId) return false;
+                    if (!a.created_at) return false;
                     const dateStr = a.created_at.includes('T') ? a.created_at : a.created_at.replace(' ', 'T');
                     const d = new Date(dateStr);
                     return d >= start && d <= end;
@@ -263,7 +262,7 @@ const b2b = {
         }
 
         if (filtered.length === 0) {
-            const msg = searchTerm ? 'Nenhum evento encontrado para "' + searchTerm + '".' : 'Nenhum evento encontrado para este per\u00edodo.';
+            const msg = searchTerm ? 'Nenhum evento encontrado para "' + app.escapeHtml(searchTerm) + '".' : 'Nenhum evento encontrado para este per\u00edodo.';
             tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">' + msg + '</td></tr>';
             return;
         }
@@ -293,7 +292,7 @@ const b2b = {
 
             html += '<tr style="' + rowStyle + '" onclick="b2b.toggleExpand(' + a.id + ')">';
             html += '<td>' + utils.formatDateTime(a.created_at) + '</td>';
-            html += '<td><strong>' + a.event_name + '</strong></td>';
+            html += '<td><strong>' + app.escapeHtml(a.event_name) + '</strong></td>';
             html += '<td>' + (isConcluded ? labels.length : 0) + looseHtml + '</td>';
             html += '<td style="color: var(--success-color); font-weight: bold;">' + dashboard.formatCurrency(a.total_value) + '</td>';
             html += '<td>' + statusHtml + ' <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 0.3rem;">' + expandIcon + '</span></td>';

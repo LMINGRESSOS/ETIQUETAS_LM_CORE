@@ -13,11 +13,11 @@ const blocagem = {
     previsao: null,
 
     init() {
-        // Definir mês atual
+        // Definir mês atual (fuso local, evitando virada prematura de mês após 21h em UTC-3)
         const now = new Date();
-        this.currentMonth = now.toISOString().slice(0, 7); // YYYY-MM
+        this.currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const monthInput = document.getElementById('blocagemMonth');
-        if (monthInput) {
+        if (monthInput && !monthInput.value) {
             monthInput.value = this.currentMonth;
         }
     },
@@ -117,7 +117,7 @@ const blocagem = {
         if (infoEl) {
             if (this.previsao && this.previsao.uploaded_at) {
                 const date = new Date(this.previsao.uploaded_at);
-                infoEl.innerHTML = `<small style="color: var(--text-muted);">Previsão importada em ${date.toLocaleDateString('pt-BR')} por <strong>${this.previsao.uploaded_by || '—'}</strong></small>`;
+                infoEl.innerHTML = `<small style="color: var(--text-muted);">Previsão importada em ${date.toLocaleDateString('pt-BR')} por <strong>${app.escapeHtml(this.previsao.uploaded_by || '—')}</strong></small>`;
             } else {
                 infoEl.innerHTML = `<small style="color: var(--warning-color);">⚠️ Nenhuma previsão importada para ${this.getMonthLabel(selectedMonth)}</small>`;
             }
@@ -293,20 +293,20 @@ const blocagem = {
         const year = selectedMonth.split('-')[0];
 
         const templateData = [
-            ['Mês', 'Tipo 2', 'Tipo 5', 'Tipo 10', 'Bloco', 'Moedas']
+            ['Mês', 'Tipo 2', 'Tipo 5', 'Tipo 10', 'Bloco', 'Moedas', 'Moedas Miúdas']
         ];
 
         // 12 meses
         for (let m = 1; m <= 12; m++) {
             const monthStr = `${year}-${String(m).padStart(2, '0')}`;
-            templateData.push([monthStr, 0, 0, 0, 0, 0]);
+            templateData.push([monthStr, 0, 0, 0, 0, 0, 0]);
         }
 
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet(templateData);
 
         // Ajustar largura das colunas
-        ws['!cols'] = [{ wch: 15 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }];
+        ws['!cols'] = [{ wch: 15 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 15 }];
 
         XLSX.utils.book_append_sheet(wb, ws, 'Previsão Anual');
         XLSX.writeFile(wb, `modelo_blocagem_anual_${year}.xlsx`);

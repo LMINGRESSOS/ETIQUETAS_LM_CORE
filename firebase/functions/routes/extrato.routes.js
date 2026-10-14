@@ -14,13 +14,14 @@ router.get('/', async (req, res) => {
         let params = [];
         let conditions = [];
 
+        // `date` é string 'YYYY-MM-DD': comparar como string (DATE() no adapter gera filtro Timestamp que nunca casa com string)
         if (start_date) {
-            conditions.push('date(date) >= date(?)');
-            params.push(start_date);
+            conditions.push('date >= ?');
+            params.push(String(start_date).slice(0, 10));
         }
         if (end_date) {
-            conditions.push('date(date) <= date(?)');
-            params.push(end_date);
+            conditions.push('date <= ?');
+            params.push(String(end_date).slice(0, 10));
         }
 
         if (conditions.length > 0) {

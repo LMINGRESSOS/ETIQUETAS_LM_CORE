@@ -44,15 +44,20 @@ const mainDashboard = {
                 const customStart = document.getElementById('dashDateStart').value;
                 const customEnd = document.getElementById('dashDateEnd').value;
                 return { 
-                    start: customStart || startDate.toISOString().split('T')[0], 
-                    end: customEnd || endDate.toISOString().split('T')[0] 
+                    start: customStart || this._localDateStr(startDate), 
+                    end: customEnd || this._localDateStr(endDate) 
                 };
         }
 
         return {
-            start: startDate.toISOString().split('T')[0],
-            end: endDate.toISOString().split('T')[0]
+            start: this._localDateStr(startDate),
+            end: this._localDateStr(endDate)
         };
+    },
+
+    // YYYY-MM-DD no fuso local (toISOString() usa UTC e adianta o dia após 21h em UTC-3)
+    _localDateStr(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     },
 
     async loadData() {
@@ -101,10 +106,10 @@ const mainDashboard = {
 
     async loadCalendarSummary() {
         try {
-            const todayStr = new Date().toISOString().split('T')[0];
-            const endDate90 = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+            const todayStr = this._localDateStr(new Date());
+            const endDate90 = this._localDateStr(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000));
             // Buscar provisões pendentes (incluindo atrasadas do mês anterior)
-            const startDatePast = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+            const startDatePast = this._localDateStr(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
             const response = await app.cachedApiRequest(`/api/calendario?start_date=${startDatePast}&end_date=${endDate90}`, 5 * 60 * 1000);
             if (response.ok) {
                 const data = await response.json();
@@ -236,6 +241,8 @@ const mainDashboard = {
                     if (type === '2') return acc + 200;
                     if (type === '5' || type === '10') return acc + 300;
                     if (type === 'bloco') return acc + 250;
+                    if (type === 'moedas') return acc + 50;
+                    if (type === 'moedas_miudas' || type === 'moedas miudas') return acc + 10;
                     return acc;
                 }, 0);
             }
@@ -559,7 +566,7 @@ const mainDashboard = {
                         else if (isParcial) statusHtml = '<span style="color: var(--primary); font-weight: 600;">🔄 Parcial</span>';
                         
                         html += `<tr>
-                            <td><strong>${a.event_name || 'Sem Nome'}</strong></td>
+                            <td><strong>${app.escapeHtml(a.event_name || 'Sem Nome')}</strong></td>
                             <td>${statusHtml}</td>
                         </tr>`;
                     });
@@ -584,7 +591,7 @@ const mainDashboard = {
                         }
                         
                         html += `<tr>
-                            <td><strong>${f.event_name || 'Sem Nome'}</strong></td>
+                            <td><strong>${app.escapeHtml(f.event_name || 'Sem Nome')}</strong></td>
                             <td>${statusHtml}</td>
                         </tr>`;
                     });
@@ -622,7 +629,8 @@ const mainDashboard = {
                         }
                         
                         const escapedName = app.escapeHtml(s.manager_name || 'Desconhecido');
-                        html += `<tr style="cursor: pointer;" onclick="app.switchTab('blacklist'); setTimeout(() => { const sb = document.getElementById('blacklistSearch'); if(sb) { sb.value = '${escapedName}'; blacklist.filterTable(); } }, 100)">
+                        const jsName = escapedName.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                        html += `<tr style="cursor: pointer;" onclick="app.switchTab('blacklist'); setTimeout(() => { const sb = document.getElementById('blacklistSearch'); if(sb) { sb.value = '${jsName}'; blacklist.filterTable(); } }, 100)">
                             <td><strong>${escapedName}</strong></td>
                             <td style="text-align: right;">
                                 <div style="font-weight: 600; color: ${colorStr};">${valStr}</div>
@@ -640,11 +648,5 @@ const mainDashboard = {
 };
 
 // Quando a aba do dashboard for selecionada no app.js, queremos carregar os dados.
-document.addEventListener('DOMContentLoaded', () => {
-    const dashBtn = document.querySelector('[data-view="dashboard"]');
-    if (dashBtn) {
-        dashBtn.addEventListener('click', () => {
-            mainDashboard.loadData();
-        });
-    }
-});
+// (app.switchTab('dashboard') já chama mainDashboard.loadData() — não registrar listener extra
+// no botão, pois isso disparava uma segunda carga concorrente a cada clique.)

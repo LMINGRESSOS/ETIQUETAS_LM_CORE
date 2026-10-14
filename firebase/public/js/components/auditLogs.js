@@ -44,10 +44,10 @@ const auditLogs = {
             return `
         <tr>
           <td>${utils.formatDateTime(log.timestamp)}</td>
-          <td>${log.username}</td>
+          <td>${app.escapeHtml(log.username || '-')}</td>
           <td><span style="text-transform: uppercase; font-weight: 600;">${this.getActionBadge(log.action)}</span></td>
-          <td>${log.entity_type}</td>
-          <td>${log.entity_id ? '#' + log.entity_id : '-'}</td>
+          <td>${app.escapeHtml(log.entity_type || '-')}</td>
+          <td>${log.entity_id ? '#' + app.escapeHtml(log.entity_id) : '-'}</td>
           <td style="max-width: 300px; overflow: hidden; text-overflow: ellipsis;">${changes}</td>
         </tr>
       `;
@@ -61,7 +61,7 @@ const auditLogs = {
             'update': '✏️ Atualizar',
             'delete': '🗑️ Deletar'
         };
-        return badges[action] || action;
+        return badges[action] || app.escapeHtml(action || '-');
     },
 
     formatChanges(changesJson) {
@@ -86,17 +86,17 @@ const auditLogs = {
                     return (val === true || val === 'true' || val === 1) ? 'Sim' : 'Não';
                 }
                 if (key === 'role') {
-                    return val === 'master' ? 'Master' : (val === 'editor' ? 'Editor' : val);
+                    return val === 'master' ? 'Master' : (val === 'editor' ? 'Editor' : app.escapeHtml(val));
                 }
                 // Date heuristic
                 if (typeof val === 'string' && val.match(/^\d{4}-\d{2}-\d{2}T/)) {
                     return utils.formatDateTime(val);
                 }
-                return val;
+                return app.escapeHtml(typeof val === 'object' ? JSON.stringify(val) : val);
             };
 
             return Object.entries(changes).map(([key, value]) => {
-                const label = fieldMap[key] || key;
+                const label = app.escapeHtml(fieldMap[key] || key);
 
                 if (typeof value === 'object' && value !== null && value.from !== undefined) {
                     const from = translateValue(key, value.from);
@@ -107,7 +107,7 @@ const auditLogs = {
                 return `<div><strong>${label}</strong>: ${val}</div>`;
             }).join('');
         } catch (e) {
-            return changesJson;
+            return app.escapeHtml(changesJson);
         }
     },
 

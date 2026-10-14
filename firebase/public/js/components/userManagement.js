@@ -27,17 +27,17 @@ const userManagement = {
 
         tbody.innerHTML = this.users.map(user => `
       <tr>
-        <td>#${user.id}</td>
-        <td>${user.username}</td>
-        <td><span class="badge badge-${user.role}">${user.role}</span></td>
+        <td>#${app.escapeHtml(user.id)}</td>
+        <td>${app.escapeHtml(user.username)}</td>
+        <td><span class="badge badge-${app.escapeHtml(user.role)}">${app.escapeHtml(user.role)}</span></td>
         <td>${utils.formatDateTime(user.created_at)}</td>
         <td>
-          ${user.id !== app.user.id ? `
+          ${String(user.id) !== String(app.user.id) ? `
             <div style="display: flex; gap: 0.5rem;">
-                <button class="btn btn-secondary" style="padding: 0.5rem 1rem; font-size: 0.875rem;" onclick="userManagement.editUser(${user.id})">
+                <button class="btn btn-secondary" style="padding: 0.5rem 1rem; font-size: 0.875rem;" onclick="userManagement.editUser('${user.id}')">
                   Editar
                 </button>
-                <button class="btn btn-danger" style="padding: 0.5rem 1rem; font-size: 0.875rem;" onclick="userManagement.deleteUser(${user.id})">
+                <button class="btn btn-danger" style="padding: 0.5rem 1rem; font-size: 0.875rem;" onclick="userManagement.deleteUser('${user.id}')">
                   Deletar
                 </button>
             </div>
@@ -48,7 +48,7 @@ const userManagement = {
     },
 
     editUser(id) {
-        const user = this.users.find(u => u.id === id);
+        const user = this.users.find(u => String(u.id) === String(id));
         if (user) {
             this.openModal(user);
         }

@@ -105,6 +105,10 @@ const app = {
 
     startInactivityWatcher() {
         const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+        if (this._inactivityEvents) {
+            this._inactivityEvents.events.forEach(ev =>
+                document.removeEventListener(ev, this._inactivityEvents.handler, { passive: true }));
+        }
         let lastActivity = 0;
         const handler = () => {
             const now = Date.now();
@@ -402,8 +406,13 @@ const app = {
     },
 
     switchTab(viewName) {
+        // Abas restritas a master (APIs de usuários/logs retornam 403 para outros perfis)
+        if ((viewName === 'users' || viewName === 'logs') && (!this.user || this.user.role !== 'master')) {
+            viewName = 'dashboard';
+        }
         document.querySelectorAll('.nav-item').forEach(tab => tab.classList.remove('active'));
-        document.querySelector(`.nav-item[data-view="${viewName}"]`).classList.add('active');
+        const navItem = document.querySelector(`.nav-item[data-view="${viewName}"]`);
+        if (navItem) navItem.classList.add('active');
         document.querySelectorAll('.view-content').forEach(view => view.classList.add('hidden'));
         document.getElementById(`${viewName}View`).classList.remove('hidden');
 
@@ -442,6 +451,8 @@ const app = {
             blocagem.load();
         } else if (viewName === 'fluxo') {
             fluxo.load();
+        } else if (viewName === 'extratoFinanceiro') {
+            if (typeof window.extrato !== 'undefined') window.extrato.init();
         } else if (viewName === 'calculoTroco') {
             if (!window.calculoTrocoInitialized) {
                 calculoTrocoModule.init();
@@ -569,13 +580,17 @@ const app = {
 const utils = {
     formatDateTime(dateString) {
         if (!dateString) return '-';
-        const date = new Date(dateString);
+        // 'YYYY-MM-DD' puro é interpretado como UTC (dia anterior em UTC-3) — forçar horário local
+        const date = (typeof dateString === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateString))
+            ? new Date(dateString + 'T00:00:00') : new Date(dateString);
         return date.toLocaleString('pt-BR').replace(',', '');
     },
 
     formatDate(dateString) {
         if (!dateString) return '-';
-        const date = new Date(dateString);
+        // 'YYYY-MM-DD' puro é interpretado como UTC (dia anterior em UTC-3) — forçar horário local
+        const date = (typeof dateString === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateString))
+            ? new Date(dateString + 'T00:00:00') : new Date(dateString);
         return date.toLocaleDateString('pt-BR');
     },
 

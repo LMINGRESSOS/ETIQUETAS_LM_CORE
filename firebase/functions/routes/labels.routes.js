@@ -12,6 +12,14 @@ const COOLDOWN_MS = 5000; // 5 segundos
 async function checkIdempotency(key) {
     if (!key) return false; // Sem key = não verificar
     const docRef = firestore.collection('_idempotency_keys').doc(key);
+    // create() é atômico: falha se o doc já existir (evita corrida entre requisições simultâneas com a mesma key)
+    try {
+        await docRef.create({ created_at: admin.firestore.FieldValue.serverTimestamp() });
+        return false;
+    } catch (e) {
+        const alreadyExists = e && (e.code === 6 || /already exists/i.test(String(e.message || '')));
+        if (!alreadyExists) throw e;
+    }
     const doc = await docRef.get();
     if (doc.exists) {
         const data = doc.data();
@@ -60,21 +68,29 @@ router.use(authService.authMiddleware.bind(authService));
 router.get('/', async (req, res) => {
     try {
         const { note_type, start_date, end_date, created_by, show_deleted, view, source, status } = req.query;
+        // LEFT JOIN em users: com JOIN interno, etiquetas de usuários ausentes do cache de users (30 min) sumiam da listagem
         let sql = `
       SELECT l.*, u.username as created_by_username,
              du.username as deleted_by_username
       FROM labels l 
-      JOIN users u ON l.created_by = u.id 
+      LEFT JOIN users u ON l.created_by = u.id 
       LEFT JOIN users du ON l.deleted_by = du.id
       WHERE 1=1
     `;
         const params = [];
+        // Com filtro de data, o único filtro nativo deve ser o range em generation_datetime:
+        // igualdade + range em campos diferentes exige índice composto (inexistente) e o adaptador
+        // cai no fallback limitado a 1000 docs arbitrários. Nesses casos os demais filtros são aplicados em memória.
+        const hasDateRange = !!((start_date || end_date) && !req.query.search);
+        const postFilters = [];
 
         // Filtro de origem removido para permitir leitura de qualquer etiqueta na desmontagem
 
         // Blocagem, Montagem e Desmontagem: contagem/pesquisa universal (ignora filtro por usuário)
+        // OBS: o adaptador só entende grupos OR com placeholders "?"; null/undefined/'' cobrem status ausente
         if (view === 'blocagem') {
-            sql += " AND l.deleted_at IS NULL AND (l.status IS NULL OR l.status = '' OR l.status = 'em reutilizacao' OR l.status = 'aguardando' OR l.status = 'montada')";
+            sql += ' AND l.deleted_at IS NULL AND (l.status = ? OR l.status = ? OR l.status = ? OR l.status = ? OR l.status = ? OR l.status = ?)';
+            params.push(null, undefined, '', 'em reutilizacao', 'aguardando', 'montada');
         } else if (view === 'montagem' || view === 'desmontagem') {
             sql += ' AND l.deleted_at IS NULL';
         } else if (req.user.role !== 'master') {
@@ -85,43 +101,67 @@ router.get('/', async (req, res) => {
                 sql += ' AND l.deleted_at IS NULL';
             }
             if (created_by) {
-                sql += ' AND l.created_by = ?';
-                params.push(created_by);
+                if (hasDateRange) {
+                    postFilters.push(l => String(l.created_by) === String(created_by));
+                } else {
+                    // created_by é gravado como número (id do usuário); query string chega como texto
+                    sql += ' AND l.created_by = ?';
+                    params.push(/^\d+$/.test(String(created_by)) ? Number(created_by) : created_by);
+                }
             }
         }
 
         if (note_type) {
-            sql += ' AND l.note_type = ?';
-            params.push(note_type);
+            if (hasDateRange) {
+                postFilters.push(l => String(l.note_type) === String(note_type));
+            } else {
+                sql += ' AND l.note_type = ?';
+                params.push(note_type);
+            }
         }
 
         if (req.query.ids) {
             const idsList = req.query.ids.split(',').filter(id => !isNaN(parseInt(id, 10)));
             if (idsList.length > 0) {
-                const placeholders = idsList.map(() => '?').join(',');
-                sql += ` AND l.id IN (${placeholders})`;
-                params.push(...idsList);
+                if (hasDateRange) {
+                    const idsSet = new Set(idsList.map(id => String(parseInt(id, 10))));
+                    postFilters.push(l => idsSet.has(String(l.id)));
+                } else {
+                    const placeholders = idsList.map(() => '?').join(',');
+                    sql += ` AND l.id IN (${placeholders})`;
+                    params.push(...idsList);
+                }
             }
         }
 
         if (req.query.exact_code) {
-            sql += ' AND l.code = ?';
-            params.push(req.query.exact_code);
+            if (hasDateRange) {
+                const exactCode = String(req.query.exact_code);
+                postFilters.push(l => String(l.code) === exactCode);
+            } else {
+                sql += ' AND l.code = ?';
+                params.push(req.query.exact_code);
+            }
         }
 
+        // Limites inclusivos: "YYYY-MM-DD" <= qualquer "YYYY-MM-DDTHH:MM[:SS]" do dia;
+        // "...T23:59:59.999Z" >= qualquer horário do dia (com ou sem segundos/milissegundos)
         if (start_date && !req.query.search) {
             sql += ' AND l.generation_datetime >= ?';
-            params.push(start_date + 'T00:00:00');
+            params.push(String(start_date).slice(0, 10));
         }
 
         if (end_date && !req.query.search) {
             sql += ' AND l.generation_datetime <= ?';
-            params.push(end_date + 'T23:59:59');
+            params.push(String(end_date).slice(0, 10) + 'T23:59:59.999Z');
         }
 
         if (source) {
             if (source === 'desmontagem') {
-                sql += " AND (l.source = 'desmontagem' OR l.source IS NULL OR l.source = '')";
+                sql += ' AND (l.source = ? OR l.source = ? OR l.source = ? OR l.source = ?)';
+                params.push('desmontagem', null, undefined, '');
+            } else if (hasDateRange) {
+                postFilters.push(l => String(l.source) === String(source));
             } else {
                 sql += ' AND l.source = ?';
                 params.push(source);
@@ -130,7 +170,10 @@ router.get('/', async (req, res) => {
 
         if (status) {
             if (status === 'aguardando') {
-                sql += " AND (l.status = 'aguardando' OR l.status IS NULL OR l.status = '')";
+                sql += ' AND (l.status = ? OR l.status = ? OR l.status = ? OR l.status = ?)';
+                params.push('aguardando', null, undefined, '');
+            } else if (hasDateRange) {
+                postFilters.push(l => String(l.status) === String(status));
             } else {
                 sql += ' AND l.status = ?';
                 params.push(status);
@@ -138,15 +181,17 @@ router.get('/', async (req, res) => {
         }
 
         if (req.query.search) {
-            const search = req.query.search;
+            // O adaptador não suporta LIKE dentro de grupos OR (só considera o primeiro LIKE),
+            // então a busca é aplicada em memória (sem LIMIT, ver abaixo)
+            const search = String(req.query.search);
+            const searchLower = search.toLowerCase();
             const isNumeric = /^\d+$/.test(search);
+            const contains = (v) => v !== null && v !== undefined && String(v).toLowerCase().includes(searchLower);
 
             if (isNumeric) {
-                sql += ' AND (l.id = ? OR l.code LIKE ?)';
-                params.push(search, `%${search}%`);
+                postFilters.push(l => String(l.id) === search || contains(l.code));
             } else {
-                sql += ' AND (l.code LIKE ? OR l.event_name LIKE ?)';
-                params.push(`%${search}%`, `%${search}%`);
+                postFilters.push(l => contains(l.code) || contains(l.event_name));
             }
         }
         // Quando há filtro de data, ordenar por generation_datetime para que etiquetas
@@ -157,11 +202,15 @@ router.get('/', async (req, res) => {
             sql += ' ORDER BY l.created_at DESC';
         }
 
-        if (!req.query.ids && !start_date && !end_date) {
+        if (!req.query.ids && !start_date && !end_date && !req.query.search) {
             sql += ' LIMIT 250';
         }
 
         let labels = await db.all(sql, params);
+
+        if (postFilters.length > 0) {
+            labels = labels.filter(l => postFilters.every(f => f(l)));
+        }
         
         if (view === 'desmontagem') {
             const uniqueEventIds = [...new Set(labels.map(l => l.event_id).filter(Boolean))];
@@ -226,9 +275,9 @@ router.get('/:id/history', async (req, res) => {
             `SELECT a.*, u.username 
              FROM audit_logs a 
              JOIN users u ON a.user_id = u.id 
-             WHERE a.entity_type = 'label' AND a.entity_id = ?
+             WHERE a.entity_type = ? AND a.entity_id = ?
              ORDER BY a.timestamp DESC`,
-            [numericId]
+            ['label', numericId]
         );
         
         const history = logs.map((l, index) => {
@@ -283,7 +332,7 @@ router.get('/:id', async (req, res) => {
         const label = await db.get(
             `SELECT l.*, u.username as created_by_username 
        FROM labels l 
-       JOIN users u ON l.created_by = u.id 
+       LEFT JOIN users u ON l.created_by = u.id 
        WHERE l.id = ?`,
             [req.params.id]
         );
@@ -304,15 +353,6 @@ router.post('/', async (req, res) => {
     try {
         const { note_type, generation_datetime, room_time, time_matches, barcode_data, event_name, quantity, source, idempotency_key } = req.body;
         const labelSource = source === 'etiqueta' ? 'etiqueta' : 'desmontagem';
-
-        // === Verificação de idempotência (PERSISTENTE no Firestore) ===
-        if (idempotency_key) {
-            const isDuplicate = await checkIdempotency(idempotency_key);
-            if (isDuplicate) {
-                console.warn(`[IDEMPOTENCY] Requisição duplicada bloqueada: ${idempotency_key} (user: ${req.user.id})`);
-                return res.status(409).json({ error: 'Requisição duplicada detectada. Etiqueta já foi criada.' });
-            }
-        }
 
         // === Cooldown por usuário + tipo (PERSISTENTE no Firestore) ===
         const cooldownRemaining = await checkCooldown(req.user.id, note_type);
@@ -338,6 +378,16 @@ router.post('/', async (req, res) => {
             return res.status(400).json({ error: 'Quantidade inválida (deve ser entre 1 e 30)' });
         }
 
+        // === Verificação de idempotência (PERSISTENTE no Firestore) ===
+        // Feita após cooldown/validação: assim um 429/400 não "queima" a key e o retry do mesmo modal não recebe 409 falso
+        if (idempotency_key) {
+            const isDuplicate = await checkIdempotency(idempotency_key);
+            if (isDuplicate) {
+                console.warn(`[IDEMPOTENCY] Requisição duplicada bloqueada: ${idempotency_key} (user: ${req.user.id})`);
+                return res.status(409).json({ error: 'Requisição duplicada detectada. Etiqueta já foi criada.' });
+            }
+        }
+
         const userId = req.user.id;
         const genDate = new Date(generation_datetime);
         const pad = (n) => String(n).padStart(2, '0');
@@ -361,53 +411,58 @@ router.post('/', async (req, res) => {
         if (recycleCount > 0) {
             const placeholders = consumedIds.map(() => '?').join(',');
             const checks = await db.all(`SELECT id, status, event_name FROM labels WHERE id IN (${placeholders}) AND status = ?`, [...consumedIds, 'consumida']);
-            const validIds = checks.map(c => c.id);
-            const invalidCount = recycleCount - validIds.length;
             
-            const updates = [];
-            const logs = [];
-            
-            for (const check of checks) {
+            // Transação por etiqueta: relê o status dentro da transação e só recicla se ainda estiver 'consumida'
+            // (o UPDATE do adaptador não é atômico — duas requisições simultâneas reciclavam a mesma etiqueta)
+            const recycleResults = await Promise.all(checks.map(async (check) => {
                 const labelId = check.id;
                 const seconds = pad(new Date().getSeconds());
                 const timestamp = `${day}${month}${year}${hours}${minutes}${seconds}`;
                 const finalCode = `${labelId}U${userId}${timestamp}`;
-                
-                // WHERE inclui status='consumida' para atomicidade:
-                // se outra requisição já reciclou esta etiqueta, o UPDATE não altera nada
-                updates.push(db.run(
-                    `UPDATE labels SET 
-                        status = ?, 
-                        generation_datetime = ?, 
-                        room_time = ?, 
-                        time_matches = ?, 
-                        barcode_data = ?, 
-                        code = ?, 
-                        print_count = ?, 
-                        event_name = ?, 
-                        source = ?,
-                        created_by = ?,
-                        deleted_at = ?,
-                        deleted_by = ?,
-                        deletion_reason = ?
-                     WHERE id = ? AND status = ?`,
-                    ['aguardando', generation_datetime, room_time || null, time_matches, barcode_data || null, finalCode, 1, event_name || null, labelSource, req.user.id, null, null, null, labelId, 'consumida']
-                ));
-                
-                logs.push(db.run(
-                    'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                    [req.user.id, 'recreate', 'label', labelId, JSON.stringify({ reason: 'Reciclagem automática', note_type, old_event: check.event_name || 'Sem evento', new_event: event_name || 'Sem evento', code: finalCode })]
-                ));
-            }
-            
-            await Promise.all([...updates, ...logs]);
+
+                const recycled = await firestore.runTransaction(async (t) => {
+                    const snap = await t.get(firestore.collection('labels').where('_numericId', '==', labelId).limit(1));
+                    if (snap.empty) return false;
+                    const docSnap = snap.docs[0];
+                    const current = docSnap.data();
+                    if (current.status !== 'consumida') return false;
+                    if (current.deleted_at !== null && current.deleted_at !== undefined) return false;
+                    t.update(docSnap.ref, {
+                        status: 'aguardando',
+                        generation_datetime: generation_datetime,
+                        room_time: room_time || null,
+                        time_matches: time_matches,
+                        barcode_data: barcode_data || null,
+                        code: finalCode,
+                        print_count: 1,
+                        event_name: event_name || null,
+                        source: labelSource,
+                        created_by: req.user.id,
+                        deleted_at: null,
+                        deleted_by: null,
+                        deletion_reason: null
+                    });
+                    return true;
+                });
+
+                if (recycled) {
+                    await db.run(
+                        'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                        [req.user.id, 'recreate', 'label', labelId, JSON.stringify({ reason: 'Reciclagem automática', note_type, old_event: check.event_name || 'Sem evento', new_event: event_name || 'Sem evento', code: finalCode })]
+                    );
+                }
+                return recycled ? labelId : null;
+            }));
+
+            const validIds = recycleResults.filter(id => id !== null);
+            const invalidCount = recycleCount - validIds.length;
             
             if (validIds.length > 0) {
                 const validPlaceholders = validIds.map(() => '?').join(',');
                 const recycledLabels = await db.all(
                     `SELECT l.*, u.username as created_by_username
                      FROM labels l
-                     JOIN users u ON l.created_by = u.id
+                     LEFT JOIN users u ON l.created_by = u.id
                      WHERE l.id IN (${validPlaceholders})`,
                     validIds
                 );
@@ -452,7 +507,7 @@ router.post('/', async (req, res) => {
             const newLabels = await db.all(
                 `SELECT l.*, u.username as created_by_username
                  FROM labels l
-                 JOIN users u ON l.created_by = u.id
+                 LEFT JOIN users u ON l.created_by = u.id
                  WHERE l.id IN (${placeholders})`,
                 insertedIds
             );
@@ -463,10 +518,11 @@ router.post('/', async (req, res) => {
         await setCooldown(req.user.id, note_type);
 
         // Invalidar cache de blocagem para refletir novas etiquetas
-        const currentMonth = new Date().toISOString().slice(0, 7);
+        // Mesmo formato de mês do blocagem.routes.js (horário de Brasília, não UTC)
+        const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
         db.invalidateCache(`blocagem_status_${currentMonth}`).catch(() => {});
 
-        res.status(201).json({ success: true, labelId: createdLabels[0].id, label: createdLabels[0], labels: createdLabels });
+        res.status(201).json({ success: true, labelId: createdLabels[0] ? createdLabels[0].id : null, label: createdLabels[0] || null, labels: createdLabels });
     } catch (error) {
         console.error('Erro ao criar etiqueta:', error);
         res.status(500).json({ error: 'Erro ao criar etiqueta', details: error.message });
@@ -485,6 +541,11 @@ router.put('/:id', authService.roleMiddleware(['master', 'editor']), async (req,
             return res.status(404).json({ error: 'Etiqueta não encontrada' });
         }
 
+        // room_time ausente no body: manter o valor atual (undefined é rejeitado pelo Firestore); null explícito limpa
+        const roomTimeValue = room_time === undefined
+            ? (originalLabel.room_time === undefined ? null : originalLabel.room_time)
+            : room_time;
+
         const result = await db.run(
             `UPDATE labels 
        SET note_type = COALESCE(?, note_type),
@@ -494,7 +555,7 @@ router.put('/:id', authService.roleMiddleware(['master', 'editor']), async (req,
            status = COALESCE(?, status),
            updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
-            [note_type, room_time, time_matches, barcode_data, status || null, labelId]
+            [note_type, roomTimeValue, time_matches, barcode_data, status || null, labelId]
         );
 
         if (result.changes === 0) {
@@ -503,7 +564,7 @@ router.put('/:id', authService.roleMiddleware(['master', 'editor']), async (req,
 
         const changes = {};
         if (note_type && note_type !== originalLabel.note_type) changes.note_type = { from: originalLabel.note_type, to: note_type };
-        if (room_time !== originalLabel.room_time) changes.room_time = { from: originalLabel.room_time, to: room_time };
+        if (room_time !== undefined && room_time !== originalLabel.room_time) changes.room_time = { from: originalLabel.room_time, to: room_time };
         if (time_matches !== undefined && time_matches !== originalLabel.time_matches) changes.time_matches = { from: originalLabel.time_matches, to: time_matches };
         if (status && status !== originalLabel.status) changes.status = { from: originalLabel.status, to: status };
 
@@ -514,7 +575,7 @@ router.put('/:id', authService.roleMiddleware(['master', 'editor']), async (req,
 
         // Retornar label atualizado
         const updatedLabel = await db.get(
-            `SELECT l.*, u.username as created_by_username FROM labels l JOIN users u ON l.created_by = u.id WHERE l.id = ?`,
+            `SELECT l.*, u.username as created_by_username FROM labels l LEFT JOIN users u ON l.created_by = u.id WHERE l.id = ?`,
             [labelId]
         );
 
@@ -622,7 +683,7 @@ router.post('/:id/print', async (req, res) => {
 });
 
 // Expirar etiquetas montadas há mais de 1 mês → "em reutilizacao"
-router.post('/expire-mounted', async (req, res) => {
+router.post('/expire-mounted', authService.roleMiddleware(['master']), async (req, res) => {
     try {
         const oneMonthAgo = new Date();
         oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);

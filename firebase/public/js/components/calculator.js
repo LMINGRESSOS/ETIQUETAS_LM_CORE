@@ -7,9 +7,15 @@ const calculator = {
     extraItems: [],
 
     open() {
-        // Verificar se há etiquetas realmente selecionadas antes de ler o valor do DOM
-        if (dashboard.selectedIds.size > 0) {
-            const totalText = document.getElementById('selectionTotal').textContent;
+        // Verificar se há etiquetas realmente selecionadas (módulo Etiqueta ou Dashboard) antes de ler o valor
+        if (typeof etiqueta !== 'undefined' && etiqueta.selectedIds && etiqueta.selectedIds.size > 0) {
+            const totalEl = document.getElementById('etq-selectionTotal');
+            const totalText = totalEl ? totalEl.textContent : '';
+            const numericValue = totalText.replace('R$', '').replace(/\./g, '').replace(',', '.').trim();
+            this.baseTotal = parseFloat(numericValue) || 0;
+        } else if (typeof dashboard !== 'undefined' && dashboard.selectedIds && dashboard.selectedIds.size > 0) {
+            const totalEl = document.getElementById('selectionTotal');
+            const totalText = totalEl ? totalEl.textContent : '';
             const numericValue = totalText.replace('R$', '').replace(/\./g, '').replace(',', '.').trim();
             this.baseTotal = parseFloat(numericValue) || 0;
         } else {
@@ -242,7 +248,12 @@ const calculator = {
         lines.push('📦 Resumo de Etiquetas');
         if (username) lines.push(`👤 Usuário: ${username}`);
 
-        const selectedLabels = dashboard.labels.filter(l => dashboard.selectedIds.has(l.id));
+        const activeModule = (typeof etiqueta !== 'undefined' && etiqueta.selectedIds && etiqueta.selectedIds.size > 0)
+            ? etiqueta
+            : dashboard;
+        const selectedLabels = (activeModule && Array.isArray(activeModule.labels))
+            ? activeModule.labels.filter(l => activeModule.selectedIds.has(l.id))
+            : [];
 
         // Coletar nomes de eventos únicos
         const eventNames = [...new Set(selectedLabels.map(l => l.event_name).filter(Boolean))];

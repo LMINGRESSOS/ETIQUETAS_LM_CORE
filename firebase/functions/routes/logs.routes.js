@@ -21,7 +21,8 @@ router.get('/', async (req, res) => {
 
         if (user_id) {
             sql += ' AND a.user_id = ?';
-            params.push(user_id);
+            // user_id é gravado como número (ou 'system'); query string chega como texto
+            params.push(/^\d+$/.test(String(user_id)) ? Number(user_id) : user_id);
         }
 
         if (action) {
@@ -34,14 +35,19 @@ router.get('/', async (req, res) => {
             params.push(entity_type);
         }
 
-        if (start_date) {
+        // a.timestamp é Timestamp nativo do Firestore: comparar com string não casa nada.
+        // Usar Date com o dia local do Brasil (UTC-3).
+        const startDt = start_date ? new Date(`${start_date}T00:00:00-03:00`) : null;
+        const endDt = end_date ? new Date(`${end_date}T23:59:59.999-03:00`) : null;
+
+        if (startDt && !isNaN(startDt.getTime())) {
             sql += ' AND a.timestamp >= ?';
-            params.push(start_date + 'T00:00:00');
+            params.push(startDt);
         }
 
-        if (end_date) {
+        if (endDt && !isNaN(endDt.getTime())) {
             sql += ' AND a.timestamp <= ?';
-            params.push(end_date + 'T23:59:59');
+            params.push(endDt);
         }
 
         sql += ' ORDER BY a.timestamp DESC LIMIT 500';

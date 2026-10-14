@@ -168,7 +168,7 @@ const etiquetaModule = {
                  title="Selecionar lote">
         </td>
         <td style="white-space: nowrap;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>Lote #${minId}-${maxId}</strong></td>
-        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.event_name || '-'}</td>
+        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.event_name ? app.escapeHtml(base.event_name) : '-'}</td>
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>${base.note_type}</strong></td>
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>${this.formatCurrency(totalValue)}</strong> <small>(${count}x)</small></td>
         <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background:#555;">${count} códigos</span></td>
@@ -241,7 +241,7 @@ const etiquetaModule = {
                  title="Selecionar etiqueta #${label.id}">
         </td>
         <td style="white-space: nowrap;">${indentStr}#${label.id}</td>
-        <td>${label.event_name || '-'}</td>
+        <td>${label.event_name ? app.escapeHtml(label.event_name) : '-'}</td>
         <td><strong>${label.note_type}</strong></td>
         <td style="white-space: nowrap;">${this.formatCurrency(value)}</td>
         <td><small>${label.code || '-'}</small></td>
@@ -660,14 +660,14 @@ const etiquetaModule = {
                     tbody.innerHTML = '<tr><td colspan="3" class="text-center">Nenhum histórico encontrado</td></tr>';
                 } else {
                     tbody.innerHTML = logs.map((entry, idx) => {
-                        let desc = entry.action || entry.code || '';
-                        let acaoHtml = desc;
+                        let desc = String(entry.action || entry.code || '');
+                        let acaoHtml = app.escapeHtml(desc);
                         const lowerDesc = desc.toLowerCase();
                         
                         if (lowerDesc.includes('montada em')) {
-                            acaoHtml = `<span style="color: var(--primary); font-weight: bold;">📦 ${desc}</span>`;
+                            acaoHtml = `<span style="color: var(--primary); font-weight: bold;">📦 ${app.escapeHtml(desc)}</span>`;
                         } else if (lowerDesc.includes('desmontagem') || lowerDesc.includes('desmontada')) {
-                            acaoHtml = `<span style="color: #3498db; font-weight: bold;">🔨 ${desc}</span>`;
+                            acaoHtml = `<span style="color: #3498db; font-weight: bold;">🔨 ${app.escapeHtml(desc)}</span>`;
                         } else if (lowerDesc === 'create') {
                             acaoHtml = `<span style="color: var(--success-color); font-weight: bold;">✨ Etiqueta Gerada</span>`;
                         } else if (lowerDesc === 'print' || lowerDesc === 'reprint') {

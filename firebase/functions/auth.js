@@ -28,9 +28,12 @@ async function getOrCreateJwtSecret() {
             console.log('[AUTH] JWT Secret gerado e salvo no Firestore.');
         }
     } catch (err) {
-        // Fallback em caso de erro — usa segredo temporário
-        JWT_SECRET = crypto.randomBytes(64).toString('hex');
-        console.error('[AUTH] Erro ao carregar JWT Secret do Firestore, usando temporário:', err.message);
+        // Não usar/cachear segredo temporário: ele invalidava todos os tokens válidos nesta instância
+        // (e os tokens assinados com ele não valiam nas outras) até a instância ser reciclada.
+        // Propaga o erro; a próxima chamada tenta ler o Firestore de novo.
+        JWT_SECRET = null;
+        console.error('[AUTH] Erro ao carregar JWT Secret do Firestore:', err.message);
+        throw err;
     }
 
     return JWT_SECRET;
@@ -144,6 +147,10 @@ class AuthService {
                 [username, passwordHash, role]
             );
 
+            // Cache persistente do JOIN de users (30 min): sem invalidar, o INNER JOIN users
+            // (ex: listagem de etiquetas) descartava as linhas do usuário recém-criado.
+            await db.invalidateCache('join_users');
+
             return { success: true, userId: result.id };
         } catch (error) {
             console.error('Erro ao criar usuário:', error);
@@ -170,7 +177,10 @@ class AuthService {
             const params = [];
 
             if (username) {
-                const existing = await db.get('SELECT id FROM users WHERE username = ? AND id != ?', [username, userId]);
+                // Comparação de id feita em JS: "id != ?" não funciona no adapter Firestore
+                // ('id' é virtual/_numericId) e podia acusar o próprio usuário como duplicado.
+                const sameName = await db.all('SELECT id FROM users WHERE username = ?', [username]);
+                const existing = sameName.find(u => String(u.id) !== String(userId));
                 if (existing) {
                     return { success: false, message: 'Nome de usuário já está em uso' };
                 }
@@ -197,6 +207,7 @@ class AuthService {
             const sql = `UPDATE users SET ${updates.join(', ')} WHERE id = ?`;
 
             await db.run(sql, params);
+            await db.invalidateCache('join_users');
             return { success: true };
         } catch (error) {
             console.error('Erro ao atualizar usuário:', error);

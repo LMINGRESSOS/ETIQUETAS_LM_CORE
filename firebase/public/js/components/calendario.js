@@ -265,7 +265,7 @@ Grato pela atenção`;
                         else { color = 'var(--warning-color)'; icon = '⏳'; label = 'Pendente'; }
                     }
 
-                    badgesHtml += `<div style="font-size: 0.6rem; background: ${color}22; color: ${color}; padding: 1px 4px; border-radius: 3px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border: 1px solid ${color}44;" onclick="event.stopPropagation(); calendario.scrollToEntry('${p.id}')" title="${label} - ${p.description || ''}">${icon} ${label}</div>`;
+                    badgesHtml += `<div style="font-size: 0.6rem; background: ${color}22; color: ${color}; padding: 1px 4px; border-radius: 3px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border: 1px solid ${color}44;" onclick="event.stopPropagation(); calendario.scrollToEntry('${p.id}')" title="${label} - ${app.escapeHtml(p.description || '')}">${icon} ${label}</div>`;
                 });
             }
 
@@ -314,7 +314,7 @@ Grato pela atenção`;
                 case 'sacado':
                     statusColor = 'var(--success-color)'; statusText = 'Sacado'; statusIcon = '✅'; break;
                 default:
-                    statusColor = 'var(--text-muted)'; statusText = p.status; statusIcon = '❓';
+                    statusColor = 'var(--text-muted)'; statusText = app.escapeHtml(p.status); statusIcon = '❓';
             }
 
             const sourceIcon = p.source === 'import' ? '📥' : '✏️';
@@ -343,14 +343,14 @@ Grato pela atenção`;
                         ${p.withdrawal_date ? `<strong>${withdrawalFormatted}</strong><br><small class="text-muted">${withdrawalDow}</small>` : withdrawalFormatted}
                     </td>
                     <td>
-                        <strong>${p.description || '-'}</strong>
-                        ${p.notes ? `<br><small class="text-muted">${p.notes}</small>` : ''}
+                        <strong>${app.escapeHtml(p.description || '-')}</strong>
+                        ${p.notes ? `<br><small class="text-muted">${app.escapeHtml(p.notes)}</small>` : ''}
                     </td>
                     <td style="text-align: center;">
                         <span style="color: ${statusColor}; font-weight: 600; font-size: 0.85rem;">${statusIcon} ${statusText}</span>
                     </td>
                     <td style="text-align: center;">
-                        <small class="text-muted">${sourceIcon} ${p.created_by_username || '-'}</small>
+                        <small class="text-muted">${sourceIcon} ${app.escapeHtml(p.created_by_username || '-')}</small>
                     </td>
                     <td style="text-align: center; white-space: nowrap;">
                         ${this._renderActionButtons(p)}
@@ -431,6 +431,10 @@ Grato pela atenção`;
         }
     },
 
+    _localDateStr(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    },
+
     // === Modal Criar/Editar ===
     // === Clonagem de Provisão ===
     async openCloneModal() {
@@ -441,8 +445,8 @@ Grato pela atenção`;
         try {
             const d = new Date();
             d.setMonth(d.getMonth() - 3);
-            const start_date = d.toISOString().split('T')[0];
-            const today = new Date().toISOString().split('T')[0];
+            const start_date = this._localDateStr(d);
+            const today = this._localDateStr(new Date());
             const response = await app.apiRequest(`/api/calendario?start_date=${start_date}&end_date=${today}`);
             
             if (response.ok) {
@@ -477,7 +481,7 @@ Grato pela atenção`;
         const id = select.value;
         if (!id) return utils.showToast('Selecione uma provisão para clonar', 'warning');
         
-        const p = this.cloneData.find(x => x.id === id);
+        const p = (this.cloneData || []).find(x => String(x.id) === String(id));
         if (!p) return;
         
         this.closeCloneModal();
@@ -645,8 +649,8 @@ Grato pela atenção`;
     },
 
     async save() {
+        if (this._saving) return;
         try {
-            alert('Botão Salvar Clicado!');
             const date = document.getElementById('calendarioModalDate').value;
         const withdrawal_date = document.getElementById('calendarioModalWithdrawalDate').value;
         const description = document.getElementById('calendarioModalDescription').value;
@@ -670,6 +674,7 @@ Grato pela atenção`;
             }
         });
 
+        this._saving = true;
         try {
             const url = this.editingId ? `/api/calendario/${this.editingId}` : '/api/calendario';
             const method = this.editingId ? 'PUT' : 'POST';
@@ -689,11 +694,12 @@ Grato pela atenção`;
             }
         } catch (error) {
             console.error('Erro ao salvar:', error);
-            alert('ERRO JS AO SALVAR (conexão): ' + error.message);
             utils.showToast('Erro de conexão', 'error');
+        } finally {
+            this._saving = false;
         }
         } catch (fatalError) {
-            alert('FATAL JS ERRO: ' + (fatalError.stack || fatalError.message));
+            this._saving = false;
             console.error(fatalError);
         }
     },
@@ -1012,7 +1018,7 @@ Grato pela atenção`;
             html += `<tr>
                 <td style="text-align: center; white-space: nowrap;">${d}/${m}/${y}</td>
                 <td style="text-align: center; white-space: nowrap;">${dateSaqueStr}</td>
-                <td>${e.description || '-'}</td>
+                <td>${app.escapeHtml(e.description || '-')}</td>
             </tr>`;
         });
 
@@ -1159,11 +1165,12 @@ Grato pela atenção`;
     async checkAlerts() {
         try {
             const today = new Date();
-            const in7days = new Date(today);
+            const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            const in7days = new Date(todayMidnight);
             in7days.setDate(in7days.getDate() + 7);
 
-            const todayStr = today.toISOString().split('T')[0];
-            const in7daysStr = in7days.toISOString().split('T')[0];
+            const todayStr = this._localDateStr(todayMidnight);
+            const in7daysStr = this._localDateStr(in7days);
 
             // Buscar provisões dos próximos 2 meses para cobrir o range de 7 dias
             const month1 = today.getMonth() + 1;
@@ -1200,7 +1207,7 @@ Grato pela atenção`;
 
                 // Alerta de provisionamento (pendentes: atrasados + próximos 7 dias)
                 if (p.status === 'pendente' && p.date && p.date <= in7daysStr) {
-                    const daysLeft = Math.ceil((new Date(p.date + 'T00:00:00') - today) / 86400000);
+                    const daysLeft = Math.round((new Date(p.date + 'T00:00:00') - todayMidnight) / 86400000);
                     const [y, m, d] = p.date.split('-');
                     alerts.push({
                         type: 'prov',
@@ -1214,7 +1221,7 @@ Grato pela atenção`;
 
                 // Alerta de saque (não sacados: atrasados + próximos 7 dias)
                 if (p.withdrawal_date && p.withdrawal_date <= in7daysStr && p.status !== 'sacado') {
-                    const daysLeft = Math.ceil((new Date(p.withdrawal_date + 'T00:00:00') - today) / 86400000);
+                    const daysLeft = Math.round((new Date(p.withdrawal_date + 'T00:00:00') - todayMidnight) / 86400000);
                     const [y, m, d] = p.withdrawal_date.split('-');
                     alerts.push({
                         type: 'saque',
@@ -1262,7 +1269,7 @@ Grato pela atenção`;
                             <strong style="color: ${color};">${typeLabel}</strong> — ${a.date} (${daysText})
                         </div>
                     </div>
-                    ${a.description ? `<div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">${a.description}</div>` : ''}
+                    ${a.description ? `<div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">${app.escapeHtml(a.description)}</div>` : ''}
                 </div>
             `;
         });

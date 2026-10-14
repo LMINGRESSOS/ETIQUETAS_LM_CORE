@@ -21,7 +21,7 @@ const dashboard = {
     },
 
     formatCurrency(value) {
-        return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     },
 
     async loadLabels() {
@@ -84,7 +84,7 @@ const dashboard = {
                 const users = await response.json();
                 const currentVal = filterUser.value;
                 filterUser.innerHTML = '<option value="">Todos os Usuários</option>' +
-                    users.map(u => `<option value="${u.id}">${u.username}</option>`).join('');
+                    users.map(u => `<option value="${u.id}">${app.escapeHtml(u.username)}</option>`).join('');
                 filterUser.value = currentVal;
             }
         } catch (error) {
@@ -171,14 +171,14 @@ const dashboard = {
                  title="Selecionar lote">
         </td>
         <td style="white-space: nowrap;" onclick="dashboard.toggleGroupExpand(event, ${group.id})"><strong>Lote #${minId}-${maxId}</strong></td>
-        <td onclick="dashboard.toggleGroupExpand(event, ${group.id})">${base.event_name || '-'}</td>
+        <td onclick="dashboard.toggleGroupExpand(event, ${group.id})">${base.event_name ? app.escapeHtml(base.event_name) : '-'}</td>
         <td onclick="dashboard.toggleGroupExpand(event, ${group.id})"><strong>${base.note_type}</strong>${lifecycleBadge}</td>
         <td onclick="dashboard.toggleGroupExpand(event, ${group.id})"><strong>${this.formatCurrency(totalValue)}</strong> <small>(${count}x)</small></td>
         <td onclick="dashboard.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background:#555;">${count} códigos</span></td>
         <td style="white-space: nowrap;" onclick="dashboard.toggleGroupExpand(event, ${group.id})">${utils.formatDateTime(base.generation_datetime)}</td>
         <td style="display: none;" onclick="dashboard.toggleGroupExpand(event, ${group.id})">${base.time_matches ? '✓ Sim' : '✗ Não'}</td>
         <td style="display: none;" onclick="dashboard.toggleGroupExpand(event, ${group.id})">${base.room_time ? utils.formatDateTime(base.room_time) : '-'}</td>
-        <td onclick="dashboard.toggleGroupExpand(event, ${group.id})">${base.created_by_username}</td>
+        <td onclick="dashboard.toggleGroupExpand(event, ${group.id})">${app.escapeHtml(base.created_by_username)}</td>
         ${isMaster ? `<td style="text-align: center; font-weight: 600;" onclick="dashboard.toggleGroupExpand(event, ${group.id})">${totalPrints}</td>` : ''}
         ${isMaster && showDeleted ? `
           <td onclick="dashboard.toggleGroupExpand(event, ${group.id})">
@@ -235,14 +235,14 @@ const dashboard = {
                  title="Selecionar etiqueta #${label.id}">
         </td>
         <td style="white-space: nowrap;">${indentStr}#${label.id}</td>
-        <td>${label.event_name || '-'}</td>
+        <td>${label.event_name ? app.escapeHtml(label.event_name) : '-'}</td>
         <td><strong>${label.note_type}</strong>${lifecycleBadge}</td>
         <td style="white-space: nowrap;">${this.formatCurrency(value)}</td>
         <td><small>${label.code || '-'}</small></td>
         <td style="white-space: nowrap;">${utils.formatDateTime(label.generation_datetime)}</td>
         <td style="display: none;">${label.time_matches ? '✓ Sim' : '✗ Não'}</td>
         <td style="display: none;">${label.room_time ? utils.formatDateTime(label.room_time) : '-'}</td>
-        <td>${label.created_by_username}</td>
+        <td>${app.escapeHtml(label.created_by_username)}</td>
         ${isMaster ? `<td style="text-align: center; font-weight: 600;">${label.print_count || 0}</td>` : ''}
         ${isMaster && showDeleted ? `
           <td>
@@ -525,6 +525,7 @@ const dashboard = {
     closeDeleteModal() {
         document.getElementById('deleteReasonModal').classList.remove('active');
         this.deleteLabelId = null;
+        this.deleteGroupId = null;
     },
 
     async confirmDelete() {

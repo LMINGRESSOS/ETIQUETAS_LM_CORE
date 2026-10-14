@@ -4,7 +4,8 @@ const authService = require('../auth');
 const dbInstance = require('../database');
 
 // Rota de debug (SEM AUTENTICAÇÃO, REMOVER DEPOIS)
-router.get('/clear-calendar', async (req, res) => {
+// Proteção: este endpoint apaga TODA a coleção — exige login e role master
+router.get('/clear-calendar', authService.authMiddleware.bind(authService), authService.roleMiddleware(['master']), async (req, res) => {
     try {
         const db = dbInstance.db;
         const snapshot = await db.collection('calendar_provisions').get();
@@ -26,7 +27,8 @@ const TYPE_VALUES = {
     '5': 300,
     '10': 300,
     'bloco': 250,
-    'moedas': 50
+    'moedas': 50,
+    'moedas_miudas': 10
 };
 
 function calcTotalValue(items) {
@@ -53,9 +55,13 @@ router.get('/', async (req, res) => {
             const m = parseInt(req.query.month);
             const y = parseInt(req.query.year);
             // Pegar mês anterior e próximo para capturar withdrawal_dates que caem no mês visualizado
-            const startDate = `${y}-${String(Math.max(1, m - 1)).padStart(2, '0')}-01`;
-            const lastDay = new Date(y, Math.min(12, m + 1), 0).getDate();
-            const endDate = `${y}-${String(Math.min(12, m + 1)).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+            const prevY = m === 1 ? y - 1 : y;
+            const prevM = m === 1 ? 12 : m - 1;
+            const nextY = m === 12 ? y + 1 : y;
+            const nextM = m === 12 ? 1 : m + 1;
+            const startDate = `${prevY}-${String(prevM).padStart(2, '0')}-01`;
+            const lastDay = new Date(nextY, nextM, 0).getDate();
+            const endDate = `${nextY}-${String(nextM).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
             query = query.where('date', '>=', startDate).where('date', '<=', endDate);
         } else if (req.query.start_date && req.query.end_date) {
             query = query.where('date', '>=', req.query.start_date).where('date', '<=', req.query.end_date);

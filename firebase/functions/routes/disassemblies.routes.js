@@ -6,11 +6,20 @@ const db = require('../database');
 // Todas as rotas requerem autenticação
 router.use(authService.authMiddleware.bind(authService));
 
+// Executa fn para cada item em lotes paralelos (evita N+1 sequencial que pode estourar o timeout da função
+// no meio do loop, deixando parte das etiquetas sem o status correto)
+async function runInChunks(items, size, fn) {
+    const arr = [...items];
+    for (let i = 0; i < arr.length; i += size) {
+        await Promise.all(arr.slice(i, i + size).map(fn));
+    }
+}
+
 
 // Verificar se um evento já foi finalizado
 
 
-router.get('/fix-tomate', async (req, res) => {
+router.get('/fix-tomate', authService.roleMiddleware(['master']), async (req, res) => {
     try {
         const rows = await db.all("SELECT id, event_name, total_value, is_total, created_at, event_id FROM disassemblies");
         const tomates = rows.filter(r => r.event_name && r.event_name.toUpperCase().includes('TOMATE AGRO'));
@@ -38,12 +47,14 @@ router.get('/check-finalized', async (req, res) => {
         const { event_name } = req.query;
         if (!event_name) return res.status(400).json({ error: 'event_name é obrigatório' });
         
-        const row = await db.get(
-            `SELECT id FROM disassemblies 
-             WHERE event_name = ? 
-             AND (is_total = 1 OR (justification IS NOT NULL AND justification != ''))
-             LIMIT 1`,
+        // Condição avaliada em JS: o adaptador SQL->Firestore não interpretava corretamente o OR/AND com literais
+        const rows = await db.all(
+            `SELECT id, is_total, justification FROM disassemblies WHERE event_name = ?`,
             [event_name.trim()]
+        );
+        const row = rows.find(r =>
+            Number(r.is_total) === 1 ||
+            (r.justification !== null && r.justification !== undefined && String(r.justification) !== '')
         );
         
         res.json({ isFinalized: !!row });
@@ -54,7 +65,14 @@ router.get('/check-finalized', async (req, res) => {
 });
 
 // Fechar automaticamente desmontagens parciais mais antigas que 14 dias
+// DESATIVADO: com o adaptador SQL corrigido esta rota passaria a fechar EM MASSA parciais
+// antigas e consumir etiquetas (antes nunca encontrava nada). Mantido desligado para
+// preservar o banco até decisão explícita do responsável. Para ativar: AUTO_CLOSE_PARTIALS_ENABLED = true.
+const AUTO_CLOSE_PARTIALS_ENABLED = false;
 router.post('/auto-close-partials', async (req, res) => {
+    if (!AUTO_CLOSE_PARTIALS_ENABLED) {
+        return res.json({ success: true, closedCount: 0, disabled: true });
+    }
     try {
         const fourteenDaysAgo = new Date();
         fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
@@ -208,9 +226,9 @@ router.post('/', async (req, res) => {
             const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
             
             // 1. Apenas o que foi efetivamente desmontado agora ganha status 'em reutilizacao'
-            for (const labelId of disassembledIds) {
+            await runInChunks(disassembledIds, 15, async (labelId) => {
                 await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', labelId]);
-            }
+            });
             
             if (is_total) {
                 const assemblies = event_id
@@ -238,15 +256,14 @@ router.post('/', async (req, res) => {
                     } catch(e) {}
                 }
 
-                for (const assembledId of allAssembledIds) {
-                    if (!disassembledIds.has(assembledId)) {
-                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
-                        await db.run(
-                            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                            [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno', event_name })]
-                        );
-                    }
-                }
+                const toConsume = [...allAssembledIds].filter(assembledId => !disassembledIds.has(assembledId));
+                await runInChunks(toConsume, 15, async (assembledId) => {
+                    await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                    await db.run(
+                        'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                        [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno', event_name })]
+                    );
+                });
             }
         } catch (statusError) {
             console.error('Erro ao atualizar status das etiquetas (não fatal):', statusError);
@@ -539,9 +556,9 @@ router.put('/:id', async (req, res) => {
         // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
         try {
             const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
-            for (const labelId of disassembledIds) {
+            await runInChunks(disassembledIds, 15, async (labelId) => {
                 await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', labelId]);
-            }
+            });
 
             if (is_total) {
                 const assemblies = event_id
@@ -569,15 +586,14 @@ router.put('/:id', async (req, res) => {
                     } catch(e) {}
                 }
 
-                for (const assembledId of allAssembledIds) {
-                    if (!disassembledIds.has(assembledId)) {
-                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
-                        await db.run(
-                            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                            [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno (Edição)', event_name })]
-                        );
-                    }
-                }
+                const toConsume = [...allAssembledIds].filter(assembledId => !disassembledIds.has(assembledId));
+                await runInChunks(toConsume, 15, async (assembledId) => {
+                    await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                    await db.run(
+                        'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                        [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno (Edição)', event_name })]
+                    );
+                });
             }
         } catch (statusError) {
             console.error('Erro ao atualizar status das etiquetas (não fatal):', statusError);
