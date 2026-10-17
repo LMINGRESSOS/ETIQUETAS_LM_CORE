@@ -49,12 +49,8 @@ router.get('/previsao', async (req, res) => {
 });
 
 
-// Cache para o status de blocagem — Agora PERSISTENTE no Firestore
-// Sobrevive a cold starts do Cloud Functions (diferente de variável em memória)
-const BLOCAGEM_CACHE_TTL = 30 * 60 * 1000; // 30 minutos
-
 // GET /api/blocagem/status
-// Retorna a previsão do mês e a contagem universal de etiquetas ativas no sistema
+// Retorna a previsão do mês e a contagem real de etiquetas que estão atualmente no troco (montadas em trocos ativos)
 router.get('/status', async (req, res) => {
     try {
         const month = req.query.month || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7); // YYYY-MM (horário de Brasília)
@@ -65,50 +61,60 @@ router.get('/status', async (req, res) => {
             [month]
         );
         
-        // Usar cache persistente no Firestore (1 leitura de cache vs 3000+ leituras de labels)
-        const cacheKey = `blocagem_status_${month}`;
-        const cachedStatus = await db.getCachedData(cacheKey, BLOCAGEM_CACHE_TTL, async () => {
-            // Cache expirado — ler todos os labels (única vez a cada 30 min)
-            const allLabels = await db.all(`
-                SELECT note_type, status
-                FROM labels 
-                WHERE deleted_at IS NULL 
-            `);
+        // Buscar apenas etiquetas que estão no troco (status = 'montada' e não deletadas)
+        const montadaLabels = await db.all(`
+            SELECT note_type, status, event_id, event_name
+            FROM labels 
+            WHERE status = ? AND deleted_at IS NULL 
+        `, ['montada']);
 
-            const sistemaCounts = {
-                tipo_2: 0, tipo_5: 0, tipo_10: 0,
-                tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
-            };
+        // Verificar se algum event_id das etiquetas montadas já teve desmontagem finalizada (evitar etiquetas órfãs)
+        const uniqueEventIds = [...new Set(montadaLabels.map(l => l.event_id).filter(Boolean))];
+        const finalizedEventIds = new Set();
 
-            const montadaCounts = {
-                tipo_2: 0, tipo_5: 0, tipo_10: 0,
-                tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
-            };
-
-            allLabels.forEach(row => {
-                const status = row.status ? row.status.toLowerCase() : '';
-                if (status === 'consumida' || status === 'desfeita') return;
-
-                const t = String(row.note_type).toLowerCase();
-                const isMontada = status === 'montada';
-                
-                if (t === '2') { sistemaCounts.tipo_2++; if (isMontada) montadaCounts.tipo_2++; }
-                else if (t === '5') { sistemaCounts.tipo_5++; if (isMontada) montadaCounts.tipo_5++; }
-                else if (t === '10') { sistemaCounts.tipo_10++; if (isMontada) montadaCounts.tipo_10++; }
-                else if (t === 'bloco') { sistemaCounts.tipo_bloco++; if (isMontada) montadaCounts.tipo_bloco++; }
-                else if (t === 'moedas') { sistemaCounts.tipo_moedas++; if (isMontada) montadaCounts.tipo_moedas++; }
-                else if (t === 'moedas_miudas' || t === 'moedas miudas' || t === 'moedas miúdas') { sistemaCounts.tipo_moedas_miudas++; if (isMontada) montadaCounts.tipo_moedas_miudas++; }
+        for (let i = 0; i < uniqueEventIds.length; i += 30) {
+            const chunk = uniqueEventIds.slice(i, i + 30);
+            const placeholders = chunk.map(() => '?').join(',');
+            const disRows = await db.all(
+                `SELECT event_id, is_total, justification FROM disassemblies WHERE event_id IN (${placeholders})`,
+                chunk
+            );
+            disRows.forEach(d => {
+                if (d.is_total == 1 || (d.justification && String(d.justification).trim() !== '')) {
+                    if (d.event_id) finalizedEventIds.add(d.event_id);
+                }
             });
+        }
 
-            return { sistema: sistemaCounts, montada: montadaCounts };
+        const sistemaCounts = {
+            tipo_2: 0, tipo_5: 0, tipo_10: 0,
+            tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
+        };
+
+        const montadaCounts = {
+            tipo_2: 0, tipo_5: 0, tipo_10: 0,
+            tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
+        };
+
+        montadaLabels.forEach(row => {
+            if (row.event_id && finalizedEventIds.has(row.event_id)) return;
+
+            const t = String(row.note_type || '').toLowerCase().trim();
+            
+            if (t === '2') { sistemaCounts.tipo_2++; montadaCounts.tipo_2++; }
+            else if (t === '5') { sistemaCounts.tipo_5++; montadaCounts.tipo_5++; }
+            else if (t === '10') { sistemaCounts.tipo_10++; montadaCounts.tipo_10++; }
+            else if (t === 'bloco') { sistemaCounts.tipo_bloco++; montadaCounts.tipo_bloco++; }
+            else if (t === 'moedas') { sistemaCounts.tipo_moedas++; montadaCounts.tipo_moedas++; }
+            else if (t === 'moedas_miudas' || t === 'moedas miudas' || t === 'moedas miúdas') { sistemaCounts.tipo_moedas_miudas++; montadaCounts.tipo_moedas_miudas++; }
         });
 
         res.json({
             previsao: previsaoRow || {
                 month, tipo_2: 0, tipo_5: 0, tipo_10: 0, tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
             },
-            sistema: cachedStatus.sistema,
-            montada: cachedStatus.montada
+            sistema: sistemaCounts,
+            montada: montadaCounts
         });
 
     } catch (error) {
