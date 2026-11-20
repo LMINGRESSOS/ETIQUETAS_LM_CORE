@@ -64,13 +64,14 @@ NOME: LM INGRESSOS LTDA
 Grato pela atenção`;
 
         try {
-            await navigator.clipboard.writeText(template);
+            const modalTa = document.getElementById('calendarioModalBankRequestText'); const finalTemplate = (modalTa && modalTa.value && modalTa.value.trim()) ? modalTa.value : template;
+            await navigator.clipboard.writeText(finalTemplate);
             utils.showToast('Solicitação copiada para a área de transferência!', 'success');
         } catch (err) {
             console.error('Falha ao copiar:', err);
             // Fallback usando textarea
             const textArea = document.createElement("textarea");
-            textArea.value = template;
+            textArea.value = (typeof finalTemplate !== 'undefined' ? finalTemplate : template);
             document.body.appendChild(textArea);
             textArea.select();
             try {
@@ -455,7 +456,7 @@ Grato pela atenção`;
                     select.innerHTML = '<option value="">Nenhuma provisão nos últimos 90 dias</option>';
                 } else {
                     select.innerHTML = '<option value="">-- Selecione --</option>';
-                    this.cloneData.sort((a,b) => new Date(b.date) - new Date(a.date)).forEach(p => {
+                    this.cloneData.sort((a,b) => new Date((b.date || '') + 'T00:00:00') - new Date((a.date || '') + 'T00:00:00')).forEach(p => {
                         const opt = document.createElement('option');
                         opt.value = p.id;
                         const desc = p.description ? ` - ${p.description}` : '';

@@ -30,14 +30,14 @@ router.post('/', async (req, res) => {
         const db = dbInstance.db;
         const { name, cities, notes } = req.body;
         
-        if (!name) {
+        if (!name || typeof name !== 'string' || !name.trim()) {
             return res.status(400).json({ error: 'O nome do cliente é obrigatório' });
         }
 
         const clientData = {
             name: name.trim(),
-            cities: cities ? cities.trim() : '',
-            notes: notes ? notes.trim() : '',
+            cities: (cities && typeof cities === 'string') ? cities.trim() : '',
+            notes: (notes && typeof notes === 'string') ? notes.trim() : '',
             created_at: new Date().toISOString()
         };
 
@@ -56,7 +56,7 @@ router.put('/:id', async (req, res) => {
         const { id } = req.params;
         const { name, cities, notes } = req.body;
         
-        if (!name) {
+        if (!name || typeof name !== 'string' || !name.trim()) {
             return res.status(400).json({ error: 'O nome do cliente é obrigatório' });
         }
 
@@ -68,8 +68,8 @@ router.put('/:id', async (req, res) => {
 
         const updateData = {
             name: name.trim(),
-            cities: cities ? cities.trim() : '',
-            notes: notes ? notes.trim() : '',
+            cities: (cities && typeof cities === 'string') ? cities.trim() : '',
+            notes: (notes && typeof notes === 'string') ? notes.trim() : '',
             updated_at: new Date().toISOString()
         };
 

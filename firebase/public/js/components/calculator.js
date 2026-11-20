@@ -6,9 +6,64 @@ const calculator = {
     baseTotal: 0,
     extraItems: [],
 
+    ensureModal() {
+        if (document.getElementById('calculatorModal')) return;
+        const modalHtml = `
+            <div id="calculatorModal" class="modal">
+                <div class="modal-content" style="max-width: 360px; padding: 1.25rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+                        <h3 style="margin:0;">🧮 Calculadora</h3>
+                        <button class="btn btn-secondary btn-sm" onclick="calculator.close()">✕</button>
+                    </div>
+                    <div id="calcHistory" style="min-height:1.25rem; text-align:right; color:var(--text-muted); font-size:0.85rem;"></div>
+                    <div id="calcDisplay" style="font-size:1.75rem; font-weight:700; text-align:right; padding:0.5rem; background:var(--bg-tertiary); border-radius:6px; margin-bottom:0.75rem;">0</div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.85rem; margin-bottom:0.25rem;">
+                        <span>Etiquetas selecionadas:</span>
+                        <strong id="calcBaseTotal">R$ 0,00</strong>
+                    </div>
+                    <div id="calcExtras" class="hidden" style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.25rem;"></div>
+                    <div style="display:flex; justify-content:space-between; font-size:1rem; margin-bottom:0.75rem; padding-top:0.25rem; border-top:1px solid var(--border-color);">
+                        <span>Total Geral:</span>
+                        <strong id="calcGrandTotal" style="color:var(--primary-color);">R$ 0,00</strong>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:0.4rem; margin-bottom:0.75rem;">
+                        <button class="btn btn-secondary" onclick="calculator.clear()">C</button>
+                        <button class="btn btn-secondary" onclick="calculator.backspace()">⌫</button>
+                        <button class="btn btn-secondary" onclick="calculator.percent()">%</button>
+                        <button class="btn btn-secondary" onclick="calculator.operate('/')">÷</button>
+                        <button class="btn btn-secondary" onclick="calculator.input('7')">7</button>
+                        <button class="btn btn-secondary" onclick="calculator.input('8')">8</button>
+                        <button class="btn btn-secondary" onclick="calculator.input('9')">9</button>
+                        <button class="btn btn-secondary" onclick="calculator.operate('*')">×</button>
+                        <button class="btn btn-secondary" onclick="calculator.input('4')">4</button>
+                        <button class="btn btn-secondary" onclick="calculator.input('5')">5</button>
+                        <button class="btn btn-secondary" onclick="calculator.input('6')">6</button>
+                        <button class="btn btn-secondary" onclick="calculator.operate('-')">-</button>
+                        <button class="btn btn-secondary" onclick="calculator.input('1')">1</button>
+                        <button class="btn btn-secondary" onclick="calculator.input('2')">2</button>
+                        <button class="btn btn-secondary" onclick="calculator.input('3')">3</button>
+                        <button class="btn btn-secondary" onclick="calculator.operate('+')">+</button>
+                        <button class="btn btn-secondary" style="grid-column:span 2;" onclick="calculator.input('0')">0</button>
+                        <button class="btn btn-secondary" onclick="calculator.decimal()">,</button>
+                        <button class="btn btn-primary" onclick="calculator.equals()">=</button>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; margin-bottom:0.5rem;">
+                        <button class="btn btn-secondary btn-sm" style="flex:1;" onclick="calculator.addToTotal()">+ Somar ao Total</button>
+                        <button class="btn btn-secondary btn-sm" onclick="calculator.undoExtra()">Desfazer</button>
+                    </div>
+                    <button class="btn btn-primary" style="width:100%;" onclick="calculator.copyToTrello()">📋 Copiar Resumo</button>
+                    <div id="calcCopyFeedback" class="hidden" style="text-align:center; color:var(--success-color); font-size:0.85rem; margin-top:0.5rem;">Copiado para a área de transferência!</div>
+                </div>
+            </div>
+        `;
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+    },
+
     open() {
+        this.ensureModal();
+        const etqMod = typeof etiquetaModule !== 'undefined' ? etiquetaModule : (typeof etiqueta !== 'undefined' ? etiqueta : undefined);
         // Verificar se há etiquetas realmente selecionadas (módulo Etiqueta ou Dashboard) antes de ler o valor
-        if (typeof etiqueta !== 'undefined' && etiqueta.selectedIds && etiqueta.selectedIds.size > 0) {
+        if (etqMod && etqMod.selectedIds && etqMod.selectedIds.size > 0) {
             const totalEl = document.getElementById('etq-selectionTotal');
             const totalText = totalEl ? totalEl.textContent : '';
             const numericValue = totalText.replace('R$', '').replace(/\./g, '').replace(',', '.').trim();
@@ -31,7 +86,8 @@ const calculator = {
         this.updateGrandTotal();
         const baseTotalEl = document.getElementById('calcBaseTotal');
         if (baseTotalEl) baseTotalEl.textContent = dashboard.formatCurrency(this.baseTotal);
-        document.getElementById('calculatorModal').classList.add('active');
+        const modal = document.getElementById('calculatorModal');
+        if (modal) modal.classList.add('active');
     },
 
     close() {
@@ -248,8 +304,9 @@ const calculator = {
         lines.push('📦 Resumo de Etiquetas');
         if (username) lines.push(`👤 Usuário: ${username}`);
 
-        const activeModule = (typeof etiqueta !== 'undefined' && etiqueta.selectedIds && etiqueta.selectedIds.size > 0)
-            ? etiqueta
+        const etqMod = typeof etiquetaModule !== 'undefined' ? etiquetaModule : (typeof etiqueta !== 'undefined' ? etiqueta : undefined);
+        const activeModule = (etqMod && etqMod.selectedIds && etqMod.selectedIds.size > 0)
+            ? etqMod
             : dashboard;
         const selectedLabels = (activeModule && Array.isArray(activeModule.labels))
             ? activeModule.labels.filter(l => activeModule.selectedIds.has(l.id))

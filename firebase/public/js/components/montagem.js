@@ -905,7 +905,7 @@ const montagem = {
 
                 // Mapear nomes do summaryPrevisao para keys da blocagem
                 const typeToKey = (type) => {
-                    const t = type.toLowerCase();
+                    const t = String(type || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
                     if (t.includes('nota 2') || t === '2') return 'tipo_2';
                     if (t.includes('nota 5') || t === '5') return 'tipo_5';
                     if (t.includes('nota 10') || t === '10') return 'tipo_10';
@@ -915,7 +915,7 @@ const montagem = {
                     return null;
                 };
 
-                // Buscar dados da blocagem e renderizar com indicadores
+                // Buscar dados da blocagem e renderizar com indicadores (usando cache de 30s para não disparar request a cada tecla)
                 const renderWithBlocagem = async () => {
                     let sistemaCounts = {};
                     let montadaCounts = {};
@@ -923,7 +923,7 @@ const montagem = {
                     try {
                         const now = new Date();
                         const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-                        const resp = await app.apiRequest('/api/blocagem/status?month=' + currentMonth);
+                        const resp = await app.cachedApiRequest('/api/blocagem/status?month=' + currentMonth, 30000);
                         if (resp.ok) {
                             const data = await resp.json();
                             sistemaCounts = data.sistema || {};
@@ -1255,7 +1255,7 @@ const montagem = {
                 }
 
                 if (!loadedLooseChange && savedLooseChange > 0) {
-                    this.looseChangeEntries.push({ id: this._lcNextId++, value: savedLooseChange, isLoaded: false });
+                    this.looseChangeEntries.push({ id: this._lcNextId++, value: savedLooseChange, box: this.boxCount > 0 ? this.boxCount : 1, isLoaded: false });
                 }
 
                 // Inicializar Meta de Troco
@@ -1487,24 +1487,7 @@ const montagem = {
             return;
         }
 
-        try {
-            // Verificar se o evento já foi finalizado (desmontado) no passado
-            let url = `/api/disassemblies/check-finalized?event_name=${encodeURIComponent(eventName)}`;
-            if (this.eventId) url += `&event_id=${encodeURIComponent(this.eventId)}`;
-            const res = await app.apiRequest(url);
-            if (res.ok) {
-                const data = await res.json();
-                if (data.isFinalized) {
-                    app.hideLoading();
-                    err.textContent = 'Este evento já foi desmontado e finalizado anteriormente. Por favor, escolha um nome diferente (ex: Nome do Evento - 2).';
-                    err.classList.remove('hidden');
-                    return;
-                }
-            }
-        } catch (error) {
-            console.error('Erro ao verificar status do evento:', error);
-        }
-
+        // Gerar novo SSID único antes da verificação para que um novo evento avulso não colida com eventos passados homônimos
         this.eventId = utils.generateUUID();
         this.eventName = eventName;
         this.totalValue = 0;
@@ -1609,11 +1592,11 @@ const montagem = {
                     if (this.isScanning) {
                         this._idleTimeout = setTimeout(() => {
                             const inp = document.getElementById('montagemScannerInput');
-                            const module = document.getElementById('montagemModule');
+                            const module = document.getElementById('montagemView');
                             const active = document.activeElement;
                             const isInputActive = active && (active.tagName === 'INPUT' || active.tagName === 'SELECT' || active.tagName === 'TEXTAREA');
                             
-                            if (inp && module && module.classList.contains('active')) {
+                            if (inp && module && !module.classList.contains('hidden')) {
                                 if (!isInputActive || active === inp) {
                                     inp.focus();
                                 }
@@ -3542,33 +3525,20 @@ const montagem = {
                         currentParams.manager_ids = this.manager_ids;
                         this.editingEventParameters = JSON.stringify(currentParams);
 
-                        const payload = {
-                            event_parameters: this.editingEventParameters
-                        };
-                        const endpoint = this.editingId 
-                            ? `/api/assemblies/${this.editingId}` 
-                            : `/api/assemblies/${this.eventId}`;
-                        const method = this.editingId ? 'PUT' : 'POST';
-                        
-                        const body = this.editingId ? payload : {
-                            id: this.eventId,
-                            event_name: this.eventName,
-                            client_id: this.editingClientId || null,
-                            total_value: this.totalValue,
-                            box_count: this.boxCount,
-                            scanned_labels: this.scannedLabels,
-                            loose_change_entries: this.looseChangeEntries,
-                            ...payload
-                        };
-
-                        await app.apiRequest(endpoint, {
-                            method,
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(body)
-                        });
-                        
-                        if (typeof dashboard !== 'undefined' && dashboard.loadAssemblies) {
-                            dashboard.loadAssemblies(); // Atualizar listagem em background
+                        // Se já existe uma montagem salva sendo editada, atualizar via PUT parcial;
+                        // caso contrário (novo troco avulso ainda não salvo), os gerentes serão enviados no POST ao salvar/concluir.
+                        if (this.editingId) {
+                            await app.apiRequest(`/api/assemblies/${this.editingId}`, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    event_parameters: this.editingEventParameters,
+                                    manager_ids: this.manager_ids
+                                })
+                            });
+                            if (typeof dashboard !== 'undefined' && dashboard.loadAssemblies) {
+                                dashboard.loadAssemblies();
+                            }
                         }
                     } catch(e) {
                         console.error('Erro ao salvar gerentes na montagem:', e);

@@ -163,22 +163,22 @@ const b2b = {
         this.partnerAssemblies.forEach(a => {
             const labels = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
             const labelCount = a.label_count !== undefined ? a.label_count : labels.length;
-            const isConcluded = labelCount > 0 || parseFloat(a.loose_change || 0) > 0;
-            
-            if (a.event_parameters) {
-                try {
-                    const params = JSON.parse(a.event_parameters);
-                    totalBoxes += (params.estacionamento || 0);
-                    totalBoxes += (params.caixas_duo || 0);
-                    totalBoxes += (params.caixas_kilo || 0);
-                    totalBoxes += (params.bilheteria || 0);
-                } catch(e) {}
-            }
+            const isConcluded = a.status !== 'parcial' && a.status !== 'aguardando' && (labelCount > 0 || parseFloat(a.loose_change || 0) > 0);
 
             if (isConcluded) {
                 concludedCount++;
                 totalVolume += parseFloat(a.total_value || 0);
                 totalLabels += labelCount;
+
+                if (a.event_parameters) {
+                    try {
+                        const params = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
+                        totalBoxes += (Number(params.estacionamento) || 0);
+                        totalBoxes += (Number(params.caixas_duo) || 0);
+                        totalBoxes += (Number(params.caixas_kilo) || 0);
+                        totalBoxes += (Number(params.bilheteria) || 0);
+                    } catch(e) {}
+                }
 
                 if (a.scanned_labels_data) {
                     a.scanned_labels_data.forEach(lbl => {

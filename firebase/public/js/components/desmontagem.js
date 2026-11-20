@@ -63,7 +63,7 @@ const desmontagem = {
             
             startDateEl.value = `${firstDayOfWeek.getFullYear()}-${String(firstDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(firstDayOfWeek.getDate()).padStart(2, '0')}`;
             endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;
-        } else if (preset === 'semana_atual' || preset === 'semana') {
+        } else if (preset === 'semana_atual') {
             // Semana atual (Segunda a Domingo)
             const dayOfWeek = today.getDay();
             const jsDay = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
@@ -72,6 +72,17 @@ const desmontagem = {
             const lastDayOfWeek = new Date(firstDayOfWeek);
             lastDayOfWeek.setDate(firstDayOfWeek.getDate() + 6);
             
+            startDateEl.value = `${firstDayOfWeek.getFullYear()}-${String(firstDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(firstDayOfWeek.getDate()).padStart(2, '0')}`;
+            endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;
+        } else if (preset === 'semana') {
+            // Esta Semana (Quarta a Terça)
+            const dayOfWeek = today.getDay();
+            const diffToWednesday = (dayOfWeek + 7 - 3) % 7;
+            const firstDayOfWeek = new Date(today);
+            firstDayOfWeek.setDate(today.getDate() - diffToWednesday);
+            const lastDayOfWeek = new Date(firstDayOfWeek);
+            lastDayOfWeek.setDate(firstDayOfWeek.getDate() + 6);
+
             startDateEl.value = `${firstDayOfWeek.getFullYear()}-${String(firstDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(firstDayOfWeek.getDate()).padStart(2, '0')}`;
             endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;
         }
@@ -125,6 +136,8 @@ const desmontagem = {
             const validAssemblies = assemblies.filter(a => {
                 if (a.total_value <= 0 || !a.event_name) return false;
                 if (a.is_disassembled) return false;
+                // Não exibir previsões não montadas ('aguardando') nem montagens parciais/canceladas como 'Aguardando Desmontagem'
+                if (a.status === 'aguardando' || a.status === 'parcial' || a.status === 'cancelado') return false;
                 if (a.event_id) {
                     // Se a montagem tem UUID, verificar APENAS por UUID
                     if (disEventIds.has(a.event_id)) return false;
@@ -549,14 +562,13 @@ const desmontagem = {
                 const allItems = this._buildLabelList(labelIds, labelDataArray, allLabels);
 
                 // --- 📊 Detalhamento de Desmontagem ---
-                // Recalcular valor montado a partir de box_data da montagem
-                let totalMontadoHistorico = 0;
-                if (d._assemblyBoxData && d._assemblyBoxData.length > 0) {
+                // Respeitar total_value_montado (Soberania do Valor Manual) e não duplicar loose_change (já incluído em b.subtotal)
+                let totalMontadoHistorico = parseFloat(d.total_value_montado) || 0;
+                if (!(totalMontadoHistorico > 0) && d._assemblyBoxData && d._assemblyBoxData.length > 0) {
                     d._assemblyBoxData.forEach(b => { totalMontadoHistorico += parseFloat(b.subtotal) || 0; });
-                    totalMontadoHistorico += parseFloat(d._assemblyLooseChange) || 0;
                 }
                 if (totalMontadoHistorico === 0) {
-                    totalMontadoHistorico = parseFloat(d.total_value_montado) || parseFloat(d.total_value) || 0;
+                    totalMontadoHistorico = parseFloat(d.total_value) || 0;
                 }
                 const divisor = totalMontadoHistorico > 0 ? totalMontadoHistorico : 1;
 
@@ -635,7 +647,10 @@ const desmontagem = {
                 }
 
                 if (labelCount > 0) {
-                    allItems.forEach(item => {
+                    const visibleItems = activeTypeFilter
+                        ? allItems.filter(it => String(it.noteType || '').toLowerCase() === String(activeTypeFilter).toLowerCase())
+                        : allItems;
+                    visibleItems.forEach(item => {
                         let statusColor = 'var(--text-muted)';
                         let statusText = item.status;
                         if (item.status === 'consumida') { statusColor = 'var(--error-color)'; statusText = 'Consumida'; }
@@ -1434,6 +1449,20 @@ const desmontagem = {
                         }
                     } catch(e) {}
                 }
+
+                // Fallback: código impresso na etiqueta no formato "{ID}U{USER}{TIMESTAMP}"
+                if (!matchedLabel) {
+                    const idPrefixMatch = code.match(/^(\d+)[uU]/);
+                    if (idPrefixMatch) {
+                        try {
+                            const res = await app.apiRequest(`/api/labels?ids=${idPrefixMatch[1]}&view=desmontagem`);
+                            if (res.ok) {
+                                const data = await res.json();
+                                if (data && data.length > 0) matchedLabel = data[0];
+                            }
+                        } catch(e) {}
+                    }
+                }
                 
                 // Se encontrou, garantimos o formato do objeto original esperado abaixo
                 if (matchedLabel) {
@@ -1477,6 +1506,15 @@ const desmontagem = {
                         };
 
                         foiMontada = checkLabelInAssemblies(eventAssemblies);
+
+                        // Aceitar também etiquetas criadas diretamente na Desmontagem ("Nova Etiqueta") vinculadas a este evento
+                        if (!foiMontada && matchedLabel) {
+                            if (this.eventId && matchedLabel.event_id && String(matchedLabel.event_id) === String(this.eventId)) {
+                                foiMontada = true;
+                            } else if (!this.eventId && !matchedLabel.event_id && matchedLabel.event_name && matchedLabel.event_name.trim().toLowerCase() === normalizedTargetName) {
+                                foiMontada = true;
+                            }
+                        }
 
                         if (!foiMontada) {
                             // Cache de montagens pode estar desatualizado (montagem editada após abrir a desmontagem):
@@ -1891,17 +1929,18 @@ const desmontagem = {
             } else {
                 eventAssemblies = this.loadedAssemblies.filter(a => a.event_name && a.event_name.trim().toLowerCase() === normalizedTargetName && a.status !== 'cancelado' && a.status !== 'parcial');
             }
-            // Recalcular a partir de box_data para evitar valores dobrados no banco
+            // Respeitar a.total_value como fonte da verdade (sem duplicar loose_change, que já está somado em b.subtotal)
             eventAssemblies.forEach(a => {
-                let recalc = 0;
-                try {
-                    const bd = a.box_data ? (typeof a.box_data === 'string' ? JSON.parse(a.box_data) : a.box_data) : [];
-                    if (Array.isArray(bd) && bd.length > 0) {
-                        bd.forEach(b => { recalc += parseFloat(b.subtotal) || 0; });
-                        recalc += parseFloat(a.loose_change) || 0;
-                    }
-                } catch(e) { recalc = 0; }
-                montadoTotalValue += recalc > 0 ? recalc : (parseFloat(a.total_value) || 0);
+                let val = parseFloat(a.total_value) || 0;
+                if (!(val > 0)) {
+                    try {
+                        const bd = a.box_data ? (typeof a.box_data === 'string' ? JSON.parse(a.box_data) : a.box_data) : [];
+                        if (Array.isArray(bd) && bd.length > 0) {
+                            bd.forEach(b => { val += parseFloat(b.subtotal) || 0; });
+                        }
+                    } catch(e) { val = 0; }
+                }
+                montadoTotalValue += val;
             });
         }
 

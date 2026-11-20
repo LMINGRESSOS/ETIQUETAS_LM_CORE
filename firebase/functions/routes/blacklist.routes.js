@@ -23,7 +23,7 @@ router.get('/debug-stats', debugAuth, async (req, res) => {
         const [managers, breakages, assemblies, disassemblies] = await Promise.all([
             db.all('SELECT id, name, status FROM managers'),
             db.all('SELECT id, manager_id, breakage_value FROM manager_breakages LIMIT 500'),
-            db.all('SELECT id, event_name, event_id, manager_ids, total_value, loose_change, created_at FROM assemblies ORDER BY created_at DESC LIMIT 200'),
+            db.all('SELECT id, event_name, event_id, manager_ids, event_parameters, total_value, loose_change, created_at FROM assemblies ORDER BY created_at DESC LIMIT 200'),
             db.all('SELECT id, event_name, event_id, manager_ids, total_value, loose_change, created_at FROM disassemblies ORDER BY created_at DESC LIMIT 200')
         ]);
 
@@ -256,12 +256,13 @@ router.put('/managers/:id', async (req, res) => {
     }
 });
 
-// Remover um gerente (hard delete)
+// Inativar um gerente (soft delete para preservar histórico de eventos/quebras)
 router.delete('/managers/:id', async (req, res) => {
     const { id } = req.params;
     try {
-        await db.run("DELETE FROM managers WHERE id = ?", [id]);
+        await db.run("UPDATE managers SET status = 'inactive' WHERE id = ?", [id]);
         await db.invalidateCache('blacklist_stats_data');
+        await db.invalidateCache('managers_lookup');
         res.json({ success: true });
     } catch (error) {
         console.error('Erro ao remover gerente:', error);
@@ -272,26 +273,54 @@ router.delete('/managers/:id', async (req, res) => {
 // Obter dados da Black List agregados com detalhes por evento
 router.get('/stats', async (req, res) => {
     try {
-        // Cache persistente no Firestore (15 min TTL) — evita 4 full-scans por chamada
+        // Cache persistente no Firestore (15 min TTL) — evita full-scans por chamada
         const STATS_CACHE_TTL = 15 * 60 * 1000; // 15 minutos
         const cachedData = await db.getCachedData('blacklist_stats_data', STATS_CACHE_TTL, async () => {
-            const [managers, breakages, assembliesRaw, disassembliesRaw] = await Promise.all([
+            const [managers, assembliesRaw, disassembliesRaw] = await Promise.all([
                 db.all('SELECT id, name, status FROM managers WHERE status = ?', ['active']),
-                db.all('SELECT id, manager_id, breakage_value FROM manager_breakages'),
-                db.all('SELECT id, event_id, event_name, total_value, loose_change, manager_ids, event_parameters, created_at FROM assemblies'),
-                db.all('SELECT id, event_id, event_name, total_value, loose_change, manager_ids, breakage_value, within_tolerance, created_at FROM disassemblies')
+                db.all('SELECT id, event_id, event_name, total_value, loose_change, manager_ids, event_parameters, status, created_at FROM assemblies'),
+                db.all('SELECT id, event_id, event_name, total_value, loose_change, manager_ids, breakage_value, within_tolerance, status, created_at FROM disassemblies')
             ]);
-            return { managers, breakages, assemblies: assembliesRaw, disassemblies: disassembliesRaw };
+            return { managers, assemblies: assembliesRaw, disassemblies: disassembliesRaw };
         });
 
-        const { managers, breakages, assemblies, disassemblies } = cachedData;
+        const { managers, assemblies: rawAssemblies, disassemblies: rawDisassemblies } = cachedData;
+        const assemblies = (rawAssemblies || []).filter(a => a.status !== 'cancelado' && a.status !== 'parcial');
+        const disassemblies = (rawDisassemblies || []).filter(d => d.status !== 'cancelado' && d.status !== 'parcial');
 
-        // Build event lookup by event_id
+        const getEventGroupKey = (rec) => rec.event_id ? String(rec.event_id) : `name:${String(rec.event_name || 'Sem nome').trim().toLowerCase()}`;
+
+        const parseManagerIdsFromRecord = (rec) => {
+            let raw = rec.manager_ids;
+            if (!raw && rec.event_parameters) {
+                try {
+                    const params = typeof rec.event_parameters === 'string' ? JSON.parse(rec.event_parameters) : rec.event_parameters;
+                    if (params && params.manager_ids) raw = JSON.stringify(params.manager_ids);
+                } catch (e) {}
+            }
+            if (!raw) return [];
+            try {
+                const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                return Array.isArray(parsed) ? parsed.map(x => String(x)).filter(Boolean) : [];
+            } catch (e) {
+                return [];
+            }
+        };
+
+        // Agrupar montagens por evento
         const assemblyByEvent = {};
         assemblies.forEach(a => {
-            const eid = a.event_id || a.event_name;
-            if (!assemblyByEvent[eid]) assemblyByEvent[eid] = [];
-            assemblyByEvent[eid].push(a);
+            const key = getEventGroupKey(a);
+            if (!assemblyByEvent[key]) assemblyByEvent[key] = [];
+            assemblyByEvent[key].push(a);
+        });
+
+        // Agrupar desmontagens por evento (evita multiplicar a montagem quando há desmontagem parcial + final)
+        const disassemblyByEvent = {};
+        disassemblies.forEach(d => {
+            const key = getEventGroupKey(d);
+            if (!disassemblyByEvent[key]) disassemblyByEvent[key] = [];
+            disassemblyByEvent[key].push(d);
         });
 
         const statsMap = {};
@@ -311,39 +340,40 @@ router.get('/stats', async (req, res) => {
             };
         });
 
-        // Track which events each manager already has (by event_id or disassembly_id)
-        const managerEventKeys = {}; // { managerId: Set of eventKeys }
+        const managerEventKeys = {};
 
-        // Process disassemblies (main source of event data)
-        for (const d of disassemblies) {
-            if (!d.manager_ids) continue;
-            let mIds;
-            try { mIds = JSON.parse(d.manager_ids); } catch(e) { continue; }
-            if (!Array.isArray(mIds) || mIds.length === 0) continue;
+        // Processar eventos que possuem desmontagem (agrupados por evento)
+        for (const [eventKey, disGroup] of Object.entries(disassemblyByEvent)) {
+            const matchingAssemblies = assemblyByEvent[eventKey] || [];
 
-            // Find matching assembly for this event using event_id
-            const eventId = d.event_id || d.event_name;
-            const matchingAssemblies = assemblyByEvent[eventId] || [];
-            // total_value already includes loose_change when saved, so don't add it again
-            const assemblyTotal = matchingAssemblies.reduce((sum, a) => sum + (a.total_value || 0), 0);
-            const desmontadoTotal = (d.total_value || 0);
+            // Coletar manager_ids das desmontagens; se vazio, herdar das montagens do mesmo evento
+            const mIdsSet = new Set();
+            disGroup.forEach(d => parseManagerIdsFromRecord(d).forEach(id => mIdsSet.add(id)));
+            if (mIdsSet.size === 0) {
+                matchingAssemblies.forEach(a => parseManagerIdsFromRecord(a).forEach(id => mIdsSet.add(id)));
+            }
+            if (mIdsSet.size === 0) continue;
 
-            // Quebra = total enviado - total desmontado (positivo = perda)
-            // Use o breakage_value salvo no banco se existir, senao calcula
+            const assemblyTotal = matchingAssemblies.reduce((sum, a) => sum + (parseFloat(a.total_value) || 0), 0);
+            const desmontadoTotal = disGroup.reduce((sum, d) => sum + (parseFloat(d.total_value) || 0), 0);
+
             const calculatedBreakage = assemblyTotal > 0 ? Math.max(0, assemblyTotal - desmontadoTotal) : 0;
-            const breakageValue = d.breakage_value != null ? parseFloat(d.breakage_value) : calculatedBreakage;
-            
-            // Usar dados persistidos de tolerância quando disponíveis
-            const isWithinTolerance = d.within_tolerance != null ? (d.within_tolerance == 1) : (breakageValue > 0 && assemblyTotal > 0 && breakageValue <= assemblyTotal * 0.0025);
+            const firstWithBreakage = disGroup.length === 1 && disGroup[0].breakage_value != null ? parseFloat(disGroup[0].breakage_value) : null;
+            const breakageValue = firstWithBreakage != null ? firstWithBreakage : calculatedBreakage;
 
-            for (const mid of mIds) {
-                const key = String(mid);
+            const isWithinTolerance = (disGroup.length === 1 && disGroup[0].within_tolerance != null)
+                ? (disGroup[0].within_tolerance == 1)
+                : (breakageValue > 0 && assemblyTotal > 0 && breakageValue <= assemblyTotal * 0.0025);
+
+            const latestDis = disGroup.reduce((latest, d) => (!latest || new Date(d.created_at || 0) > new Date(latest.created_at || 0)) ? d : latest, null);
+            const displayEventId = latestDis.event_id || (matchingAssemblies[0] && matchingAssemblies[0].event_id) || latestDis.event_name;
+            const displayEventName = latestDis.event_name || (matchingAssemblies[0] && matchingAssemblies[0].event_name) || 'Sem nome';
+
+            for (const key of mIdsSet) {
                 const stat = statsMap[key];
                 if (!stat) continue;
 
-                // Dedup: skip if already processed this event for this manager
                 if (!managerEventKeys[key]) managerEventKeys[key] = new Set();
-                const eventKey = `dis_${d.id}_${eventId}`;
                 if (managerEventKeys[key].has(eventKey)) continue;
                 managerEventKeys[key].add(eventKey);
 
@@ -363,61 +393,46 @@ router.get('/stats', async (req, res) => {
                 stat.net_difference += differenceValue;
 
                 stat.events.push({
-                    event_id: eventId,
-                    event_name: d.event_name || 'Sem nome',
+                    event_id: displayEventId,
+                    event_name: displayEventName,
                     total_enviado: assemblyTotal,
                     total_desmontado: desmontadoTotal,
                     breakage_value: breakageValue,
                     difference_value: differenceValue,
                     within_tolerance: isWithinTolerance,
-                    date: d.created_at
+                    date: latestDis.created_at
                 });
             }
         }
 
-        // Also count assemblies that have manager_ids but no matching disassembly
-        for (const a of assemblies) {
-            let managerIdsRaw = a.manager_ids;
-            if (!managerIdsRaw && a.event_parameters) {
-                try {
-                    const params = typeof a.event_parameters === 'string' ? JSON.parse(a.event_parameters) : a.event_parameters;
-                    if (params.manager_ids) managerIdsRaw = JSON.stringify(params.manager_ids);
-                } catch(e) {}
-            }
-            if (!managerIdsRaw) continue;
-            let mIds;
-            try { mIds = JSON.parse(managerIdsRaw); } catch(e) { continue; }
-            if (!Array.isArray(mIds) || mIds.length === 0) continue;
+        // Contabilizar também eventos que possuem apenas montagem (ainda sem desmontagem)
+        for (const [eventKey, asmGroup] of Object.entries(assemblyByEvent)) {
+            if (disassemblyByEvent[eventKey]) continue;
 
-            const aEventId = a.event_id || a.event_name;
+            const mIdsSet = new Set();
+            asmGroup.forEach(a => parseManagerIdsFromRecord(a).forEach(id => mIdsSet.add(id)));
+            if (mIdsSet.size === 0) continue;
 
-            for (const mid of mIds) {
-                const key = String(mid);
+            const totalEnviado = asmGroup.reduce((sum, a) => sum + (parseFloat(a.total_value) || 0), 0);
+            const latestAsm = asmGroup.reduce((latest, a) => (!latest || new Date(a.created_at || 0) > new Date(latest.created_at || 0)) ? a : latest, null);
+
+            for (const key of mIdsSet) {
                 const stat = statsMap[key];
                 if (!stat) continue;
                 if (!managerEventKeys[key]) managerEventKeys[key] = new Set();
-                
-                // Skip if already counted this event from disassembly
-                const alreadyCounted = stat.events.some(e => (e.event_id && e.event_id === aEventId) || e.event_name === a.event_name);
-                if (alreadyCounted) continue;
-                
-                const eventKey = `asm_${a.id}_${aEventId}`;
                 if (managerEventKeys[key].has(eventKey)) continue;
                 managerEventKeys[key].add(eventKey);
 
                 stat.linked_trocos++;
-                const totalEnviado = (a.total_value || 0); // total_value já inclui loose_change
-                const differenceValue = 0; // Pending events have no difference yet
-                stat.net_difference += differenceValue;
 
                 stat.events.push({
-                    event_id: aEventId,
-                    event_name: a.event_name || 'Sem nome',
+                    event_id: latestAsm.event_id || latestAsm.event_name,
+                    event_name: latestAsm.event_name || 'Sem nome',
                     total_enviado: totalEnviado,
                     total_desmontado: 0,
                     breakage_value: 0,
-                    difference_value: differenceValue,
-                    date: a.created_at
+                    difference_value: 0,
+                    date: latestAsm.created_at
                 });
             }
         }

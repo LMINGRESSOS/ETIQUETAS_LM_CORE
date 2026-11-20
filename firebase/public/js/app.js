@@ -353,10 +353,12 @@ const app = {
             usersTab.classList.remove('hidden');
             logsTab.classList.remove('hidden');
             const filterUserContainer = document.getElementById('filterUserContainer'); if (filterUserContainer) filterUserContainer.classList.remove('hidden');
+            const etqDeletedContainer = document.getElementById('etq-filterDeletedContainer'); if (etqDeletedContainer) etqDeletedContainer.classList.remove('hidden');
         } else {
             usersTab.classList.add('hidden');
             logsTab.classList.add('hidden');
             const filterUserContainer = document.getElementById('filterUserContainer'); if (filterUserContainer) filterUserContainer.classList.add('hidden');
+            const etqDeletedContainer = document.getElementById('etq-filterDeletedContainer'); if (etqDeletedContainer) etqDeletedContainer.classList.add('hidden');
         }
 
         if (this.user.role === 'master') {
@@ -406,6 +408,7 @@ const app = {
     },
 
     switchTab(viewName) {
+        if (viewName === 'desmontagem') viewName = 'labels';
         // Abas restritas a master (APIs de usuários/logs retornam 403 para outros perfis)
         if ((viewName === 'users' || viewName === 'logs') && (!this.user || this.user.role !== 'master')) {
             viewName = 'dashboard';
@@ -414,7 +417,8 @@ const app = {
         const navItem = document.querySelector(`.nav-item[data-view="${viewName}"]`);
         if (navItem) navItem.classList.add('active');
         document.querySelectorAll('.view-content').forEach(view => view.classList.add('hidden'));
-        document.getElementById(`${viewName}View`).classList.remove('hidden');
+        const viewEl = document.getElementById(`${viewName}View`);
+        if (viewEl) viewEl.classList.remove('hidden');
 
         // Atualizar título da guia e URL
         const tabTitles = {
@@ -479,7 +483,7 @@ const app = {
     escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text || '';
-        return div.innerHTML;
+        return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     },
 
     toggleSidebar() {
@@ -518,7 +522,15 @@ const app = {
         }
     },
 
-    async apiRequest(url, options = {}) {
+    async apiRequest(url, options = {}, legacyBody = undefined) {
+        // Suportar chamada legada de 3 argumentos: apiRequest(url, 'POST', bodyObj)
+        if (typeof options === 'string') {
+            options = {
+                method: options,
+                ...(legacyBody !== undefined ? { body: typeof legacyBody === 'string' ? legacyBody : JSON.stringify(legacyBody) } : {})
+            };
+        }
+
         const defaultOptions = {
             cache: 'no-store',
             headers: {
@@ -657,9 +669,9 @@ const utils = {
 document.addEventListener('DOMContentLoaded', () => {
     app.init();
 
-    // Forçar uppercase em todos os campos de texto digitáveis globalmente
+    // Forçar uppercase em todos os campos de texto digitáveis globalmente (exceto login, cadastro de usuário e texto formal de solicitação ao banco)
     document.addEventListener('input', function(e) {
-        if (e.target.id === 'username') return;
+        if (e.target.id === 'username' || e.target.id === 'newUsername' || e.target.id === 'calendarioModalBankRequestText') return;
         if (e.target.tagName === 'INPUT' && (e.target.type === 'text' || e.target.type === 'search') || e.target.tagName === 'TEXTAREA') {
             const start = e.target.selectionStart;
             const end = e.target.selectionEnd;

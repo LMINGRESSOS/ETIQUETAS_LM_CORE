@@ -61,16 +61,20 @@ router.get('/status', async (req, res) => {
             [month]
         );
         
-        // Buscar apenas etiquetas que estão no troco (status = 'montada' e não deletadas)
-        const montadaLabels = await db.all(`
+        // Buscar etiquetas ativas no sistema (aguardando, em reutilizacao e montada)
+        const activeLabels = await db.all(`
             SELECT note_type, status, event_id, event_name
             FROM labels 
-            WHERE status = ? AND deleted_at IS NULL 
-        `, ['montada']);
+            WHERE deleted_at IS NULL AND status IN ('aguardando', 'em reutilizacao', 'montada')
+        `);
 
-        // Verificar se algum event_id das etiquetas montadas já teve desmontagem finalizada (evitar etiquetas órfãs)
+        const montadaLabels = activeLabels.filter(l => l.status === 'montada');
+
+        // Verificar se algum event_id (ou event_name legado sem event_id) das etiquetas montadas já teve desmontagem finalizada
         const uniqueEventIds = [...new Set(montadaLabels.map(l => l.event_id).filter(Boolean))];
+        const uniqueLegacyNames = [...new Set(montadaLabels.filter(l => !l.event_id && l.event_name).map(l => l.event_name))];
         const finalizedEventIds = new Set();
+        const finalizedLegacyNames = new Set();
 
         for (let i = 0; i < uniqueEventIds.length; i += 30) {
             const chunk = uniqueEventIds.slice(i, i + 30);
@@ -86,6 +90,20 @@ router.get('/status', async (req, res) => {
             });
         }
 
+        for (let i = 0; i < uniqueLegacyNames.length; i += 30) {
+            const chunk = uniqueLegacyNames.slice(i, i + 30);
+            const placeholders = chunk.map(() => '?').join(',');
+            const disRows = await db.all(
+                `SELECT event_id, event_name, is_total, justification FROM disassemblies WHERE event_name IN (${placeholders})`,
+                chunk
+            );
+            disRows.forEach(d => {
+                if (!d.event_id && (d.is_total == 1 || (d.justification && String(d.justification).trim() !== ''))) {
+                    if (d.event_name) finalizedLegacyNames.add(String(d.event_name).trim().toLowerCase());
+                }
+            });
+        }
+
         const sistemaCounts = {
             tipo_2: 0, tipo_5: 0, tipo_10: 0,
             tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
@@ -96,17 +114,24 @@ router.get('/status', async (req, res) => {
             tipo_bloco: 0, tipo_moedas: 0, tipo_moedas_miudas: 0
         };
 
-        montadaLabels.forEach(row => {
-            if (row.event_id && finalizedEventIds.has(row.event_id)) return;
+        const addCount = (target, t) => {
+            if (t === '2') target.tipo_2++;
+            else if (t === '5') target.tipo_5++;
+            else if (t === '10') target.tipo_10++;
+            else if (t === 'bloco') target.tipo_bloco++;
+            else if (t === 'moedas') target.tipo_moedas++;
+            else if (t === 'moedas_miudas' || t === 'moedas miudas' || t === 'moedas miúdas') target.tipo_moedas_miudas++;
+        };
 
+        activeLabels.forEach(row => {
+            const isMounted = row.status === 'montada';
+            if (isMounted) {
+                if (row.event_id && finalizedEventIds.has(row.event_id)) return;
+                if (!row.event_id && row.event_name && finalizedLegacyNames.has(String(row.event_name).trim().toLowerCase())) return;
+            }
             const t = String(row.note_type || '').toLowerCase().trim();
-            
-            if (t === '2') { sistemaCounts.tipo_2++; montadaCounts.tipo_2++; }
-            else if (t === '5') { sistemaCounts.tipo_5++; montadaCounts.tipo_5++; }
-            else if (t === '10') { sistemaCounts.tipo_10++; montadaCounts.tipo_10++; }
-            else if (t === 'bloco') { sistemaCounts.tipo_bloco++; montadaCounts.tipo_bloco++; }
-            else if (t === 'moedas') { sistemaCounts.tipo_moedas++; montadaCounts.tipo_moedas++; }
-            else if (t === 'moedas_miudas' || t === 'moedas miudas' || t === 'moedas miúdas') { sistemaCounts.tipo_moedas_miudas++; montadaCounts.tipo_moedas_miudas++; }
+            addCount(sistemaCounts, t);
+            if (isMounted) addCount(montadaCounts, t);
         });
 
         res.json({
@@ -135,29 +160,33 @@ router.post('/previsao', async (req, res) => {
             }
         }
 
-        await Promise.all(previsoes.map(async (item) => {
+        // Deduplicar por mês (mantendo a última entrada de cada mês) e executar sequencialmente para evitar condição de corrida
+        const uniqueByMonth = new Map();
+        for (const item of previsoes) {
+            uniqueByMonth.set(item.month, item);
+        }
+
+        for (const item of uniqueByMonth.values()) {
             const { month, tipo_2, tipo_5, tipo_10, tipo_bloco, tipo_moedas, tipo_moedas_miudas } = item;
 
-            // Verificar se já existe previsão para esse mês
             const existing = await db.get(
                 'SELECT * FROM blocagem_previsoes WHERE month = ?',
                 [month]
             );
 
             if (existing) {
-                // Atualizar
                 await db.run(
                     `UPDATE blocagem_previsoes SET tipo_2 = ?, tipo_5 = ?, tipo_10 = ?, tipo_bloco = ?, tipo_moedas = ?, tipo_moedas_miudas = ?, uploaded_at = CURRENT_TIMESTAMP, uploaded_by = ? WHERE month = ?`,
                     [tipo_2 || 0, tipo_5 || 0, tipo_10 || 0, tipo_bloco || 0, tipo_moedas || 0, tipo_moedas_miudas || 0, req.user.username, month]
                 );
             } else {
-                // Inserir
                 await db.run(
                     `INSERT INTO blocagem_previsoes (month, tipo_2, tipo_5, tipo_10, tipo_bloco, tipo_moedas, tipo_moedas_miudas, uploaded_at, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
                     [month, tipo_2 || 0, tipo_5 || 0, tipo_10 || 0, tipo_bloco || 0, tipo_moedas || 0, tipo_moedas_miudas || 0, req.user.username]
                 );
             }
-        }));
+            await db.invalidateCache(`blocagem_status_${month}`);
+        }
 
         res.json({ success: true, message: 'Previsão salva com sucesso' });
     } catch (error) {

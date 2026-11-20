@@ -636,8 +636,8 @@ const calculoTrocoModule = {
     
     let i3 = 0;
     const exprTotal = exprA + exprB;
-    if (Math.floor(exprA + exprB / 10) === exprA + exprB) {
-      i3 = exprA + exprB;
+    if (Math.floor(exprTotal / 10) * 10 === exprTotal) {
+      i3 = exprTotal;
     } else {
       i3 = 10 * Math.floor(b5 / 2);
     }
@@ -711,7 +711,7 @@ const calculoTrocoModule = {
     }
     if (b15 === 'Sim') i7 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 30);
     if (b5 > 0) i7 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 30);
-    if (b4 === 0 || b5 === 0) i7 += K.K7 * b6; // Or b7? Spreadsheet says K7*B6
+    if (b4 === 0 && b5 === 0) i7 += K.K7 * b6;
     
     i7 *= factorMaisDias;
     results.nota5.qtd = i7;
@@ -731,7 +731,7 @@ const calculoTrocoModule = {
     }
     if (b15 === 'Sim') i8 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 33);
     if (b5 > 0) i8 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 33);
-    if (b4 === 0 || b5 === 0) i8 += K.K7 * b7;
+    if (b4 === 0 && b5 === 0) i8 += K.K7 * b7;
     
     i8 *= factorMaisDias;
     results.nota10.qtd = i8;
@@ -767,8 +767,8 @@ const calculoTrocoModule = {
     // Mins (H column equivalents * something)
     // Mins (H column equivalents * something)
     // Se isMaisDias for true e gerou algum valor, garante no mínimo 1 bloco se a regra geral era gerar algo.
-    results.moedasMiudas.minR = (factorMaisDias < 1 && results.moedasMiudas.qtd > 0) ? Math.max(1, results.moedasMiudas.qtd / 1) : results.moedasMiudas.qtd / 1;
-    results.moeda050.minR = (factorMaisDias < 1 && results.moeda050.qtd > 0) ? Math.max(1, results.moeda050.qtd / 5) : results.moeda050.qtd / 5;
+    results.moedasMiudas.minR = (factorMaisDias < 1 && results.moedasMiudas.qtd > 0) ? Math.max(1, results.moedasMiudas.qtd / 10) : results.moedasMiudas.qtd / 10;
+    results.moeda050.minR = (factorMaisDias < 1 && results.moeda050.qtd > 0) ? Math.max(1, results.moeda050.qtd / 50) : results.moeda050.qtd / 50;
     results.moeda100.minR = (factorMaisDias < 1 && results.moeda100.qtd > 0) ? Math.max(1, results.moeda100.qtd / 50) : results.moeda100.qtd / 50;
     results.nota2.minR = (factorMaisDias < 1 && results.nota2.qtd > 0) ? Math.max(1, results.nota2.qtd / K.K6) : results.nota2.qtd / K.K6;
     results.nota5.minR = (factorMaisDias < 1 && results.nota5.qtd > 0) ? Math.max(1, results.nota5.qtd / K.K7) : results.nota5.qtd / K.K7;
@@ -776,10 +776,10 @@ const calculoTrocoModule = {
     results.nota20.minR = (factorMaisDias < 1 && results.nota20.qtd > 0) ? Math.max(1, results.nota20.qtd / K.K9) : results.nota20.qtd / K.K9;
     results.bloco.minR = (factorMaisDias < 1 && results.bloco.qtd > 0) ? Math.max(1, results.bloco.qtd / K.K10) : results.bloco.qtd / K.K10;
 
-    // Apply manual overrides
+    // Apply manual overrides (1 bloco de moedas_miudas = R$ 10,00; 1 bloco de moedas 0,50/1,00 = R$ 50,00)
     const factors = {
-      moedasMiudas: 1,
-      moeda050: 5,
+      moedasMiudas: 10,
+      moeda050: 50,
       moeda100: 50,
       nota2: K.K6,
       nota5: K.K7,
@@ -1119,6 +1119,7 @@ const calculoTrocoModule = {
       if (!Array.isArray(boxData)) boxData = [];
 
       let totalTroco = 0;
+      const clonedOverrides = {};
       boxData.forEach(item => {
           for(const k in newResults) {
               const normalize = (str) => (str || '').toString().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1127,6 +1128,7 @@ const calculoTrocoModule = {
               if(label1 === label2) {
                   newResults[k].minR = item.blocos;
                   newResults[k].qtd = item.valor;
+                  clonedOverrides[k] = item.blocos;
                   totalTroco += item.valor;
               }
           }
@@ -1138,8 +1140,6 @@ const calculoTrocoModule = {
       
       this._lastResults = newResults;
       this._lastTotalTroco = totalTroco;
-      this._manualOverrides = {}; // Ensure overrides are cleared on clone
-      this._lastInputs = null; // Force calculate to clear again if needed
       
       // Load event parameters if they exist to make the math roughly match if they edit
       if(a.event_parameters) {
@@ -1174,9 +1174,19 @@ const calculoTrocoModule = {
          document.getElementById('ct-b3').value = "Médio"; 
       }
 
-      // Recalcular com base nos parâmetros clonados
-      console.log('--- CLONING EVENT ---', a.event_name);
-      console.log('Params:', document.getElementById('ct-b4').value, document.getElementById('ct-b3').value);
+      // Preservar os blocos clonados como overrides manuais após preencher os inputs
+      this._lastInputs = JSON.stringify([
+          this.getStr('ct-b3') || '',
+          this.getNum('ct-b4'),
+          this.getNum('ct-b5'),
+          this.getNum('ct-b6'),
+          this.getNum('ct-b7'),
+          this.getNum('ct-b8'),
+          this.getNum('ct-b9')
+      ]);
+      this._manualOverrides = Object.keys(clonedOverrides).length > 0 ? clonedOverrides : {};
+
+      // Recalcular com base nos parâmetros e overrides clonados
       this.calculate();
 
       if (a.client_name) {

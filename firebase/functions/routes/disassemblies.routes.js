@@ -44,17 +44,26 @@ router.get('/fix-tomate', authService.roleMiddleware(['master']), async (req, re
 
 router.get('/check-finalized', async (req, res) => {
     try {
-        const { event_name } = req.query;
-        if (!event_name) return res.status(400).json({ error: 'event_name é obrigatório' });
+        const { event_id, event_name } = req.query;
+        if (!event_id && !event_name) return res.status(400).json({ error: 'event_id ou event_name é obrigatório' });
         
-        // Condição avaliada em JS: o adaptador SQL->Firestore não interpretava corretamente o OR/AND com literais
-        const rows = await db.all(
-            `SELECT id, is_total, justification FROM disassemblies WHERE event_name = ?`,
-            [event_name.trim()]
-        );
+        let rows = [];
+        if (event_id) {
+            rows = await db.all(
+                `SELECT id, event_id, is_total, justification FROM disassemblies WHERE event_id = ?`,
+                [String(event_id).trim()]
+            );
+        } else if (event_name) {
+            const byName = await db.all(
+                `SELECT id, event_id, is_total, justification FROM disassemblies WHERE event_name = ?`,
+                [event_name.trim()]
+            );
+            rows = byName.filter(r => !r.event_id);
+        }
+
         const row = rows.find(r =>
             Number(r.is_total) === 1 ||
-            (r.justification !== null && r.justification !== undefined && String(r.justification) !== '')
+            (r.justification !== null && r.justification !== undefined && String(r.justification).trim() !== '')
         );
         
         res.json({ isFinalized: !!row });
@@ -153,29 +162,35 @@ router.post('/auto-close-partials', async (req, res) => {
 // Salvar uma desmontagem
 router.post('/', async (req, res) => {
     try {
-        const { event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, breakage_value, within_tolerance } = req.body;
+        const { event_id, event_name, total_value, loose_change, justification, is_total, manager_ids, breakage_value, within_tolerance } = req.body;
+        let { scanned_labels } = req.body;
 
-        if (!event_name || total_value === undefined || !scanned_labels) {
-            return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
+        if (typeof scanned_labels === 'string') {
+            try { scanned_labels = JSON.parse(scanned_labels); } catch (e) { scanned_labels = null; }
+        }
+
+        if (!event_name || total_value === undefined || !Array.isArray(scanned_labels)) {
+            return res.status(400).json({ error: 'event_name, total_value e scanned_labels (array) são obrigatórios' });
         }
 
         const scannedLabelsJson = JSON.stringify(scanned_labels);
         const looseChangeVal = parseFloat(loose_change) || 0;
         const managerIdsJson = manager_ids && manager_ids.length > 0 ? JSON.stringify(manager_ids) : null;
 
-        // Buscar registro existente preferencialmente por event_id (UUID), fallback por event_name
+        // Buscar registro existente preferencialmente por event_id (UUID);
+        // fallback por event_name APENAS quando ambos não possuem event_id
         let existingRecord = null;
         if (event_id) {
             existingRecord = await db.get(
-                `SELECT id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_id = ? LIMIT 1`,
+                `SELECT id, event_id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_id = ? LIMIT 1`,
                 [event_id]
             );
-        }
-        if (!existingRecord && !event_id) {
-            existingRecord = await db.get(
-                `SELECT id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_name = ? LIMIT 1`,
+        } else {
+            const candidates = await db.all(
+                `SELECT id, event_id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_name = ?`,
                 [event_name]
             );
+            existingRecord = candidates.find(c => !c.event_id && Number(c.is_total) !== 1) || null;
         }
 
         let disassemblyId;
@@ -185,8 +200,17 @@ router.post('/', async (req, res) => {
             try {
                 existingLabels = JSON.parse(existingRecord.scanned_labels) || [];
             } catch(e) {}
+            if (!Array.isArray(existingLabels)) existingLabels = [];
             
-            const mergedLabels = [...existingLabels, ...scanned_labels];
+            // Deduplicar etiquetas por ID ao mesclar desmontagens parciais
+            const seenIds = new Set(existingLabels.map(l => String(typeof l === 'object' && l !== null ? l.id : l)));
+            const newUniqueLabels = scanned_labels.filter(l => {
+                const lid = String(typeof l === 'object' && l !== null ? l.id : l);
+                if (seenIds.has(lid)) return false;
+                seenIds.add(lid);
+                return true;
+            });
+            const mergedLabels = [...existingLabels, ...newUniqueLabels];
             const mergedLabelsJson = JSON.stringify(mergedLabels);
             
             const newTotalValue = (parseFloat(existingRecord.total_value) || 0) + parseFloat(total_value);
@@ -204,7 +228,7 @@ router.post('/', async (req, res) => {
             
             await db.run(
                 'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                [req.user.id, 'update', 'disassembly', disassemblyId, JSON.stringify({ event_name, added_total_value: total_value, added_label_count: scanned_labels.length })]
+                [req.user.id, 'update', 'disassembly', disassemblyId, JSON.stringify({ event_name, added_total_value: total_value, added_label_count: newUniqueLabels.length })]
             );
         } else {
             const result = await db.run(
@@ -223,46 +247,58 @@ router.post('/', async (req, res) => {
 
         // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
         try {
-            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
+            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)).filter(Boolean));
             
-            // 1. Apenas o que foi efetivamente desmontado agora ganha status 'em reutilizacao'
+            // 1. O que foi efetivamente desmontado agora ganha status 'em reutilizacao' e limpa vínculo com o evento
             await runInChunks(disassembledIds, 15, async (labelId) => {
-                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', labelId]);
+                await db.run(
+                    'UPDATE labels SET status = ?, event_id = NULL, event_name = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+                    ['em reutilizacao', labelId]
+                );
             });
             
             if (is_total) {
                 const assemblies = event_id
-                    ? await db.all('SELECT scanned_labels FROM assemblies WHERE event_id = ?', [event_id])
-                    : await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                    ? await db.all('SELECT event_id, scanned_labels FROM assemblies WHERE event_id = ?', [event_id])
+                    : (await db.all('SELECT event_id, scanned_labels FROM assemblies WHERE event_name = ?', [event_name])).filter(a => !a.event_id);
                 const allAssembledIds = new Set();
                 for (const a of assemblies) {
                     try {
                         const labels = JSON.parse(a.scanned_labels);
-                        labels.forEach(l => {
-                            allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
-                        });
+                        if (Array.isArray(labels)) {
+                            labels.forEach(l => {
+                                allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
+                            });
+                        }
                     } catch(e) {}
                 }
 
                 const disassemblies = event_id
-                    ? await db.all('SELECT scanned_labels FROM disassemblies WHERE event_id = ?', [event_id])
-                    : await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                    ? await db.all('SELECT event_id, scanned_labels FROM disassemblies WHERE event_id = ?', [event_id])
+                    : (await db.all('SELECT event_id, scanned_labels FROM disassemblies WHERE event_name = ?', [event_name])).filter(d => !d.event_id);
                 for (const d of disassemblies) {
                     try {
                         const labels = JSON.parse(d.scanned_labels);
-                        labels.forEach(l => {
-                            disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
-                        });
+                        if (Array.isArray(labels)) {
+                            labels.forEach(l => {
+                                disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
+                            });
+                        }
                     } catch(e) {}
                 }
 
-                const toConsume = [...allAssembledIds].filter(assembledId => !disassembledIds.has(assembledId));
+                const toConsume = [...allAssembledIds].filter(assembledId => assembledId && !disassembledIds.has(assembledId));
                 await runInChunks(toConsume, 15, async (assembledId) => {
-                    await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
-                    await db.run(
-                        'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                        [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno', event_name })]
+                    const upd = await db.run(
+                        "UPDATE labels SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'montada'",
+                        ['consumida', assembledId]
                     );
+                    if (upd && upd.changes > 0) {
+                        await db.run(
+                            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                            [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno', event_name })]
+                        );
+                    }
                 });
             }
         } catch (statusError) {
@@ -366,7 +402,7 @@ router.get('/', async (req, res) => {
             const placeholders = chunk.map(() => '?').join(',');
             const fetchedLabels = await db.all(`SELECT id, code, note_type, status FROM labels WHERE id IN (${placeholders})`, chunk);
             fetchedLabels.forEach(l => {
-                if (l) labelMap[l.id] = l;
+                if (l) labelMap[String(l.id)] = l;
             });
         }
 
@@ -377,7 +413,7 @@ router.get('/', async (req, res) => {
                     d.scanned_labels_data = parsed.map(lbl => {
                         const id = typeof lbl === 'object' && lbl !== null ? lbl.id : lbl;
                         const box = typeof lbl === 'object' && lbl !== null ? (lbl.box || 1) : 1;
-                        const labelInfo = labelMap[id] || {};
+                        const labelInfo = labelMap[String(id)] || {};
                         return {
                             id: id,
                             box: box,
@@ -389,9 +425,13 @@ router.get('/', async (req, res) => {
                 } catch(e) {}
             }
         });
-        // Fetch managers to attach names
+        // Fetch managers to attach names (com cache persistente igual a assemblies.routes.js)
         try {
-            const managersDb = await db.all('SELECT * FROM managers');
+            const cachedMgrs = await db.getCachedData('managers_lookup', 5 * 60 * 1000, async () => {
+                const rows = await db.all('SELECT id, name FROM managers');
+                return { list: rows };
+            });
+            const managersDb = cachedMgrs.list || [];
             const managerMap = {};
             managersDb.forEach(m => { managerMap[String(m.id)] = m.name; });
 
@@ -431,11 +471,14 @@ router.get('/', async (req, res) => {
 router.delete('/:id', async (req, res) => {
     try {
         const id = req.params.id;
+        const disassembly = await db.get('SELECT id, event_id, event_name, scanned_labels, is_total, created_by FROM disassemblies WHERE id = ?', [id]);
+        if (!disassembly) {
+            return res.status(404).json({ error: 'Desmontagem não encontrada.' });
+        }
 
         // --- Autorização ---
         if (req.user.role !== 'master') {
-            const disassembly = await db.get('SELECT created_by FROM disassemblies WHERE id = ?', [id]);
-            if (!disassembly || disassembly.created_by !== req.user.id) {
+            if (disassembly.created_by !== req.user.id) {
                 return res.status(403).json({ error: 'Você não tem permissão para excluir esta desmontagem.' });
             }
         }
@@ -443,10 +486,51 @@ router.delete('/:id', async (req, res) => {
         // Registrar log de auditoria ANTES de deletar
         await db.run(
             'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-            [req.user.id, 'delete', 'disassembly', id, JSON.stringify({ action: 'deleted' })]
+            [req.user.id, 'delete', 'disassembly', id, JSON.stringify({ action: 'deleted', event_name: disassembly.event_name })]
         );
 
         await db.run('DELETE FROM disassemblies WHERE id = ?', [id]);
+
+        // Reverter status das etiquetas que pertenciam a esta desmontagem para 'montada'
+        try {
+            const revertIds = new Set();
+            try {
+                const parsed = JSON.parse(disassembly.scanned_labels || '[]');
+                if (Array.isArray(parsed)) {
+                    parsed.forEach(l => {
+                        const lid = Number(typeof l === 'object' && l !== null ? l.id : l);
+                        if (lid) revertIds.add(lid);
+                    });
+                }
+            } catch (e) {}
+
+            // Se a desmontagem deletada era total, também reverter etiquetas consumidas da montagem deste evento
+            if (Number(disassembly.is_total) === 1) {
+                const assemblies = disassembly.event_id
+                    ? await db.all('SELECT event_id, scanned_labels FROM assemblies WHERE event_id = ?', [disassembly.event_id])
+                    : (await db.all('SELECT event_id, scanned_labels FROM assemblies WHERE event_name = ?', [disassembly.event_name])).filter(a => !a.event_id);
+                for (const a of assemblies) {
+                    try {
+                        const labels = JSON.parse(a.scanned_labels || '[]');
+                        if (Array.isArray(labels)) {
+                            labels.forEach(l => {
+                                const lid = Number(typeof l === 'object' && l !== null ? l.id : l);
+                                if (lid) revertIds.add(lid);
+                            });
+                        }
+                    } catch (e) {}
+                }
+            }
+
+            await runInChunks(revertIds, 15, async (labelId) => {
+                await db.run(
+                    "UPDATE labels SET status = 'montada', event_id = ?, event_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('em reutilizacao', 'consumida')",
+                    [disassembly.event_id || null, disassembly.event_name || null, labelId]
+                );
+            });
+        } catch (revErr) {
+            console.error('Erro ao reverter etiquetas após exclusão de desmontagem:', revErr);
+        }
 
         res.json({ success: true });
     } catch (error) {
@@ -473,32 +557,44 @@ router.patch('/:id/complete', async (req, res) => {
             try {
                 // Como foi concluída, o que não foi bipado vira consumida
                 const assemblies = event_id
-                    ? await db.all('SELECT scanned_labels FROM assemblies WHERE event_id = ?', [event_id])
-                    : await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                    ? await db.all('SELECT event_id, scanned_labels FROM assemblies WHERE event_id = ?', [event_id])
+                    : (await db.all('SELECT event_id, scanned_labels FROM assemblies WHERE event_name = ?', [event_name])).filter(a => !a.event_id);
                 const allAssembledIds = new Set();
                 for (const a of assemblies) {
                     try {
                         const labels = JSON.parse(a.scanned_labels);
-                        labels.forEach(l => { allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l)); });
+                        if (Array.isArray(labels)) {
+                            labels.forEach(l => { allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l)); });
+                        }
                     } catch(e) {}
                 }
 
                 const disassembliesList = event_id
-                    ? await db.all('SELECT scanned_labels FROM disassemblies WHERE event_id = ?', [event_id])
-                    : await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                    ? await db.all('SELECT event_id, scanned_labels FROM disassemblies WHERE event_id = ?', [event_id])
+                    : (await db.all('SELECT event_id, scanned_labels FROM disassemblies WHERE event_name = ?', [event_name])).filter(d => !d.event_id);
                 const disassembledIds = new Set();
                 for (const d of disassembliesList) {
                     try {
                         const labels = JSON.parse(d.scanned_labels);
-                        labels.forEach(l => { disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l)); });
+                        if (Array.isArray(labels)) {
+                            labels.forEach(l => { disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l)); });
+                        }
                     } catch(e) {}
                 }
 
-                for (const assembledId of allAssembledIds) {
-                    if (!disassembledIds.has(assembledId)) {
-                        await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
+                const toConsume = [...allAssembledIds].filter(assembledId => assembledId && !disassembledIds.has(assembledId));
+                await runInChunks(toConsume, 15, async (assembledId) => {
+                    const upd = await db.run(
+                        "UPDATE labels SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'montada'",
+                        ['consumida', assembledId]
+                    );
+                    if (upd && upd.changes > 0) {
+                        await db.run(
+                            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                            [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Forçada conclusão na desmontagem sem retorno', event_name })]
+                        );
                     }
-                }
+                });
             } catch(e) {
                 console.error('Erro ao marcar etiquetas como consumidas no force-complete:', e);
             }
@@ -521,19 +617,22 @@ router.patch('/:id/complete', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const id = req.params.id;
-        const { event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, breakage_value, within_tolerance } = req.body;
+        const { event_id, event_name, total_value, loose_change, justification, is_total, manager_ids, breakage_value, within_tolerance } = req.body;
+        let { scanned_labels } = req.body;
 
-        if (!event_name || total_value === undefined || !scanned_labels) {
-            return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
+        if (typeof scanned_labels === 'string') {
+            try { scanned_labels = JSON.parse(scanned_labels); } catch (e) { scanned_labels = null; }
         }
 
-        // --- Autorização ---
-        // Removido: Qualquer usuário pode editar/concluir uma desmontagem
+        if (!event_name || total_value === undefined || !Array.isArray(scanned_labels)) {
+            return res.status(400).json({ error: 'event_name, total_value e scanned_labels (array) são obrigatórios' });
+        }
 
-        // Buscar registro existente para merge
-        const existingRecord = await db.get(`SELECT total_value, loose_change, scanned_labels FROM disassemblies WHERE id = ?`, [id]);
+        // Buscar registro existente (incluindo event_id!)
+        const existingRecord = await db.get(`SELECT event_id, event_name, total_value, loose_change, scanned_labels FROM disassemblies WHERE id = ?`, [id]);
         if (!existingRecord) return res.status(404).json({ error: 'Desmontagem não encontrada' });
 
+        const effectiveEventId = event_id || existingRecord.event_id || null;
         const mergedLabelsJson = JSON.stringify(scanned_labels);
         const newTotalValue = parseFloat(total_value);
         const looseChangeVal = parseFloat(loose_change) || 0;
@@ -544,7 +643,7 @@ router.put('/:id', async (req, res) => {
             `UPDATE disassemblies 
              SET event_id = COALESCE(?, event_id), event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, breakage_value = ?, within_tolerance = ?, created_by = ? 
              WHERE id = ?`,
-            [event_id || null, event_name, newTotalValue, newLooseChange, mergedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id, id]
+            [effectiveEventId, event_name, newTotalValue, newLooseChange, mergedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id, id]
         );
 
         // Registrar log de auditoria
@@ -555,44 +654,75 @@ router.put('/:id', async (req, res) => {
 
         // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
         try {
-            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)));
+            const disassembledIds = new Set(scanned_labels.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)).filter(Boolean));
+
+            // Reverter etiquetas que foram removidas na edição de volta para 'montada'
+            let prevIds = [];
+            try {
+                const prevParsed = JSON.parse(existingRecord.scanned_labels || '[]');
+                if (Array.isArray(prevParsed)) {
+                    prevIds = prevParsed.map(l => Number(typeof l === 'object' && l !== null ? l.id : l)).filter(Boolean);
+                }
+            } catch (e) {}
+            const removedIds = prevIds.filter(pid => !disassembledIds.has(pid));
+            if (removedIds.length > 0) {
+                await runInChunks(removedIds, 15, async (remId) => {
+                    await db.run(
+                        "UPDATE labels SET status = 'montada', event_id = ?, event_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'em reutilizacao'",
+                        [effectiveEventId, event_name, remId]
+                    );
+                });
+            }
+
             await runInChunks(disassembledIds, 15, async (labelId) => {
-                await db.run('UPDATE labels SET status = ? WHERE id = ?', ['em reutilizacao', labelId]);
+                await db.run(
+                    'UPDATE labels SET status = ?, event_id = NULL, event_name = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+                    ['em reutilizacao', labelId]
+                );
             });
 
             if (is_total) {
-                const assemblies = event_id
-                    ? await db.all('SELECT scanned_labels FROM assemblies WHERE event_id = ?', [event_id])
-                    : await db.all('SELECT scanned_labels FROM assemblies WHERE event_name = ?', [event_name]);
+                const assemblies = effectiveEventId
+                    ? await db.all('SELECT event_id, scanned_labels FROM assemblies WHERE event_id = ?', [effectiveEventId])
+                    : (await db.all('SELECT event_id, scanned_labels FROM assemblies WHERE event_name = ?', [event_name])).filter(a => !a.event_id);
                 const allAssembledIds = new Set();
                 for (const a of assemblies) {
                     try {
                         const labels = JSON.parse(a.scanned_labels);
-                        labels.forEach(l => {
-                            allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
-                        });
+                        if (Array.isArray(labels)) {
+                            labels.forEach(l => {
+                                allAssembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
+                            });
+                        }
                     } catch(e) {}
                 }
 
-                const disassemblies = event_id
-                    ? await db.all('SELECT scanned_labels FROM disassemblies WHERE event_id = ?', [event_id])
-                    : await db.all('SELECT scanned_labels FROM disassemblies WHERE event_name = ?', [event_name]);
+                const disassemblies = effectiveEventId
+                    ? await db.all('SELECT event_id, scanned_labels FROM disassemblies WHERE event_id = ?', [effectiveEventId])
+                    : (await db.all('SELECT event_id, scanned_labels FROM disassemblies WHERE event_name = ?', [event_name])).filter(d => !d.event_id);
                 for (const d of disassemblies) {
                     try {
                         const labels = JSON.parse(d.scanned_labels);
-                        labels.forEach(l => {
-                            disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
-                        });
+                        if (Array.isArray(labels)) {
+                            labels.forEach(l => {
+                                disassembledIds.add(Number(typeof l === 'object' && l !== null ? l.id : l));
+                            });
+                        }
                     } catch(e) {}
                 }
 
-                const toConsume = [...allAssembledIds].filter(assembledId => !disassembledIds.has(assembledId));
+                const toConsume = [...allAssembledIds].filter(assembledId => assembledId && !disassembledIds.has(assembledId));
                 await runInChunks(toConsume, 15, async (assembledId) => {
-                    await db.run('UPDATE labels SET status = ? WHERE id = ?', ['consumida', assembledId]);
-                    await db.run(
-                        'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                        [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno (Edição)', event_name })]
+                    const upd = await db.run(
+                        "UPDATE labels SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'montada'",
+                        ['consumida', assembledId]
                     );
+                    if (upd && upd.changes > 0) {
+                        await db.run(
+                            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                            [req.user.id, 'consume', 'label', assembledId, JSON.stringify({ reason: 'Encerrado na desmontagem sem retorno (Edição)', event_name })]
+                        );
+                    }
                 });
             }
         } catch (statusError) {

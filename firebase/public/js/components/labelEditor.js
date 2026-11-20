@@ -116,6 +116,12 @@ async function printLabel(labelsData) {
         let line1 = `${labelData.id || ''}U${userId}`;
         const secs = String(timeObj.getSeconds()).padStart(2, '0');
         let line2 = `${day}${month}${year}${hours}${minutes}${secs}`;
+        // Se labelData.code já veio do backend (ex: "3285U1150826143045"), usar exatamente o mesmo código do QR Code
+        if (labelData.code && String(labelData.code).length > 12) {
+            const rawCode = String(labelData.code);
+            line1 = rawCode.slice(0, -12);
+            line2 = rawCode.slice(-12);
+        }
 
         if (typeStr === 'Moedas' || typeStr === 'Moedas Miúdas') {
             // Para moedas: código centralizado na área útil da etiqueta (descontando a faixa lateral)
@@ -282,6 +288,12 @@ const labelEditor = {
             document.getElementById('timeYes').checked = true;
             document.getElementById('roomTimeGroup').classList.add('hidden');
 
+            // Se abriu a partir do módulo Etiqueta, limpar vínculo residual com evento de montagem/desmontagem
+            if (source === 'etiqueta') {
+                this.lastEventName = '';
+                this.lastEventId = null;
+            }
+
             // Restaurar campo de evento/desmontagem com último valor
             if (this.lastEventName) {
                 document.getElementById('isFirstDesmontagem').checked = true;
@@ -384,6 +396,7 @@ const labelEditor = {
             eventNameGroup.classList.add('hidden');
             document.getElementById('eventName').value = '';
             this.lastEventName = ''; // Parar de persistir
+            this.lastEventId = null;
         }
     },
 
@@ -445,17 +458,21 @@ const labelEditor = {
             roomTime = `${year}-${month}-${day}T${hrs}:${mins}`;
         }
 
+        const chosenEventName = document.getElementById('isFirstDesmontagem').checked
+            ? (document.getElementById('eventName').value.trim() || null)
+            : null;
+        // Só manter lastEventId se o nome do evento não foi alterado manualmente pelo usuário
+        const chosenEventId = (chosenEventName && this.lastEventId && (!this.lastEventName || chosenEventName.toLowerCase() === this.lastEventName.trim().toLowerCase()))
+            ? this.lastEventId
+            : null;
+
         const data = {
             note_type: noteType,
             generation_datetime: generationDatetime,
             time_matches: timeMatches,
             room_time: roomTime,
-            event_name: document.getElementById('isFirstDesmontagem').checked
-                ? (document.getElementById('eventName').value.trim() || null)
-                : null,
-            event_id: document.getElementById('isFirstDesmontagem').checked
-                ? (this.lastEventId || null)
-                : null,
+            event_name: chosenEventName,
+            event_id: chosenEventId,
             quantity: formData.get('quantity') || 1,
             source: this.sourceModule,
             idempotency_key: this._idempotencyKey || null
@@ -579,7 +596,9 @@ const labelEditor = {
                     }
                 }
 
-                dashboard.loadLabels();
+                if (typeof dashboard !== 'undefined' && document.getElementById('labelsTableBody')) {
+                    dashboard.loadLabels();
+                }
                 // Se o módulo etiqueta está carregado, recarregar também
                 if (typeof etiquetaModule !== 'undefined') {
                     etiquetaModule.loadLabels();

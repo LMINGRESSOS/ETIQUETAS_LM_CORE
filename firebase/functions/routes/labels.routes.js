@@ -81,7 +81,9 @@ router.get('/', async (req, res) => {
         // Com filtro de data, o único filtro nativo deve ser o range em generation_datetime:
         // igualdade + range em campos diferentes exige índice composto (inexistente) e o adaptador
         // cai no fallback limitado a 1000 docs arbitrários. Nesses casos os demais filtros são aplicados em memória.
-        const hasDateRange = !!((start_date || end_date) && !req.query.search);
+        // Com filtro de data (exceto em view=desmontagem, cujo filtro de data usa a data da montagem),
+        // o único filtro nativo deve ser o range em generation_datetime.
+        const hasDateRange = !!((start_date || end_date) && !req.query.search && view !== 'desmontagem');
         const postFilters = [];
 
         // Filtro de origem removido para permitir leitura de qualquer etiqueta na desmontagem
@@ -145,13 +147,13 @@ router.get('/', async (req, res) => {
         }
 
         // Limites inclusivos: "YYYY-MM-DD" <= qualquer "YYYY-MM-DDTHH:MM[:SS]" do dia;
-        // "...T23:59:59.999Z" >= qualquer horário do dia (com ou sem segundos/milissegundos)
-        if (start_date && !req.query.search) {
+        // Em view === 'desmontagem', o filtro de data é aplicado mais abaixo pela data da montagem (eventDates).
+        if (start_date && !req.query.search && view !== 'desmontagem') {
             sql += ' AND l.generation_datetime >= ?';
             params.push(String(start_date).slice(0, 10));
         }
 
-        if (end_date && !req.query.search) {
+        if (end_date && !req.query.search && view !== 'desmontagem') {
             sql += ' AND l.generation_datetime <= ?';
             params.push(String(end_date).slice(0, 10) + 'T23:59:59.999Z');
         }
@@ -214,7 +216,7 @@ router.get('/', async (req, res) => {
         
         if (view === 'desmontagem') {
             const uniqueEventIds = [...new Set(labels.map(l => l.event_id).filter(Boolean))];
-            const uniqueEventNames = [...new Set(labels.map(l => l.event_name).filter(Boolean))];
+            const uniqueEventNames = [...new Set(labels.filter(l => !l.event_id && l.event_name).map(l => l.event_name))];
             
             const eventDates = {};
             
@@ -224,16 +226,14 @@ router.get('/', async (req, res) => {
                     const placeholders = chunk.map(() => '?').join(',');
                     const montagens = await db.all(`SELECT event_name, event_id, created_at FROM assemblies WHERE ${field} IN (${placeholders})`, chunk);
                     for (const m of montagens) {
-                        const key = m.event_id || m.event_name; // Store by preferred key (event_id if available)
-                        if (key && m.created_at) {
-                            if (!eventDates[key] || m.created_at > eventDates[key]) {
-                                eventDates[key] = m.created_at;
+                        if (field === 'event_id' && m.event_id && m.created_at) {
+                            if (!eventDates[m.event_id] || m.created_at > eventDates[m.event_id]) {
+                                eventDates[m.event_id] = m.created_at;
                             }
-                        }
-                        // Also store by the specific queried field to ensure matching works
-                        if (m[field] && m.created_at) {
-                            if (!eventDates[m[field]] || m.created_at > eventDates[m[field]]) {
-                                eventDates[m[field]] = m.created_at;
+                        } else if (field === 'event_name' && !m.event_id && m.event_name && m.created_at) {
+                            const nameKey = `name:${m.event_name}`;
+                            if (!eventDates[nameKey] || m.created_at > eventDates[nameKey]) {
+                                eventDates[nameKey] = m.created_at;
                             }
                         }
                     }
@@ -243,13 +243,24 @@ router.get('/', async (req, res) => {
             if (uniqueEventIds.length > 0) await fetchAssemblies(uniqueEventIds, 'event_id');
             if (uniqueEventNames.length > 0) await fetchAssemblies(uniqueEventNames, 'event_name');
             
+            const toBrtDateStr = (val) => {
+                if (!val) return null;
+                const s = String(val).trim();
+                if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+                // Se for ISO local sem Z (ex: generation_datetime '2026-08-15T14:30'), pegar os 10 primeiros caracteres
+                if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(s)) return s.slice(0, 10);
+                const dt = new Date(s);
+                if (isNaN(dt.getTime())) return s.split('T')[0];
+                return new Date(dt.getTime() - 3 * 60 * 60 * 1000).toISOString().split('T')[0];
+            };
+
             labels = labels.filter(l => {
                 let d = l.generation_datetime;
-                const matchKey = l.event_id || l.event_name;
+                const matchKey = l.event_id ? l.event_id : (l.event_name ? `name:${l.event_name}` : null);
                 if (matchKey && eventDates[matchKey]) {
                     d = eventDates[matchKey];
                 }
-                const dateStr = d ? String(d).split('T')[0] : null;
+                const dateStr = toBrtDateStr(d);
                 if (!dateStr) return true;
                 
                 if (start_date && dateStr < start_date) return false;
@@ -351,7 +362,7 @@ router.get('/:id', async (req, res) => {
 // Criar nova etiqueta (com suporte a lote)
 router.post('/', async (req, res) => {
     try {
-        const { note_type, generation_datetime, room_time, time_matches, barcode_data, event_name, quantity, source, idempotency_key } = req.body;
+        const { note_type, generation_datetime, room_time, time_matches, barcode_data, event_name, event_id, quantity, source, idempotency_key } = req.body;
         const labelSource = source === 'etiqueta' ? 'etiqueta' : 'desmontagem';
 
         // === Cooldown por usuário + tipo (PERSISTENTE no Firestore) ===
@@ -436,8 +447,10 @@ router.post('/', async (req, res) => {
                         code: finalCode,
                         print_count: 1,
                         event_name: event_name || null,
+                        event_id: (event_name && event_id) ? event_id : null,
                         source: labelSource,
                         created_by: req.user.id,
+                        updated_at: admin.firestore.FieldValue.serverTimestamp(),
                         deleted_at: null,
                         deleted_by: null,
                         deletion_reason: null
@@ -478,9 +491,9 @@ router.post('/', async (req, res) => {
             for (let i = 0; i < newInsertCount; i++) {
                 const tempCode = `TEMP-${Date.now()}-${Math.random()}`;
                 inserts.push(db.run(
-                    `INSERT INTO labels (created_by, note_type, generation_datetime, room_time, time_matches, barcode_data, code, print_count, event_name, source)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                    [req.user.id, note_type, generation_datetime, room_time || null, time_matches, barcode_data || null, tempCode, 1, event_name || null, labelSource]
+                    `INSERT INTO labels (created_by, note_type, generation_datetime, room_time, time_matches, barcode_data, code, print_count, event_name, event_id, source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                    [req.user.id, note_type, generation_datetime, room_time || null, time_matches, barcode_data || null, tempCode, 1, event_name || null, (event_name && event_id) ? event_id : null, labelSource]
                 ));
             }
             
@@ -497,7 +510,7 @@ router.post('/', async (req, res) => {
                 updates.push(db.run('UPDATE labels SET code = ? WHERE id = ?', [finalCode, labelId]));
                 logs.push(db.run(
                     'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                    [req.user.id, 'create', 'label', labelId, JSON.stringify({ note_type, generation_datetime, time_matches, event_name: event_name || null, mass_creation: qty > 1 })]
+                    [req.user.id, 'create', 'label', labelId, JSON.stringify({ note_type, generation_datetime, time_matches, event_name: event_name || null, code: finalCode, mass_creation: qty > 1 })]
                 ));
             }
             
@@ -689,9 +702,9 @@ router.post('/expire-mounted', authService.roleMiddleware(['master']), async (re
         oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
         const cutoff = oneMonthAgo.toISOString().slice(0, 19);
 
-        // Buscar etiquetas montadas com updated_at (ou created_at) há mais de 1 mês
+        // Buscar etiquetas montadas com updated_at (ou created_at) há mais de 1 mês (incluir updated_at e created_at no SELECT!)
         const staleLabels = await db.all(
-            `SELECT id, event_name FROM labels WHERE status = ? AND deleted_at IS NULL`,
+            `SELECT id, event_name, updated_at, created_at FROM labels WHERE status = ? AND deleted_at IS NULL`,
             ['montada']
         );
 
@@ -707,7 +720,7 @@ router.post('/expire-mounted', authService.roleMiddleware(['master']), async (re
         let updatedCount = 0;
         for (const label of toExpire) {
             await db.run(
-                'UPDATE labels SET status = ? WHERE id = ?',
+                'UPDATE labels SET status = ?, event_id = NULL, event_name = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
                 ['em reutilizacao', label.id]
             );
             await db.run(

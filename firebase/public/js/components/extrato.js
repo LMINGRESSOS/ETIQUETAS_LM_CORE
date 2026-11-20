@@ -5,16 +5,15 @@ window.extrato = {
     currentMonth: '', // YYYY-MM
 
     async init() {
-        if (this.initialized) return;
-        this.initialized = true;
-        
-        // Set current month to this month
-        const today = new Date();
-        const year = today.getFullYear();
-        const month = String(today.getMonth() + 1).padStart(2, '0');
-        this.currentMonth = `${year}-${month}`;
-        document.getElementById('extratoFilterMonth').value = this.currentMonth;
-
+        if (!this.initialized) {
+            this.initialized = true;
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            this.currentMonth = `${year}-${month}`;
+            const monthEl = document.getElementById('extratoFilterMonth');
+            if (monthEl) monthEl.value = this.currentMonth;
+        }
         await this.load();
     },
 
@@ -53,7 +52,10 @@ window.extrato = {
         let retornoFluxo = 0;
         
         this.fluxoData.forEach(item => {
-            saldoFluxo += (parseFloat(item.diferenca) || 0);
+            const isAguardando = !item.is_finalized && (parseFloat(item.total_montado) || 0) > 0;
+            if (!isAguardando) {
+                saldoFluxo += (parseFloat(item.diferenca) || 0);
+            }
             enviadoFluxo += (parseFloat(item.total_montado) || 0);
             retornoFluxo += (parseFloat(item.total_desmontado) || 0);
         });
@@ -218,8 +220,11 @@ window.extrato = {
 
         this._saving = true;
         try {
-            const res = await app.apiRequest('/api/extrato', 'POST', {
-                type, date, description, amount: parseFloat(amount), recurrence, installments
+            const res = await app.apiRequest('/api/extrato', {
+                method: 'POST',
+                body: JSON.stringify({
+                    type, date, description, amount: parseFloat(amount), recurrence, installments
+                })
             });
 
             if (res.ok) {
@@ -240,7 +245,7 @@ window.extrato = {
     async delete(id) {
         if (!confirm('Deseja realmente excluir este lançamento?')) return;
         try {
-            const res = await app.apiRequest(`/api/extrato/${id}`, 'DELETE');
+            const res = await app.apiRequest(`/api/extrato/${id}`, { method: 'DELETE' });
             if (res.ok) {
                 this.load();
             } else {

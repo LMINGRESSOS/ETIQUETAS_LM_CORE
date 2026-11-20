@@ -202,8 +202,12 @@ const blocagem = {
                     if (!headerRow) return resolve([]);
 
                     for (let i = 0; i < headerRow.length; i++) {
-                        const colName = String(headerRow[i]).toLowerCase().trim();
-                        if (colName === 'mês' || colName === 'mes' || colName === 'month') headerMap.month = i;
+                        const colName = String(headerRow[i] || '')
+                            .toLowerCase()
+                            .normalize('NFD')
+                            .replace(/[\u0300-\u036f]/g, '')
+                            .trim();
+                        if (colName === 'mes' || colName === 'month') headerMap.month = i;
                         else if (colName === '2' || colName === 'tipo 2') headerMap.tipo_2 = i;
                         else if (colName === '5' || colName === 'tipo 5') headerMap.tipo_5 = i;
                         else if (colName === '10' || colName === 'tipo 10') headerMap.tipo_10 = i;

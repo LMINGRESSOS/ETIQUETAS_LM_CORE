@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { randomUUID } = require('crypto');
 const authService = require('../auth');
 const db = require('../database');
 
@@ -33,8 +34,8 @@ async function releaseAssemblyLabels(labelIds, events, userId, reason, assemblyI
     for (const ev of events) {
         if (!ev || (!ev.event_id && !ev.event_name)) continue;
         const siblings = ev.event_id
-            ? await db.all('SELECT id, scanned_labels FROM assemblies WHERE event_id = ?', [ev.event_id])
-            : await db.all('SELECT id, scanned_labels FROM assemblies WHERE event_name = ?', [ev.event_name]);
+            ? await db.all('SELECT id, event_id, scanned_labels FROM assemblies WHERE event_id = ?', [ev.event_id])
+            : (await db.all('SELECT id, event_id, scanned_labels FROM assemblies WHERE event_name = ?', [ev.event_name])).filter(a => !a.event_id);
         siblings
             .filter(a => String(a.id) !== String(assemblyId))
             .forEach(a => extractLabelIds(a.scanned_labels).forEach(lid => stillMounted.add(lid)));
@@ -43,7 +44,10 @@ async function releaseAssemblyLabels(labelIds, events, userId, reason, assemblyI
     const norm = (v) => String(v || '').trim().toLowerCase();
     const belongs = (label) => events.some(ev => {
         if (!ev) return false;
-        if (ev.event_id && label.event_id) return String(label.event_id) === String(ev.event_id);
+        // Segregação estrita por SSID: se qualquer um dos lados possui event_id, exigir igualdade de event_id
+        if (ev.event_id || label.event_id) {
+            return !!ev.event_id && !!label.event_id && String(label.event_id) === String(ev.event_id);
+        }
         return !!ev.event_name && norm(label.event_name) === norm(ev.event_name);
     });
 
@@ -54,7 +58,7 @@ async function releaseAssemblyLabels(labelIds, events, userId, reason, assemblyI
         const rows = await db.all(`SELECT id, status, event_id, event_name FROM labels WHERE id IN (${placeholders})`, chunk);
         const toRelease = rows.filter(l => l.status === 'montada' && belongs(l));
         await runInChunks(toRelease, 15, async (label) => {
-            await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ? WHERE id = ? AND status = ?', ['aguardando', null, null, label.id, 'montada']);
+            await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = ?', ['aguardando', null, null, label.id, 'montada']);
             await db.run(
                 'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
                 [userId, 'update', 'label', label.id, JSON.stringify({ status: 'aguardando', reason, from_event: label.event_name || null })]
@@ -127,13 +131,17 @@ router.post('/fix_phantoms', authService.roleMiddleware(['master']), async (req,
             
             const currentTotal = parseFloat(a.total_value || 0);
             if (calculatedTotal !== currentTotal) {
-                await db.run('UPDATE assemblies SET total_value = ? WHERE id = ?', [calculatedTotal, a.id]);
-                fixedCount++;
-                anomalies.push({ event: a.event_name, currentTotal, calculatedTotal });
+                // Respeitar Soberania do Valor Manual: apenas listar divergências sem sobrescrever total_value,
+                // exceto se force_overwrite === true for explicitamente enviado.
+                if (req.body && req.body.force_overwrite === true) {
+                    await db.run('UPDATE assemblies SET total_value = ? WHERE id = ?', [calculatedTotal, a.id]);
+                    fixedCount++;
+                }
+                anomalies.push({ id: a.id, event: a.event_name, currentTotal, calculatedTotal });
             }
         }
         
-        res.json({ message: 'Fix mismatches completo', fixedCount, anomalies });
+        res.json({ message: 'Verificação de divergências concluída', fixedCount, anomalies });
     } catch(e) {
         res.status(500).json({ error: e.message });
     }
@@ -142,25 +150,33 @@ router.post('/fix_phantoms', authService.roleMiddleware(['master']), async (req,
 // Salvar uma montagem
 router.post('/', async (req, res) => {
     try {
-        const { event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status } = req.body;
+        const { event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status, manager_ids } = req.body;
 
         if (!event_name || total_value === undefined || !scanned_labels) {
-            return res.status(400).json({ error: 'event_name, total_value e scanned_labels sÃ£o obrigatÃ³rios' });
+            return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
         }
 
-        const scannedLabelsJson = JSON.stringify(scanned_labels);
+        const effectiveEventId = (event_id && String(event_id).trim() !== '') ? String(event_id).trim() : randomUUID();
+        const scannedLabelsJson = typeof scanned_labels === 'string' ? scanned_labels : JSON.stringify(scanned_labels);
         const boxes = box_count || 0;
-        const boxDataJson = box_data ? JSON.stringify(box_data) : '[]';
+        const boxDataJson = box_data ? (typeof box_data === 'string' ? box_data : JSON.stringify(box_data)) : '[]';
         const looseChangeVal = parseFloat(loose_change) || 0;
         const clientId = client_id ? String(client_id) : null;
         const clientName = client_name || null;
-        const eventParamsJson = event_parameters ? JSON.stringify(event_parameters) : null;
+        const eventParamsJson = event_parameters ? (typeof event_parameters === 'string' ? event_parameters : JSON.stringify(event_parameters)) : null;
         const assemblyStatus = status || 'aguardando';
 
+        let managerIdsJson = null;
+        if (manager_ids) {
+            managerIdsJson = typeof manager_ids === 'string' ? manager_ids : JSON.stringify(manager_ids);
+        } else if (event_parameters && typeof event_parameters === 'object' && Array.isArray(event_parameters.manager_ids)) {
+            managerIdsJson = JSON.stringify(event_parameters.manager_ids);
+        }
+
         const result = await db.run(
-            `INSERT INTO assemblies (event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, created_by, client_id, client_name, event_parameters, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [event_id || null, event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, req.user.id, clientId, clientName, eventParamsJson, assemblyStatus]
+            `INSERT INTO assemblies (event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, created_by, client_id, client_name, event_parameters, status, manager_ids)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [effectiveEventId, event_name, parseFloat(total_value), scannedLabelsJson, boxes, boxDataJson, looseChangeVal, req.user.id, clientId, clientName, eventParamsJson, assemblyStatus, managerIdsJson]
         );
 
         const assemblyId = result.id || result.lastID;
@@ -168,96 +184,134 @@ router.post('/', async (req, res) => {
         // Registrar log de auditoria
         await db.run(
             'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-            [req.user.id, 'create', 'assembly', assemblyId, JSON.stringify({ event_name, total_value, label_count: scanned_labels.length, box_count: boxes })]
+            [req.user.id, 'create', 'assembly', assemblyId, JSON.stringify({ event_name, event_id: effectiveEventId, total_value, label_count: extractLabelIds(scanned_labels).length, box_count: boxes })]
         );
 
-        // --- LÃ³gica de Ciclo de Vida (Status da Etiqueta) ---
+        // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
         try {
             const assembledIds = [...new Set(extractLabelIds(scanned_labels))];
             await runInChunks(assembledIds, 15, async (labelId) => {
-                await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ? WHERE id = ?', ['montada', event_name, event_id || null, labelId]);
+                await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', ['montada', event_name, effectiveEventId, labelId]);
                 await db.run(
                     'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                    [req.user.id, 'update', 'label', labelId, JSON.stringify({ status: 'montada', event_name })]
+                    [req.user.id, 'update', 'label', labelId, JSON.stringify({ status: 'montada', event_name, event_id: effectiveEventId })]
                 );
             });
         } catch (statusError) {
-            console.error('Erro ao atualizar status das etiquetas (nÃ£o fatal):', statusError);
+            console.error('Erro ao atualizar status das etiquetas (não fatal):', statusError);
         }
         // ---------------------------------------------------
 
-        res.status(201).json({ success: true, assemblyId });
+        res.status(201).json({ success: true, assemblyId, event_id: effectiveEventId });
     } catch (error) {
         console.error('Erro ao salvar montagem:', error);
         res.status(500).json({ error: 'Erro ao salvar montagem', details: error.message });
     }
 });
 
-// Editar uma montagem
+// Editar uma montagem (suporta atualização completa ou parcial, ex: atualização de event_parameters/gerente)
 router.put('/:id', async (req, res) => {
     try {
         const id = req.params.id;
-        const { event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status } = req.body;
+        const { event_id, event_name, total_value, scanned_labels, box_count, box_data, loose_change, client_id, client_name, event_parameters, status, manager_ids } = req.body;
 
-        if (!event_name || total_value === undefined || !scanned_labels) {
-            return res.status(400).json({ error: 'event_name, total_value e scanned_labels sÃ£o obrigatÃ³rios' });
-        }
-
-        // --- AutorizaÃ§Ã£o ---
-        // Removido: Qualquer usuÃ¡rio pode editar/concluir uma montagem (ex: previsÃ£o feita por outro)
-
-        // Buscar registro existente para merge
-        const existingRecord = await db.get(`SELECT total_value, loose_change, scanned_labels, event_id, event_name FROM assemblies WHERE id = ?`, [id]);
+        const existingRecord = await db.get(`SELECT * FROM assemblies WHERE id = ?`, [id]);
         if (!existingRecord) return res.status(404).json({ error: 'Montagem não encontrada' });
 
-        const scannedLabelsJson = JSON.stringify(scanned_labels);
+        // Atualização parcial (ex: updateManagerSelect enviando apenas event_parameters e/ou manager_ids)
+        const isPartialUpdate = (event_name === undefined && total_value === undefined && scanned_labels === undefined);
+        if (isPartialUpdate) {
+            const nextParamsJson = event_parameters !== undefined
+                ? (typeof event_parameters === 'string' ? event_parameters : JSON.stringify(event_parameters))
+                : (existingRecord.event_parameters || null);
+            let nextManagerIds = existingRecord.manager_ids || null;
+            if (manager_ids !== undefined) {
+                nextManagerIds = typeof manager_ids === 'string' ? manager_ids : JSON.stringify(manager_ids);
+            } else if (event_parameters !== undefined) {
+                try {
+                    const parsedP = typeof event_parameters === 'string' ? JSON.parse(event_parameters) : event_parameters;
+                    if (parsedP && Array.isArray(parsedP.manager_ids)) {
+                        nextManagerIds = JSON.stringify(parsedP.manager_ids);
+                    }
+                } catch (e) {}
+            }
+            await db.run(
+                `UPDATE assemblies SET event_parameters = ?, manager_ids = ? WHERE id = ?`,
+                [nextParamsJson, nextManagerIds, id]
+            );
+            await db.invalidateCache('blacklist_stats_data');
+            return res.json({ success: true });
+        }
+
+        if (!event_name || total_value === undefined || !scanned_labels) {
+            return res.status(400).json({ error: 'event_name, total_value e scanned_labels são obrigatórios' });
+        }
+
+        const effectiveEventId = (event_id && String(event_id).trim() !== '')
+            ? String(event_id).trim()
+            : (existingRecord.event_id || randomUUID());
+        const scannedLabelsJson = typeof scanned_labels === 'string' ? scanned_labels : JSON.stringify(scanned_labels);
         const newTotalValue = parseFloat(total_value);
-        const boxes = box_count || 0;
-        const boxDataJson = box_data ? JSON.stringify(box_data) : '[]';
-        const looseChangeVal = parseFloat(loose_change) || 0;
-        const clientId = client_id ? String(client_id) : null;
-        const clientName = client_name || null;
-        const eventParamsJson = event_parameters ? JSON.stringify(event_parameters) : null;
-        const assemblyStatus = status || 'aguardando';
+        const boxes = box_count !== undefined ? box_count : (existingRecord.box_count || 0);
+        const boxDataJson = box_data !== undefined ? (typeof box_data === 'string' ? box_data : JSON.stringify(box_data)) : (existingRecord.box_data || '[]');
+        const looseChangeVal = loose_change !== undefined ? (parseFloat(loose_change) || 0) : (parseFloat(existingRecord.loose_change) || 0);
+        const clientId = client_id !== undefined ? (client_id ? String(client_id) : null) : (existingRecord.client_id || null);
+        const clientName = client_name !== undefined ? (client_name || null) : (existingRecord.client_name || null);
+        const eventParamsJson = event_parameters !== undefined
+            ? (event_parameters ? (typeof event_parameters === 'string' ? event_parameters : JSON.stringify(event_parameters)) : null)
+            : (existingRecord.event_parameters || null);
+        const assemblyStatus = status || existingRecord.status || 'aguardando';
+
+        let managerIdsJson = existingRecord.manager_ids || null;
+        if (manager_ids !== undefined) {
+            managerIdsJson = manager_ids ? (typeof manager_ids === 'string' ? manager_ids : JSON.stringify(manager_ids)) : null;
+        } else if (event_parameters) {
+            try {
+                const parsedP = typeof event_parameters === 'string' ? JSON.parse(event_parameters) : event_parameters;
+                if (parsedP && Array.isArray(parsedP.manager_ids)) {
+                    managerIdsJson = JSON.stringify(parsedP.manager_ids);
+                }
+            } catch (e) {}
+        }
 
         await db.run(
             `UPDATE assemblies 
-             SET event_id = ?, event_name = ?, total_value = ?, scanned_labels = ?, box_count = ?, box_data = ?, loose_change = ?, client_id = ?, client_name = ?, event_parameters = ?, created_by = ?, status = ?
+             SET event_id = ?, event_name = ?, total_value = ?, scanned_labels = ?, box_count = ?, box_data = ?, loose_change = ?, client_id = ?, client_name = ?, event_parameters = ?, created_by = ?, status = ?, manager_ids = ?
              WHERE id = ?`,
-            [event_id || null, event_name, newTotalValue, scannedLabelsJson, boxes, boxDataJson, looseChangeVal, clientId, clientName, eventParamsJson, req.user.id, assemblyStatus, id]
+            [effectiveEventId, event_name, newTotalValue, scannedLabelsJson, boxes, boxDataJson, looseChangeVal, clientId, clientName, eventParamsJson, req.user.id, assemblyStatus, managerIdsJson, id]
         );
 
         // Registrar log de auditoria
         await db.run(
             'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-            [req.user.id, 'update', 'assembly', id, JSON.stringify({ event_name, total_value, label_count: scanned_labels.length, box_count: boxes })]
+            [req.user.id, 'update', 'assembly', id, JSON.stringify({ event_name, event_id: effectiveEventId, total_value, label_count: extractLabelIds(scanned_labels).length, box_count: boxes })]
         );
 
-        // --- LÃ³gica de Ciclo de Vida (Status da Etiqueta) ---
+        // --- Lógica de Ciclo de Vida (Status da Etiqueta) ---
         try {
             const assembledIds = [...new Set(extractLabelIds(scanned_labels))];
             await runInChunks(assembledIds, 15, async (labelId) => {
-                await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ? WHERE id = ?', ['montada', event_name, event_id || null, labelId]);
+                await db.run('UPDATE labels SET status = ?, event_name = ?, event_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', ['montada', event_name, effectiveEventId, labelId]);
                 await db.run(
                     'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                    [req.user.id, 'update', 'label', labelId, JSON.stringify({ status: 'montada', event_name })]
+                    [req.user.id, 'update', 'label', labelId, JSON.stringify({ status: 'montada', event_name, event_id: effectiveEventId })]
                 );
             });
 
-            // Etiquetas removidas nesta edição: antes ficavam presas como 'montada' (e a montagem recusa bipá-las)
+            // Etiquetas removidas nesta edição
             const newIdsSet = new Set(assembledIds);
             const removedIds = extractLabelIds(existingRecord.scanned_labels).filter(lid => !newIdsSet.has(lid));
             if (removedIds.length > 0) {
                 await releaseAssemblyLabels(
                     removedIds,
-                    [{ event_id: existingRecord.event_id, event_name: existingRecord.event_name }, { event_id: event_id || null, event_name }],
+                    [{ event_id: existingRecord.event_id, event_name: existingRecord.event_name }, { event_id: effectiveEventId, event_name }],
                     req.user.id,
                     'Removida da montagem (edição)',
                     id
                 );
             }
         } catch (statusError) {
-            console.error('Erro ao atualizar status das etiquetas (nÃ£o fatal):', statusError);
+            console.error('Erro ao atualizar status das etiquetas (não fatal):', statusError);
         }
         // ---------------------------------------------------
 
@@ -352,26 +406,26 @@ router.get('/', async (req, res) => {
         const params = [];
         const conditions = [];
 
+        let filterByDisassemblyDate = false;
+        let disEventIdsInRange = new Set();
+        let disEventNamesInRange = new Set();
+        let allDisEventIds = new Set();
+        let allDisEventNames = new Set();
+
         if (req.query.date_type === 'desmontagem' && req.query.start_date && req.query.end_date) {
-            const disassemblies = await db.all(`SELECT event_name, event_id FROM disassemblies WHERE date(created_at) >= ? AND date(created_at) <= ?`, [req.query.start_date, req.query.end_date]);
-            const eventIds = disassemblies.map(d => d.event_id).filter(Boolean);
-            const eventNames = disassemblies.filter(d => !d.event_id).map(d => d.event_name).filter(Boolean);
-            const orClauses = [];
-            if (eventIds.length > 0) {
-                const placeholders = eventIds.map(() => '?').join(',');
-                orClauses.push(`a.event_id IN (${placeholders})`);
-                params.push(...eventIds);
-            }
-            if (eventNames.length > 0) {
-                const placeholders = eventNames.map(() => '?').join(',');
-                orClauses.push(`a.event_name IN (${placeholders})`);
-                params.push(...eventNames);
-            }
-            if (orClauses.length > 0) {
-                conditions.push(`((${orClauses.join(' OR ')}) OR NOT EXISTS (SELECT 1 FROM disassemblies d WHERE (a.event_id IS NOT NULL AND a.event_id != '' AND d.event_id = a.event_id) OR ((a.event_id IS NULL OR a.event_id = '') AND LOWER(TRIM(d.event_name)) = LOWER(TRIM(a.event_name)))))`);
-            } else {
-                conditions.push(`NOT EXISTS (SELECT 1 FROM disassemblies d WHERE (a.event_id IS NOT NULL AND a.event_id != '' AND d.event_id = a.event_id) OR ((a.event_id IS NULL OR a.event_id = '') AND LOWER(TRIM(d.event_name)) = LOWER(TRIM(a.event_name))))`);
-            }
+            filterByDisassemblyDate = true;
+            const [disInRange, allDis] = await Promise.all([
+                db.all(`SELECT event_name, event_id, created_at FROM disassemblies WHERE date(created_at) >= ? AND date(created_at) <= ?`, [req.query.start_date, req.query.end_date]),
+                db.all(`SELECT event_name, event_id FROM disassemblies`)
+            ]);
+            disInRange.forEach(d => {
+                if (d.event_id) disEventIdsInRange.add(String(d.event_id));
+                else if (d.event_name) disEventNamesInRange.add(String(d.event_name).trim().toLowerCase());
+            });
+            allDis.forEach(d => {
+                if (d.event_id) allDisEventIds.add(String(d.event_id));
+                else if (d.event_name) allDisEventNames.add(String(d.event_name).trim().toLowerCase());
+            });
         } else {
             if (req.query.start_date) {
                 conditions.push(`date(a.created_at) >= ?`);
@@ -411,7 +465,18 @@ router.get('/', async (req, res) => {
             sql += ' LIMIT 500';
         }
 
-        const assemblies = await db.all(sql, params);
+        let assemblies = await db.all(sql, params);
+
+        if (filterByDisassemblyDate) {
+            assemblies = assemblies.filter(a => {
+                if (a.event_id) {
+                    const eid = String(a.event_id);
+                    return disEventIdsInRange.has(eid) || !allDisEventIds.has(eid);
+                }
+                const ename = String(a.event_name || '').trim().toLowerCase();
+                return disEventNamesInRange.has(ename) || !allDisEventNames.has(ename);
+            });
+        }
         
         // OPTIMIZATION: Calculate label_count but keep scanned_labels for frontend logic
         if (!req.query.id) {
@@ -554,6 +619,7 @@ router.post('/:id/photos', async (req, res) => {
             `INSERT INTO assembly_photos (assembly_id, image, filename, created_by, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)`,
             [parseInt(assemblyId), image, filename || 'foto.jpg', req.user.id]
         );
+        await db.invalidateCache('assembly_photo_counts');
 
         res.status(201).json({ success: true, photoId: result.id || result.lastID });
     } catch (error) {
@@ -591,6 +657,7 @@ router.delete('/:id/photos/:photoId', async (req, res) => {
         }
 
         await db.run('DELETE FROM assembly_photos WHERE id = ?', [photoId]);
+        await db.invalidateCache('assembly_photo_counts');
         res.json({ success: true });
     } catch (error) {
         console.error('Erro ao deletar foto:', error);
@@ -616,20 +683,22 @@ router.get('/debug/3295', async (req, res) => {
     }
 });
 
-// Busca pontual de etiquetas para Detalhamento de Desmontagem
+// Busca pontual de etiquetas para Detalhamento de Desmontagem (em lotes de 30 para respeitar o limite do Firestore IN)
 router.post('/labels_by_ids', async (req, res) => {
     try {
         const { ids } = req.body;
         if (!ids || !Array.isArray(ids) || ids.length === 0) return res.json({});
         
-        // SQLite doesn't support array parameters easily, we map to ?
-        const placeholders = ids.map(() => '?').join(',');
-        const rows = await db.all(`SELECT id, scanned_labels FROM assemblies WHERE id IN (${placeholders})`, ids);
-        
         const result = {};
-        rows.forEach(r => {
-            result[r.id] = r.scanned_labels;
-        });
+        const uniqueIds = [...new Set(ids)];
+        for (let i = 0; i < uniqueIds.length; i += 30) {
+            const chunk = uniqueIds.slice(i, i + 30);
+            const placeholders = chunk.map(() => '?').join(',');
+            const rows = await db.all(`SELECT id, scanned_labels FROM assemblies WHERE id IN (${placeholders})`, chunk);
+            rows.forEach(r => {
+                result[r.id] = r.scanned_labels;
+            });
+        }
         
         res.json(result);
     } catch(e) {

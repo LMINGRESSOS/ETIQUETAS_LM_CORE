@@ -45,7 +45,10 @@ class AuthService {
     // Login
     async login(username, password) {
         try {
-            const user = await db.get('SELECT * FROM users WHERE username = ?', [username]);
+            let user = await db.get('SELECT * FROM users WHERE username = ?', [username]);
+            if (!user && typeof username === 'string') {
+                user = await db.get('SELECT * FROM users WHERE LOWER(username) = ?', [username.trim().toLowerCase()]);
+            }
 
             if (!user) {
                 return { success: false, message: 'Usuário não encontrado' };
@@ -104,7 +107,7 @@ class AuthService {
             return res.status(401).json({ error: 'Token não fornecido' });
         }
 
-        const token = authHeader.replace('Bearer ', '');
+        const token = authHeader.replace(/^Bearer\s+/i, '').trim();
         this.verifyToken(token).then(result => {
             if (!result.valid) {
                 return res.status(401).json({ error: result.message });
@@ -219,6 +222,7 @@ class AuthService {
     async deleteUser(userId) {
         try {
             await db.run('DELETE FROM users WHERE id = ?', [userId]);
+            await db.invalidateCache('join_users');
             return { success: true };
         } catch (error) {
             console.error('Erro ao deletar usuário:', error);

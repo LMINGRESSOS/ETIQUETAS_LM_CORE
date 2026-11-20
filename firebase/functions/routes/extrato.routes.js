@@ -33,7 +33,7 @@ router.get('/', async (req, res) => {
         try {
             results = await db.all(query, params);
         } catch (e) {
-            // fallback if it fails for any reason
+            console.error('Erro na query de extrato:', e);
             results = [];
         }
         
@@ -48,24 +48,38 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
     try {
         const { type, amount, description, date, recurrence, installments } = req.body;
+        const parsedAmount = parseFloat(amount);
+        if (!type || !['entrada', 'saida'].includes(type)) {
+            return res.status(400).json({ error: 'Tipo inválido (deve ser entrada ou saida)' });
+        }
+        if (!date || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
+            return res.status(400).json({ error: 'Data inválida (formato esperado: YYYY-MM-DD)' });
+        }
+        if (!description || typeof description !== 'string' || !description.trim()) {
+            return res.status(400).json({ error: 'Descrição é obrigatória' });
+        }
+        if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+            return res.status(400).json({ error: 'Valor inválido' });
+        }
+
         const username = req.user.username;
         const created_at = new Date().toISOString();
 
         let numInstallments = 1;
-        if (recurrence === 'mensal' && installments && parseInt(installments) > 1) {
-            numInstallments = parseInt(installments);
+        if (recurrence === 'mensal' && installments && parseInt(installments, 10) > 1) {
+            numInstallments = Math.min(parseInt(installments, 10), 60);
         }
 
         const ids = [];
-        const [y, m, d] = date.split('-').map(Number);
+        const [y, m, d] = date.trim().split('-').map(Number);
 
         for (let i = 0; i < numInstallments; i++) {
             const id = crypto.randomUUID();
             ids.push(id);
             
-            let currentDesc = description;
+            let currentDesc = description.trim();
             if (numInstallments > 1) {
-                currentDesc = `${description} (${i + 1}/${numInstallments})`;
+                currentDesc = `${description.trim()} (${i + 1}/${numInstallments})`;
             }
 
             let currentM = m + i;
@@ -84,7 +98,7 @@ router.post('/', async (req, res) => {
 
             await db.run(
                 'INSERT INTO extrato_financeiro (id, type, amount, description, date, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                [id, type, amount, currentDesc, dateStr, username, created_at]
+                [id, type, parsedAmount, currentDesc, dateStr, username, created_at]
             );
         }
 

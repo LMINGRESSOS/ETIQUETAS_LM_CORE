@@ -67,14 +67,14 @@ const fluxo = {
             startDateEl.value = `${firstDayOfWeek.getFullYear()}-${String(firstDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(firstDayOfWeek.getDate()).padStart(2, '0')}`;
             endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;
         } else if (preset === 'semana') {
-            // Semana de quinta a quarta (getDay: 0=Dom,1=Seg,...,4=Qui)
+            // Semana de quarta a terça (getDay: 0=Dom,1=Seg,2=Ter,3=Qua...)
             const dayOfWeek = today.getDay(); // 0-6
-            // Calcular quantos dias voltar até a quinta-feira mais recente
-            const diffToThursday = (dayOfWeek + 7 - 4) % 7; // dias desde a última quinta
+            // Calcular quantos dias voltar até a quarta-feira mais recente
+            const diffToWednesday = (dayOfWeek + 7 - 3) % 7;
             const firstDayOfWeek = new Date(today);
-            firstDayOfWeek.setDate(today.getDate() - diffToThursday); // Quinta
+            firstDayOfWeek.setDate(today.getDate() - diffToWednesday); // Quarta
             const lastDayOfWeek = new Date(firstDayOfWeek);
-            lastDayOfWeek.setDate(firstDayOfWeek.getDate() + 6); // Quarta seguinte
+            lastDayOfWeek.setDate(firstDayOfWeek.getDate() + 6); // Terça seguinte
             
             startDateEl.value = `${firstDayOfWeek.getFullYear()}-${String(firstDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(firstDayOfWeek.getDate()).padStart(2, '0')}`;
             endDateEl.value = `${lastDayOfWeek.getFullYear()}-${String(lastDayOfWeek.getMonth() + 1).padStart(2, '0')}-${String(lastDayOfWeek.getDate()).padStart(2, '0')}`;

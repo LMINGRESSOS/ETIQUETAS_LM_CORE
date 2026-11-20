@@ -4,7 +4,15 @@
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "fix_*.js",
+      "_patch_*.js",
+      "bump_version.js",
+      "remove_print.js",
+      "sort_history.js",
+      "update_columns.js",
+      "js/inject_debug.js",
+      "**/*.bak"
     ],
     "rewrites": [
       {

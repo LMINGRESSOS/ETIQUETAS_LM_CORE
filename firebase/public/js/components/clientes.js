@@ -120,7 +120,8 @@ const clientesModule = {
                 }
 
                 // If B2B dashboard is open for this client, update it too
-                if (window.b2b && String(b2b.partnerId) === String(id)) {
+                if (window.b2b && (String(b2b.currentClientId) === String(id) || String(b2b.partnerId) === String(id))) {
+                    b2b.currentClientName = name;
                     b2b.partnerName = name;
                     const b2bHeader = document.getElementById('b2bPartnerName');
                     if (b2bHeader) b2bHeader.textContent = name;

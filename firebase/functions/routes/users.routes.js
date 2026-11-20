@@ -46,11 +46,16 @@ router.post('/', async (req, res) => {
 
 // Atualizar usuário
 router.put('/:id', async (req, res) => {
-    const userId = parseInt(req.params.id);
+    const rawId = String(req.params.id || '').trim();
+    const userId = /^\d+$/.test(rawId) ? parseInt(rawId, 10) : rawId;
     const { username, password, role } = req.body;
 
-    if (!['master', 'editor'].includes(role)) {
+    if (role !== undefined && !['master', 'editor'].includes(role)) {
         return res.status(400).json({ error: 'Role deve ser master ou editor' });
+    }
+
+    if (String(userId) === String(req.user.id) && role && role !== 'master') {
+        return res.status(400).json({ error: 'Não é possível remover seu próprio privilégio de master' });
     }
 
     const result = await authService.updateUser(userId, { username, password, role });
@@ -70,9 +75,10 @@ router.put('/:id', async (req, res) => {
 
 // Deletar usuário
 router.delete('/:id', async (req, res) => {
-    const userId = parseInt(req.params.id);
+    const rawId = String(req.params.id || '').trim();
+    const userId = /^\d+$/.test(rawId) ? parseInt(rawId, 10) : rawId;
 
-    if (userId === req.user.id) {
+    if (String(userId) === String(req.user.id)) {
         return res.status(400).json({ error: 'Não é possível deletar seu próprio usuário' });
     }
 

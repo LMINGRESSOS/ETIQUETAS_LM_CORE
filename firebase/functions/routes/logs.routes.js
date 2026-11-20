@@ -56,11 +56,11 @@ router.get('/', async (req, res) => {
 
         const users = await db.all('SELECT id, username FROM users');
         const userMap = new Map();
-        users.forEach(u => userMap.set(u.id, u.username));
+        users.forEach(u => userMap.set(String(u.id), u.username));
 
         const mappedLogs = logs.map(log => ({
             ...log,
-            username: userMap.get(log.user_id) || 'Unknown'
+            username: log.user_id === 'system' ? 'Sistema' : (userMap.get(String(log.user_id)) || 'Unknown')
         }));
 
         res.json(mappedLogs);

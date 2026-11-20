@@ -156,16 +156,19 @@ router.put('/:id', async (req, res) => {
             return res.status(404).json({ error: 'Provisão não encontrada' });
         }
 
-        const parsedItems = typeof items === 'string' ? JSON.parse(items) : (items || []);
+        const currentData = doc.data();
+        const parsedItems = items !== undefined
+            ? (typeof items === 'string' ? JSON.parse(items) : (items || []))
+            : (typeof currentData.items === 'string' ? JSON.parse(currentData.items) : (currentData.items || []));
         const totalValue = calcTotalValue(parsedItems);
 
         const updateData = {
-            date: date || doc.data().date,
-            withdrawal_date: withdrawal_date !== undefined ? withdrawal_date : (doc.data().withdrawal_date || ''),
-            description: (description || '').trim(),
+            date: date || currentData.date,
+            withdrawal_date: withdrawal_date !== undefined ? withdrawal_date : (currentData.withdrawal_date || ''),
+            description: description !== undefined ? String(description || '').trim() : (currentData.description || ''),
             items: parsedItems,
             total_value: totalValue,
-            notes: (notes || '').trim(),
+            notes: notes !== undefined ? String(notes || '').trim() : (currentData.notes || ''),
             updated_at: new Date().toISOString()
         };
 
@@ -245,16 +248,19 @@ router.post('/import', async (req, res) => {
         }
 
         console.log(`[Import] Iniciando importação de ${entries.length} registros`);
-        // Buscar provisões existentes para possível atualização em vez de pular
+        // Buscar provisões existentes identificadas por data + data de saque + descrição (nome do evento)
         const existingSnapshot = await db.collection('calendar_provisions').get();
         const existingDocs = new Map();
+        const makeCalendarKey = (dateVal, wDateVal, descVal) =>
+            `${dateVal || ''}|${wDateVal || ''}|${String(descVal || '').trim().toUpperCase()}`;
+
         existingSnapshot.forEach(doc => {
             const data = doc.data();
-            existingDocs.set(`${data.date}|${data.withdrawal_date || ''}`, doc.ref);
+            existingDocs.set(makeCalendarKey(data.date, data.withdrawal_date, data.description), doc.ref);
         });
         console.log(`[Import] Carregados ${existingDocs.size} registros existentes`);
 
-        const batch = db.batch();
+        const ops = [];
         const created = [];
         let updatedCount = 0;
         let createdCount = 0;
@@ -262,12 +268,13 @@ router.post('/import', async (req, res) => {
         for (const entry of entries) {
             if (!entry.date) continue;
 
-            const key = `${entry.date}|${entry.withdrawal_date || ''}`;
+            const descClean = String(entry.description || '').trim();
+            const key = makeCalendarKey(entry.date, entry.withdrawal_date, descClean);
             const parsedItems = typeof entry.items === 'string' ? JSON.parse(entry.items) : (entry.items || []);
             const totalValue = calcTotalValue(parsedItems);
 
             const provisionData = {
-                description: (entry.description || '').trim(),
+                description: descClean,
                 items: parsedItems,
                 total_value: totalValue,
                 source: 'import',
@@ -276,13 +283,11 @@ router.post('/import', async (req, res) => {
             };
 
             if (existingDocs.has(key)) {
-                // Atualiza o existente
                 const docRef = existingDocs.get(key);
-                batch.update(docRef, provisionData);
+                ops.push({ type: 'update', ref: docRef, data: provisionData });
                 updatedCount++;
                 created.push({ id: docRef.id, date: entry.date, withdrawal_date: entry.withdrawal_date || '', ...provisionData });
             } else {
-                // Cria novo
                 const docRef = db.collection('calendar_provisions').doc();
                 const newData = {
                     ...provisionData,
@@ -293,17 +298,22 @@ router.post('/import', async (req, res) => {
                     created_by_username: req.user ? req.user.username : 'Sistema Importação',
                     created_at: new Date().toISOString()
                 };
-                batch.set(docRef, newData);
+                ops.push({ type: 'set', ref: docRef, data: newData });
                 createdCount++;
                 created.push({ id: docRef.id, ...newData });
-                
-                // Add to existingDocs to avoid duplicates within the same import file
                 existingDocs.set(key, docRef);
             }
         }
 
         console.log(`[Import] Pronto para commit: ${createdCount} novos, ${updatedCount} atualizados`);
-        await batch.commit();
+        for (let i = 0; i < ops.length; i += 450) {
+            const batch = db.batch();
+            ops.slice(i, i + 450).forEach(op => {
+                if (op.type === 'set') batch.set(op.ref, op.data);
+                else batch.update(op.ref, op.data);
+            });
+            await batch.commit();
+        }
         console.log(`[Import] Batch commit finalizado com sucesso`);
         
         let message = `${createdCount} provisões importadas (novas)`;
@@ -315,7 +325,7 @@ router.post('/import', async (req, res) => {
     }
 });
 
-// DELETE /api/calendario/cleanup-duplicates - Remover duplicatas
+// DELETE /api/calendario/cleanup-duplicates - Remover duplicatas reais (mesma data, data de saque e descrição)
 router.delete('/cleanup-duplicates', async (req, res) => {
     try {
         const db = dbInstance.db;
@@ -324,13 +334,18 @@ router.delete('/cleanup-duplicates', async (req, res) => {
         const docs = [];
         snapshot.forEach(doc => {
             const data = doc.data();
-            docs.push({ id: doc.id, date: data.date, withdrawal_date: data.withdrawal_date || '' });
+            docs.push({
+                id: doc.id,
+                date: data.date,
+                withdrawal_date: data.withdrawal_date || '',
+                description: String(data.description || '').trim().toUpperCase()
+            });
         });
 
-        // Agrupar por date + withdrawal_date
+        // Agrupar por date + withdrawal_date + description
         const groups = {};
         docs.forEach(d => {
-            const key = `${d.date}|${d.withdrawal_date}`;
+            const key = `${d.date}|${d.withdrawal_date}|${d.description}`;
             if (!groups[key]) groups[key] = [];
             groups[key].push(d);
         });
@@ -343,9 +358,9 @@ router.delete('/cleanup-duplicates', async (req, res) => {
             }
         });
 
-        if (toDelete.length > 0) {
+        for (let i = 0; i < toDelete.length; i += 450) {
             const batch = db.batch();
-            toDelete.forEach(id => {
+            toDelete.slice(i, i + 450).forEach(id => {
                 batch.delete(db.collection('calendar_provisions').doc(id));
             });
             await batch.commit();

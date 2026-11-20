@@ -271,23 +271,13 @@ const mainDashboard = {
                     const totalMetas = 5;
                     
                     const contagemPorTipo = {
-                        '2': 0, '5': 0, '10': 0, 'bloco': 0, 'moedas': 0, 'moedas_miudas': 0
+                        '2': Number(sistema.tipo_2) || 0,
+                        '5': Number(sistema.tipo_5) || 0,
+                        '10': Number(sistema.tipo_10) || 0,
+                        'bloco': Number(sistema.tipo_bloco) || 0,
+                        'moedas': Number(sistema.tipo_moedas) || 0,
+                        'moedas_miudas': Number(sistema.tipo_moedas_miudas) || 0
                     };
-                    
-                    if (Array.isArray(labelsData)) {
-                        labelsData.forEach(l => {
-                            const status = String(l.status || '').toLowerCase();
-                            if (status !== 'consumida' && status !== 'desfeita') {
-                                const type = String(l.note_type).toLowerCase();
-                                if (type === '2') contagemPorTipo['2']++;
-                                else if (type === '5') contagemPorTipo['5']++;
-                                else if (type === '10') contagemPorTipo['10']++;
-                                else if (type === 'bloco') contagemPorTipo['bloco']++;
-                                else if (type === 'moedas') contagemPorTipo['moedas']++;
-                                else if (type === 'moedas_miudas' || type === 'moedas miudas') contagemPorTipo['moedas_miudas']++;
-                            }
-                        });
-                    }
                     
                     totalBlocados = Object.values(contagemPorTipo).reduce((a, b) => a + b, 0);
                     document.getElementById('dashKpiBlocados').innerText = totalBlocados;
@@ -347,10 +337,23 @@ const mainDashboard = {
             try {
                 if (Array.isArray(disassembliesData)) {
                     let dAguardando = 0, dParcial = 0, dConcluida = 0;
+                    const disEventKeys = new Set();
                     disassembliesData.forEach(d => {
                         const isTotal = d.is_total == 1 || d.is_total == true;
                         if (isTotal) dConcluida++; else dParcial++;
+                        if (d.event_id) disEventKeys.add(String(d.event_id));
+                        else if (d.event_name) disEventKeys.add('name:' + String(d.event_name).trim().toLowerCase());
                     });
+                    if (Array.isArray(assembliesData)) {
+                        assembliesData.forEach(a => {
+                            const labelObj = a.scanned_labels ? JSON.parse(a.scanned_labels) : {};
+                            const labelCount = a.label_count !== undefined ? a.label_count : (Array.isArray(labelObj) ? labelObj.length : Object.keys(labelObj).length);
+                            const isConcluded = a.status !== 'parcial' && a.status !== 'aguardando' && labelCount > 0;
+                            if (!isConcluded) return;
+                            const key = a.event_id ? String(a.event_id) : ('name:' + String(a.event_name || '').trim().toLowerCase());
+                            if (!disEventKeys.has(key)) dAguardando++;
+                        });
+                    }
                     const elAguardando = document.getElementById('dashDesmontagemAguardando');
                     if (elAguardando) {
                         elAguardando.innerText = dAguardando;
