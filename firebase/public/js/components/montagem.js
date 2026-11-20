@@ -157,6 +157,14 @@ const montagem = {
         }
     },
 
+    _isMobile() {
+        const ua = navigator.userAgent || '';
+        if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) return true;
+        if (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return true;
+        if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen?.width || 9999, window.innerWidth || 9999) <= 1024) return true;
+        return window.innerWidth <= 800;
+    },
+
     async toggleAssemblyExpand(e, id) {
         if (e && e.target && e.target.closest('button')) return; // Ignore if clicked on a button inside row
         id = String(id);
@@ -164,11 +172,8 @@ const montagem = {
         const a = this.historyData.find(x => String(x.id) === String(id));
         const isConcluded = a && (a.status === 'concluido' || a.status === 'desmontado');
 
-        // Na versão mobile (celular/tablet), clicar no troco abre a câmera diretamente, exceto se concluído
-        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) && 
-                         window.innerWidth <= 800;
-                         
-        if (isMobile && !isConcluded) {
+        // Na versão mobile (celular/tablet), o primeiro toque no troco abre a câmera diretamente
+        if (this._isMobile()) {
             return this.openPhotoUpload(id);
         }
 
@@ -984,13 +989,27 @@ const montagem = {
     // --- Fotos ---
 
     openPhotoUpload(assemblyId) {
+        const isMobile = this._isMobile();
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = 'image/*';
-        // Permite usar a câmera diretamente (opcional na maioria dos celulares, eles oferecem a escolha)
-        input.multiple = true;
+        if (isMobile) {
+            // No mobile, abre a câmera traseira diretamente (sem multiple, pois conflita com capture="environment")
+            input.capture = 'environment';
+            input.setAttribute('capture', 'environment');
+        } else {
+            input.multiple = true;
+        }
+        input.style.display = 'none';
+        document.body.appendChild(input);
+
+        const cleanupInput = () => {
+            if (input.parentNode) input.parentNode.removeChild(input);
+        };
+
         input.onchange = async (e) => {
-            const files = Array.from(e.target.files);
+            const files = Array.from(e.target.files || []);
+            cleanupInput();
             if (files.length === 0) return;
             
             if (typeof app.showLoading === 'function') app.showLoading();
@@ -1001,9 +1020,7 @@ const montagem = {
                 if (typeof app.hideLoading === 'function') app.hideLoading();
             }
             
-            const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) && window.innerWidth <= 800;
-            
-            if (isMobile) {
+            if (this._isMobile()) {
                 // Em navegadores móveis, input.click() é bloqueado se não for originado DIRETAMENTE de um clique síncrono.
                 // Como o upload usa await (assíncrono), o window.confirm ou setTimeout quebram a cadeia de interação.
                 // A solução é criar um pequeno modal customizado onde o usuário clica e aciona o input diretamente.
