@@ -17,8 +17,86 @@ const desmontagem = {
     _lcNextId: 1,
     statusFilter: null,
     typeFilter: null,
+    labelsCache: null,
+    _labelsById: new Map(),
+    _labelsByCode: new Map(),
+    _prefetchPromise: null,
+    _audioCtx: null,
+    _ptVoice: undefined,
+
+    _setLabelsCache(data) {
+        if (!Array.isArray(data)) return;
+        this.labelsCache = data;
+        this._labelsById = new Map();
+        this._labelsByCode = new Map();
+        for (let i = 0; i < data.length; i++) {
+            const l = data[i];
+            if (!l) continue;
+            if (l.id !== undefined && l.id !== null) {
+                this._labelsById.set(String(l.id), l);
+            }
+            if (l.code) {
+                this._labelsByCode.set(String(l.code).toLowerCase(), l);
+            }
+        }
+    },
+
+    _upsertLabelCache(label) {
+        if (!label) return;
+        if (!this.labelsCache) {
+            this._setLabelsCache([label]);
+            return;
+        }
+        const idStr = label.id !== undefined && label.id !== null ? String(label.id) : null;
+        if (idStr && this._labelsById.has(idStr)) {
+            const existing = this._labelsById.get(idStr);
+            if (existing && existing.code) {
+                this._labelsByCode.delete(String(existing.code).toLowerCase());
+            }
+            Object.assign(existing, label);
+            if (existing.code) {
+                this._labelsByCode.set(String(existing.code).toLowerCase(), existing);
+            }
+        } else {
+            this.labelsCache.push(label);
+            if (idStr) this._labelsById.set(idStr, label);
+            if (label.code) this._labelsByCode.set(String(label.code).toLowerCase(), label);
+        }
+    },
+
+    _lookupCache(code) {
+        if (!this.labelsCache && typeof montagem !== 'undefined' && Array.isArray(montagem.labelsCache)) {
+            this._setLabelsCache(montagem.labelsCache);
+        }
+        if (!this.labelsCache) return null;
+        const searchCode = String(code).toLowerCase();
+        let found = this._labelsByCode.get(searchCode) || this._labelsById.get(searchCode);
+        if (!found) {
+            const idMatch = String(code).match(/^(\d+)[uU]/);
+            if (idMatch) {
+                found = this._labelsById.get(idMatch[1]) || null;
+            }
+        }
+        return found || null;
+    },
+
+    _prefetchLabels() {
+        if (this._prefetchPromise) return this._prefetchPromise;
+        this._prefetchPromise = app.apiRequest('/api/labels?view=montagem')
+            .then(res => res.ok ? res.json() : null)
+            .then(data => {
+                if (data) this._setLabelsCache(data);
+                return data;
+            })
+            .catch(e => console.error('Erro no prefetch de etiquetas para desmontagem:', e))
+            .finally(() => {
+                this._prefetchPromise = null;
+            });
+        return this._prefetchPromise;
+    },
 
     init() {
+        this._prefetchLabels();
         if (!this.initialized) {
             this.initialized = true;
             return this.applyPresetFilter();
@@ -1346,6 +1424,15 @@ const desmontagem = {
 
     initScanner() {
         this.isScanning = true;
+        this._prefetchLabels();
+        // Semear cache imediato com etiquetas já enriquecidas das montagens carregadas
+        if (Array.isArray(this.loadedAssemblies)) {
+            this.loadedAssemblies.forEach(a => {
+                if (Array.isArray(a.scanned_labels_data)) {
+                    a.scanned_labels_data.forEach(lbl => this._upsertLabelCache(lbl));
+                }
+            });
+        }
         const input = document.getElementById('desmontagemScannerInput');
         if (input) {
             input.value = '';
@@ -1370,6 +1457,18 @@ const desmontagem = {
                     this._firstKeyTime = now;
                     this._keyCount = 0;
                 }
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (this._scanTimeout) clearTimeout(this._scanTimeout);
+                    const text = input.value.trim();
+                    input.value = '';
+                    if (text) {
+                        const timeElapsed = now - (this._firstKeyTime || 0);
+                        const isQR = (this._keyCount >= 5 && timeElapsed < 250);
+                        this.onScanSuccess(text, isQR);
+                    }
+                    return;
+                }
                 this._keyCount++;
             };
 
@@ -1377,12 +1476,12 @@ const desmontagem = {
                 if (e.key === 'Enter') {
                     if (this._scanTimeout) clearTimeout(this._scanTimeout);
                     const text = input.value.trim();
+                    input.value = '';
                     if (text) {
                         const timeElapsed = Date.now() - (this._firstKeyTime || 0);
                         const isQR = (this._keyCount >= 5 && timeElapsed < 250);
                         this.onScanSuccess(text, isQR);
                     }
-                    input.value = '';
                 }
             };
 
@@ -1402,7 +1501,7 @@ const desmontagem = {
     async onScanSuccess(decodedText, isQR = false) {
         if (!this.isScanning) return;
 
-        let actuallyScanned = false;
+        let actuallyScanned = isQR;
         let finalCode = decodedText.trim();
         if (decodedText.includes(',')) {
             actuallyScanned = true;
@@ -1413,9 +1512,10 @@ const desmontagem = {
         const rawCodes = [finalCode];
 
         for (const code of rawCodes) {
-            const isQR = actuallyScanned;
+            const isQRScan = actuallyScanned;
+            const searchCode = code.toLowerCase();
             // Evitar duplicados
-            if (this.scannedLabels.some(l => String(l.code).toLowerCase() === code.toLowerCase() || String(l.id) === code)) {
+            if (this.scannedLabels.some(l => String(l.code).toLowerCase() === searchCode || String(l.id) === code)) {
                 if (rawCodes.length === 1) {
                     this.playWarningBeep();
                     this.showErrorPopup(`A etiqueta já foi lida nesta desmontagem!`);
@@ -1424,43 +1524,38 @@ const desmontagem = {
             }
 
             try {
-                const searchCode = code.toLowerCase();
-                let matchedLabel = null;
-                const isNumeric = /^\d+$/.test(code);
-                
-                // Tentar por ID primeiro se for número (muito rápido)
-                if (isNumeric) {
-                    try {
-                        const res = await app.apiRequest(`/api/labels?ids=${code}&view=desmontagem`);
-                        if (res.ok) {
-                            const data = await res.json();
-                            if (data && data.length > 0) matchedLabel = data[0];
-                        }
-                    } catch(e) {}
-                }
-                
-                // Se não encontrou por ID, tentar por código exato
-                if (!matchedLabel) {
-                    try {
-                        const res = await app.apiRequest(`/api/labels?exact_code=${encodeURIComponent(code)}&view=desmontagem`);
-                        if (res.ok) {
-                            const data = await res.json();
-                            if (data && data.length > 0) matchedLabel = data[0];
-                        }
-                    } catch(e) {}
-                }
+                let matchedLabel = this._lookupCache(code);
+                let matchedFromCache = !!matchedLabel;
 
-                // Fallback: código impresso na etiqueta no formato "{ID}U{USER}{TIMESTAMP}"
                 if (!matchedLabel) {
-                    const idPrefixMatch = code.match(/^(\d+)[uU]/);
-                    if (idPrefixMatch) {
+                    const isNumeric = /^\d+$/.test(code);
+                    const idPrefixMatch = !isNumeric ? code.match(/^(\d+)[uU]/) : null;
+                    const targetId = isNumeric ? code : (idPrefixMatch ? idPrefixMatch[1] : null);
+                    
+                    // Tentar por ID primeiro (funciona em 1 único request para número puro e para "{ID}U{USER}{TIMESTAMP}", inclusive recicladas)
+                    if (targetId) {
                         try {
-                            const res = await app.apiRequest(`/api/labels?ids=${idPrefixMatch[1]}&view=desmontagem`);
+                            const res = await app.apiRequest(`/api/labels?ids=${targetId}&view=desmontagem`);
                             if (res.ok) {
                                 const data = await res.json();
                                 if (data && data.length > 0) matchedLabel = data[0];
                             }
                         } catch(e) {}
+                    }
+                    
+                    // Se não encontrou por ID, tentar por código exato
+                    if (!matchedLabel) {
+                        try {
+                            const res = await app.apiRequest(`/api/labels?exact_code=${encodeURIComponent(code)}&view=desmontagem`);
+                            if (res.ok) {
+                                const data = await res.json();
+                                if (data && data.length > 0) matchedLabel = data[0];
+                            }
+                        } catch(e) {}
+                    }
+
+                    if (matchedLabel) {
+                        this._upsertLabelCache(matchedLabel);
                     }
                 }
                 
@@ -1516,6 +1611,25 @@ const desmontagem = {
                             }
                         }
 
+                        if (!foiMontada && matchedFromCache) {
+                            // Caso a etiqueta tenha sido criada/atualizada após o prefetch, reconsultar o backend
+                            try {
+                                const freshRes = await app.apiRequest(`/api/labels?ids=${encodeURIComponent(matchedLabel.id)}&view=desmontagem`);
+                                if (freshRes.ok) {
+                                    const freshData = await freshRes.json();
+                                    if (Array.isArray(freshData) && freshData.length > 0) {
+                                        matchedLabel = freshData[0];
+                                        this._upsertLabelCache(matchedLabel);
+                                        if (this.eventId && matchedLabel.event_id && String(matchedLabel.event_id) === String(this.eventId)) {
+                                            foiMontada = true;
+                                        } else if (!this.eventId && !matchedLabel.event_id && matchedLabel.event_name && matchedLabel.event_name.trim().toLowerCase() === normalizedTargetName) {
+                                            foiMontada = true;
+                                        }
+                                    }
+                                }
+                            } catch (e) {}
+                        }
+
                         if (!foiMontada) {
                             // Cache de montagens pode estar desatualizado (montagem editada após abrir a desmontagem):
                             // reconsultar o backend antes de rejeitar a etiqueta
@@ -1549,12 +1663,11 @@ const desmontagem = {
                                 this.showErrorPopup(`A etiqueta #${this._esc(matchedLabel.id)} NÃO consta como montada para o evento "${this._esc(this.eventName)}". Verifique se é a etiqueta correta.`);
                             }
                         } else {
+                            const scannedCopy = { ...matchedLabel, scanned_at: new Date(), scannedByQR: isQRScan };
+                            this.scannedLabels.unshift(scannedCopy);
+                            this.totalValue += dashboard.getLabelValue(scannedCopy.note_type);
+                            this.showBlockPopup(scannedCopy);
                             this.playBeep();
-                            matchedLabel.scanned_at = new Date();
-                            matchedLabel.scannedByQR = isQR;
-                            this.scannedLabels.unshift(matchedLabel);
-                            this.showBlockPopup(matchedLabel);
-                            this.totalValue += dashboard.getLabelValue(matchedLabel.note_type);
                             this.updateTable();
                         }
                     } else {
@@ -1569,29 +1682,34 @@ const desmontagem = {
         }
     },
 
-    // Síntese de voz
+    // Síntese de voz assíncrona (não bloqueia a pintura do popup na thread principal)
     speak(texto) {
-        try {
-            if (!window.speechSynthesis) return;
+        setTimeout(() => {
+            try {
+                if (!window.speechSynthesis) return;
 
-            // Cancelar fala anterior se ainda estiver falando
-            window.speechSynthesis.cancel();
+                // Cancelar fala anterior se ainda estiver falando
+                window.speechSynthesis.cancel();
 
-            const utterance = new SpeechSynthesisUtterance(texto);
-            utterance.lang = 'pt-BR';
-            utterance.rate = 1.2; // um pouco mais rápido para não atrasar
-            utterance.pitch = 1.0;
-            utterance.volume = 1.0;
+                const utterance = new SpeechSynthesisUtterance(texto);
+                utterance.lang = 'pt-BR';
+                utterance.rate = 1.2; // um pouco mais rápido para não atrasar
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
 
-            // Tentar usar voz em português se disponível
-            const voices = window.speechSynthesis.getVoices();
-            const ptVoice = voices.find(v => v.lang.startsWith('pt')) || null;
-            if (ptVoice) utterance.voice = ptVoice;
+                if (!this._ptVoice) {
+                    const voices = window.speechSynthesis.getVoices();
+                    if (voices && voices.length > 0) {
+                        this._ptVoice = voices.find(v => v.lang && v.lang.startsWith('pt')) || null;
+                    }
+                }
+                if (this._ptVoice) utterance.voice = this._ptVoice;
 
-            window.speechSynthesis.speak(utterance);
-        } catch (e) {
-            console.error('Erro na síntese de voz:', e);
-        }
+                window.speechSynthesis.speak(utterance);
+            } catch (e) {
+                console.error('Erro na síntese de voz:', e);
+            }
+        }, 0);
     },
 
     showBlockPopup(matchedLabel) {
@@ -1651,14 +1769,14 @@ const desmontagem = {
         
         container.appendChild(popup);
         
-        // Falar o tipo
-        this.speak(noteType);
-        
-        // Forçar reflow para ativar a transição
+        // Forçar reflow para ativar a transição imediatamente antes da fala
         void popup.offsetWidth;
         
         popup.style.opacity = '1';
         popup.style.transform = 'translateY(0) scale(1)';
+
+        // Falar o tipo de forma não-bloqueante
+        this.speak(noteType);
         
         setTimeout(() => {
             popup.style.opacity = '0';
@@ -1670,11 +1788,22 @@ const desmontagem = {
         }, 10000); // 10s as recently updated
     },
 
+    _getAudioContext() {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return null;
+        if (!this._audioCtx || this._audioCtx.state === 'closed') {
+            this._audioCtx = new AudioContext();
+        }
+        if (this._audioCtx.state === 'suspended') {
+            this._audioCtx.resume().catch(() => {});
+        }
+        return this._audioCtx;
+    },
+
     playBeep() {
         try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
+            const ctx = this._getAudioContext();
+            if (!ctx) return;
             const osc = ctx.createOscillator();
             const gainNode = ctx.createGain();
             
@@ -1696,9 +1825,8 @@ const desmontagem = {
 
     playWarningBeep() {
         try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
+            const ctx = this._getAudioContext();
+            if (!ctx) return;
             
             const playTone = (time, freq, duration, type = 'triangle') => {
                 const osc = ctx.createOscillator();
@@ -1727,9 +1855,8 @@ const desmontagem = {
 
     playErrorBeep() {
         try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
+            const ctx = this._getAudioContext();
+            if (!ctx) return;
             
             const playTone = (time, freq, duration) => {
                 const osc = ctx.createOscillator();

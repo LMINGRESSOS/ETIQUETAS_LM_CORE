@@ -68,8 +68,16 @@ router.use(authService.authMiddleware.bind(authService));
 router.get('/', async (req, res) => {
     try {
         const { note_type, start_date, end_date, created_by, show_deleted, view, source, status } = req.query;
+        const isScannerLookup = (view === 'montagem') || (view === 'desmontagem' && (req.query.ids || req.query.exact_code));
         // LEFT JOIN em users: com JOIN interno, etiquetas de usuários ausentes do cache de users (30 min) sumiam da listagem
-        let sql = `
+        // Para o scanner (view=montagem ou lookup direto na desmontagem), projetar apenas campos essenciais sem JOIN em users
+        let sql = isScannerLookup
+            ? `
+      SELECT l.id, l.code, l.note_type, l.status, l.event_id, l.event_name, l.deleted_at, l.generation_datetime, l.created_at
+      FROM labels l
+      WHERE 1=1
+    `
+            : `
       SELECT l.*, u.username as created_by_username,
              du.username as deleted_by_username
       FROM labels l 
@@ -198,13 +206,15 @@ router.get('/', async (req, res) => {
         }
         // Quando há filtro de data, ordenar por generation_datetime para que etiquetas
         // recicladas (created_at antigo mas generation_datetime novo) apareçam corretamente
-        if ((start_date || end_date) && !req.query.search) {
-            sql += ' ORDER BY l.generation_datetime DESC';
-        } else {
-            sql += ' ORDER BY l.created_at DESC';
+        if (!isScannerLookup && !req.query.ids && !req.query.exact_code) {
+            if ((start_date || end_date) && !req.query.search) {
+                sql += ' ORDER BY l.generation_datetime DESC';
+            } else {
+                sql += ' ORDER BY l.created_at DESC';
+            }
         }
 
-        if (!req.query.ids && !start_date && !end_date && !req.query.search) {
+        if (!isScannerLookup && !req.query.ids && !req.query.exact_code && !start_date && !end_date && !req.query.search) {
             sql += ' LIMIT 250';
         }
 
@@ -214,7 +224,7 @@ router.get('/', async (req, res) => {
             labels = labels.filter(l => postFilters.every(f => f(l)));
         }
         
-        if (view === 'desmontagem') {
+        if (view === 'desmontagem' && (start_date || end_date)) {
             const uniqueEventIds = [...new Set(labels.map(l => l.event_id).filter(Boolean))];
             const uniqueEventNames = [...new Set(labels.filter(l => !l.event_id && l.event_name).map(l => l.event_name))];
             

@@ -19,6 +19,79 @@ const montagem = {
     initialized: false,
     photosCache: {},  // { assemblyId: [photos] }
     labelsCache: null, // Cache para acelerar a leitura (0ms delay)
+    _labelsById: new Map(),
+    _labelsByCode: new Map(),
+    _prefetchPromise: null,
+    _audioCtx: null,
+    _ptVoice: undefined,
+
+    _setLabelsCache(data) {
+        if (!Array.isArray(data)) return;
+        this.labelsCache = data;
+        this._labelsById = new Map();
+        this._labelsByCode = new Map();
+        for (let i = 0; i < data.length; i++) {
+            const l = data[i];
+            if (!l) continue;
+            if (l.id !== undefined && l.id !== null) {
+                this._labelsById.set(String(l.id), l);
+            }
+            if (l.code) {
+                this._labelsByCode.set(String(l.code).toLowerCase(), l);
+            }
+        }
+    },
+
+    _upsertLabelCache(label) {
+        if (!label) return;
+        if (!this.labelsCache) {
+            this._setLabelsCache([label]);
+            return;
+        }
+        const idStr = label.id !== undefined && label.id !== null ? String(label.id) : null;
+        if (idStr && this._labelsById.has(idStr)) {
+            const existing = this._labelsById.get(idStr);
+            if (existing && existing.code) {
+                this._labelsByCode.delete(String(existing.code).toLowerCase());
+            }
+            Object.assign(existing, label);
+            if (existing.code) {
+                this._labelsByCode.set(String(existing.code).toLowerCase(), existing);
+            }
+        } else {
+            this.labelsCache.push(label);
+            if (idStr) this._labelsById.set(idStr, label);
+            if (label.code) this._labelsByCode.set(String(label.code).toLowerCase(), label);
+        }
+    },
+
+    _lookupCache(code) {
+        if (!this.labelsCache) return null;
+        const searchCode = String(code).toLowerCase();
+        let found = this._labelsByCode.get(searchCode) || this._labelsById.get(searchCode);
+        if (!found) {
+            const idMatch = String(code).match(/^(\d+)[uU]/);
+            if (idMatch) {
+                found = this._labelsById.get(idMatch[1]) || null;
+            }
+        }
+        return found || null;
+    },
+
+    _prefetchLabels() {
+        if (this._prefetchPromise) return this._prefetchPromise;
+        this._prefetchPromise = app.apiRequest('/api/labels?view=montagem')
+            .then(res => res.ok ? res.json() : null)
+            .then(data => {
+                if (data) this._setLabelsCache(data);
+                return data;
+            })
+            .catch(e => console.error('Erro no prefetch de etiquetas para montagem:', e))
+            .finally(() => {
+                this._prefetchPromise = null;
+            });
+        return this._prefetchPromise;
+    },
 
     init() {
         if (this.isScanning) {
@@ -31,14 +104,8 @@ const montagem = {
             return; // Já está na tela de escaneamento, não precisa carregar o histórico
         }
 
-        // Fazer prefetch das etiquetas disponíveis em background para zerar a latência do scanner
-        // Sempre recarregar para garantir status atualizado (evita cache stale com status 'montada' antigo)
-        app.apiRequest('/api/labels?view=montagem')
-            .then(res => res.ok ? res.json() : null)
-            .then(data => {
-                if (data) this.labelsCache = data;
-            })
-            .catch(e => console.error('Erro no prefetch de etiquetas para montagem:', e));
+        // Fazer prefetch completo das etiquetas em background para zerar a latência do scanner (0ms O(1))
+        this._prefetchLabels();
 
         if (!this.initialized) {
             this.initialized = true;
@@ -1578,6 +1645,8 @@ const montagem = {
 
     initScanner() {
         this.isScanning = true;
+        // Garantir que o cache completo de etiquetas esteja carregado/atualizado em background
+        this._prefetchLabels();
         const input = document.getElementById('montagemScannerInput');
         if (input) {
             input.value = '';
@@ -1634,6 +1703,18 @@ const montagem = {
                     this._firstKeyTime = now;
                     this._keyCount = 0;
                 }
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (this._scanTimeout) clearTimeout(this._scanTimeout);
+                    const text = input.value.trim();
+                    input.value = '';
+                    if (text) {
+                        const timeElapsed = now - (this._firstKeyTime || 0);
+                        const isQR = (this._keyCount >= 5 && timeElapsed < 250);
+                        this.onScanSuccess(text, isQR);
+                    }
+                    return;
+                }
                 this._keyCount++;
             };
 
@@ -1641,13 +1722,13 @@ const montagem = {
                 if (e.key === 'Enter') {
                     if (this._scanTimeout) clearTimeout(this._scanTimeout);
                     const text = input.value.trim();
+                    input.value = '';
                     if (text) {
                         const timeElapsed = Date.now() - (this._firstKeyTime || 0);
                         // Se o texto tiver pelo menos 5 chars e foi digitado muito rápido (ex: < 100ms), é scanner
                         const isQR = (this._keyCount >= 5 && timeElapsed < 250);
                         this.onScanSuccess(text, isQR);
                     }
-                    input.value = '';
                 }
             };
 
@@ -1680,8 +1761,9 @@ const montagem = {
 
         for (const code of rawCodes) {
             isQR = actuallyScanned;
+            const searchCode = code.toLowerCase();
             // Evitar multiplas requisições para o mesmo código rápido demais
-            if (this.scannedLabels.some(l => String(l.code).toLowerCase() === code.toLowerCase() || String(l.id) === code)) {
+            if (this.scannedLabels.some(l => String(l.code).toLowerCase() === searchCode || String(l.id) === code)) {
                 if (rawCodes.length === 1) {
                     this.playWarningBeep();
                     this.showErrorPopup(`A etiqueta já foi lida nesta montagem!`);
@@ -1690,36 +1772,25 @@ const montagem = {
             }
 
             try {
-                const searchCode = code.toLowerCase();
                 let matchedLabel = null;
                 let matchedFromCache = false;
 
-                // 1. Tentar encontrar no cache primeiro (sem latência de rede)
+                // 1. Tentar encontrar no cache O(1) primeiro (0ms de latência)
                 if (this.labelsCache) {
-                    matchedLabel = this.labelsCache.find(l => 
-                        (l.code && String(l.code).toLowerCase() === searchCode) || 
-                        String(l.id) === searchCode
-                    );
-                    // Se não encontrou pelo código exato, extrair o ID do formato "1791U..." 
-                    // (código antigo pode diferir após reciclagem, mas o ID permanece)
-                    if (!matchedLabel) {
-                        const idMatch = code.match(/^(\d+)[uU]/);
-                        if (idMatch) {
-                            const extractedId = idMatch[1];
-                            matchedLabel = this.labelsCache.find(l => String(l.id) === extractedId);
-                        }
-                    }
+                    matchedLabel = this._lookupCache(code);
                     if (matchedLabel) matchedFromCache = true;
                 }
 
-                // 2. Se não encontrou no cache, busca no backend
+                // 2. Se não encontrou no cache, busca no backend priorizando lookup indexado por ID
                 if (!matchedLabel) {
                     const isNumeric = /^\d+$/.test(code);
+                    const idMatch = !isNumeric ? code.match(/^(\d+)[uU]/) : null;
+                    const targetId = isNumeric ? code : (idMatch ? idMatch[1] : null);
                     
-                    // Tentar por ID primeiro se for número (muito rápido)
-                    if (isNumeric) {
+                    // Tentar por ID primeiro (funciona em 1 único request tanto para número puro quanto para formato "1791U...", inclusive recicladas)
+                    if (targetId) {
                         try {
-                            const res = await app.apiRequest(`/api/labels?ids=${code}&view=montagem`);
+                            const res = await app.apiRequest(`/api/labels?ids=${targetId}&view=montagem`);
                             if (res.ok) {
                                 const data = await res.json();
                                 if (data && data.length > 0) matchedLabel = data[0];
@@ -1737,24 +1808,10 @@ const montagem = {
                             }
                         } catch(e) {}
                     }
-
-                    // Se não encontrou, extrair ID do formato "1791U..." (etiqueta reciclada com código antigo)
-                    if (!matchedLabel) {
-                        const idMatch = code.match(/^(\d+)[uU]/);
-                        if (idMatch) {
-                            try {
-                                const res = await app.apiRequest(`/api/labels?ids=${idMatch[1]}&view=montagem`);
-                                if (res.ok) {
-                                    const data = await res.json();
-                                    if (data && data.length > 0) matchedLabel = data[0];
-                                }
-                            } catch(e) {}
-                        }
-                    }
                     
-                    // Adicionar ao cache para próximas leituras
-                    if (matchedLabel && this.labelsCache) {
-                        this.labelsCache.push(matchedLabel);
+                    // Adicionar ao cache O(1) para próximas leituras
+                    if (matchedLabel) {
+                        this._upsertLabelCache(matchedLabel);
                     }
                 }
 
@@ -1768,10 +1825,7 @@ const montagem = {
                             const data = await res.json();
                             if (Array.isArray(data) && data.length > 0) {
                                 const fresh = data[0];
-                                if (this.labelsCache) {
-                                    const idx = this.labelsCache.findIndex(l => String(l.id) === String(fresh.id));
-                                    if (idx > -1) this.labelsCache[idx] = fresh;
-                                }
+                                this._upsertLabelCache(fresh);
                                 matchedLabel = fresh;
                             }
                         }
@@ -1790,8 +1844,6 @@ const montagem = {
                             this.showErrorPopup(`Etiqueta #${matchedLabel.id} já montada em outro troco!`);
                         }
                     } else {
-                        this.playTypeBeep(matchedLabel.note_type);
-                        
                         // Assinalar a etiqueta à caixa atualmente aberta
                         // Fazer uma cópia para não alterar o cache original
                         const newLabel = { ...matchedLabel };
@@ -1800,9 +1852,12 @@ const montagem = {
                         newLabel.scannedAt = new Date().toLocaleString('pt-BR');
                         
                         this.scannedLabels.unshift(newLabel);
-                        this.showBlockPopup(newLabel);
                         const valor = dashboard.getLabelValue(newLabel.note_type);
                         this.totalValue += valor;
+
+                        // Exibir o popup IMEDIATAMENTE antes da síntese de voz e da reconstrução da tabela
+                        this.showBlockPopup(newLabel);
+                        this.playTypeBeep(matchedLabel.note_type);
                         this.updateTable();
                         setTimeout(() => this.checkMetaAfterScan(newLabel.note_type), 1500);
                     }
@@ -1963,11 +2018,22 @@ const montagem = {
         }, 5000);
     },
 
+    _getAudioContext() {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return null;
+        if (!this._audioCtx || this._audioCtx.state === 'closed') {
+            this._audioCtx = new AudioContext();
+        }
+        if (this._audioCtx.state === 'suspended') {
+            this._audioCtx.resume().catch(() => {});
+        }
+        return this._audioCtx;
+    },
+
     playBeep() {
         try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
+            const ctx = this._getAudioContext();
+            if (!ctx) return;
             const osc = ctx.createOscillator();
             const gainNode = ctx.createGain();
             
@@ -2011,39 +2077,44 @@ const montagem = {
         this.speak(texto);
     },
 
-    // Síntese de voz
+    // Síntese de voz assíncrona (não bloqueia a pintura do popup na thread principal)
     speak(texto) {
-        try {
-            if (!window.speechSynthesis) {
+        setTimeout(() => {
+            try {
+                if (!window.speechSynthesis) {
+                    this.playBeep();
+                    return;
+                }
+
+                // Cancelar fala anterior se ainda estiver falando
+                window.speechSynthesis.cancel();
+
+                const utterance = new SpeechSynthesisUtterance(texto);
+                utterance.lang = 'pt-BR';
+                utterance.rate = 1.2; // um pouco mais rápido para não atrasar
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
+
+                // Usar voz em português em cache para evitar getVoices() repetido a cada leitura
+                if (!this._ptVoice) {
+                    const voices = window.speechSynthesis.getVoices();
+                    if (voices && voices.length > 0) {
+                        this._ptVoice = voices.find(v => v.lang && v.lang.startsWith('pt')) || null;
+                    }
+                }
+                if (this._ptVoice) utterance.voice = this._ptVoice;
+
+                window.speechSynthesis.speak(utterance);
+            } catch (e) {
                 this.playBeep();
-                return;
             }
-
-            // Cancelar fala anterior se ainda estiver falando
-            window.speechSynthesis.cancel();
-
-            const utterance = new SpeechSynthesisUtterance(texto);
-            utterance.lang = 'pt-BR';
-            utterance.rate = 1.2; // um pouco mais rápido para não atrasar
-            utterance.pitch = 1.0;
-            utterance.volume = 1.0;
-
-            // Tentar usar voz em português se disponível
-            const voices = window.speechSynthesis.getVoices();
-            const ptVoice = voices.find(v => v.lang.startsWith('pt')) || null;
-            if (ptVoice) utterance.voice = ptVoice;
-
-            window.speechSynthesis.speak(utterance);
-        } catch (e) {
-            this.playBeep();
-        }
+        }, 0);
     },
 
     playWarningBeep() {
         try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
+            const ctx = this._getAudioContext();
+            if (!ctx) return;
             
             const playTone = (time, freq, duration) => {
                 const osc = ctx.createOscillator();
@@ -2073,9 +2144,8 @@ const montagem = {
     // Som distinto para etiqueta já montada em outro troco — tom grave pulsante (buzz)
     playMontadaBeep() {
         try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
+            const ctx = this._getAudioContext();
+            if (!ctx) return;
             
             const playTone = (time, freq, duration, type = 'square') => {
                 const osc = ctx.createOscillator();
@@ -2105,9 +2175,8 @@ const montagem = {
 
     playErrorBeep() {
         try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
+            const ctx = this._getAudioContext();
+            if (!ctx) return;
             
             const playTone = (time, freq, duration) => {
                 const osc = ctx.createOscillator();
@@ -2135,9 +2204,8 @@ const montagem = {
 
     playSuccessBeep() {
         try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return;
-            const ctx = new AudioContext();
+            const ctx = this._getAudioContext();
+            if (!ctx) return;
             
             const playTone = (time, freq, duration, type = 'sine') => {
                 const osc = ctx.createOscillator();
