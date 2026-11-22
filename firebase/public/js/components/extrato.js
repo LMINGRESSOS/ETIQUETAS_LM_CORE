@@ -1129,6 +1129,68 @@ window.extrato = {
         }
     },
 
+    formatNumberBr(num) {
+        const n = Number(num);
+        if (!Number.isFinite(n) || n <= 0) return '';
+        return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    },
+
+    parseAmountValue(str) {
+        if (str === null || str === undefined) return NaN;
+        const raw = String(str).trim();
+        if (!raw) return NaN;
+        const cleaned = raw.replace(/[^\d.,]/g, '');
+        if (!cleaned) return NaN;
+        if (cleaned.includes(',')) {
+            return parseFloat(cleaned.replace(/\./g, '').replace(',', '.'));
+        }
+        return parseFloat(cleaned.replace(/\./g, ''));
+    },
+
+    formatAmountInput(el) {
+        if (!el) return;
+        const prevVal = el.value;
+        const cursor = el.selectionStart != null ? el.selectionStart : prevVal.length;
+
+        let sigBeforeCursor = 0;
+        for (let i = 0; i < cursor; i++) {
+            if (/[\d,]/.test(prevVal[i])) sigBeforeCursor++;
+        }
+
+        const raw = prevVal.replace(/[^\d,]/g, '');
+        const commaIdx = raw.indexOf(',');
+        let intPart = commaIdx >= 0 ? raw.slice(0, commaIdx) : raw;
+        const decPart = commaIdx >= 0 ? raw.slice(commaIdx + 1).replace(/,/g, '').slice(0, 2) : null;
+
+        intPart = intPart.replace(/^0+(?=\d)/, '');
+        if (intPart === '' && decPart !== null) {
+            intPart = '0';
+        }
+
+        const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        const nextVal = decPart !== null ? `${formattedInt},${decPart}` : formattedInt;
+
+        el.value = nextVal;
+
+        if (typeof el.setSelectionRange === 'function') {
+            let newPos = 0;
+            let seenSig = 0;
+            while (newPos < nextVal.length && seenSig < sigBeforeCursor) {
+                if (/[\d,]/.test(nextVal[newPos])) seenSig++;
+                newPos++;
+            }
+            el.setSelectionRange(newPos, newPos);
+        }
+    },
+
+    finalizeAmountInput(el) {
+        if (!el || !el.value.trim()) return;
+        const parsed = this.parseAmountValue(el.value);
+        if (Number.isFinite(parsed) && parsed > 0) {
+            el.value = this.formatNumberBr(parsed);
+        }
+    },
+
     _openModal(item, defaultRecurrence = 'unica', recurrenceRule = null) {
         const existing = document.getElementById('extratoModal');
         if (existing) existing.remove();
@@ -1185,7 +1247,7 @@ window.extrato = {
 
                     <div class="input-group" style="margin-bottom: 1.5rem;">
                         <label style="display: block; margin-bottom: 0.45rem; color: var(--text-secondary);">Valor (R$)</label>
-                        <input type="number" id="extratoNewAmount" step="0.01" min="0.01" class="form-control" placeholder="0,00" style="${inputStyle}">
+                        <input type="text" inputmode="decimal" id="extratoNewAmount" class="form-control" placeholder="0,00" autocomplete="off" oninput="extrato.formatAmountInput(this)" onblur="extrato.finalizeAmountInput(this)" style="${inputStyle}">
                     </div>
 
                     <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
@@ -1201,13 +1263,13 @@ window.extrato = {
             document.getElementById('extratoNewType').value = item.type || 'saida';
             document.getElementById('extratoNewDate').value = item.date || '';
             document.getElementById('extratoNewDesc').value = item.description || '';
-            document.getElementById('extratoNewAmount').value = parseFloat(item.amount) || '';
+            document.getElementById('extratoNewAmount').value = this.formatNumberBr(parseFloat(item.amount));
         } else if (isEditRec) {
             document.getElementById('extratoNewType').value = recurrenceRule.type || 'saida';
             document.getElementById('extratoNewRecurrence').value = 'fixa';
             document.getElementById('extratoNewDate').value = recurrenceRule.next_due_date || '';
             document.getElementById('extratoNewDesc').value = recurrenceRule.description || '';
-            document.getElementById('extratoNewAmount').value = parseFloat(recurrenceRule.amount) || '';
+            document.getElementById('extratoNewAmount').value = this.formatNumberBr(parseFloat(recurrenceRule.amount));
         } else {
             document.getElementById('extratoNewType').value = defaultRecurrence === 'fixa' ? 'saida' : 'saida';
             document.getElementById('extratoNewRecurrence').value = defaultRecurrence || 'unica';
@@ -1230,7 +1292,7 @@ window.extrato = {
         const type = document.getElementById('extratoNewType').value;
         const date = document.getElementById('extratoNewDate').value;
         const description = document.getElementById('extratoNewDesc').value.trim();
-        const amountRaw = parseFloat(document.getElementById('extratoNewAmount').value);
+        const amountRaw = this.parseAmountValue(document.getElementById('extratoNewAmount').value);
         const recurrence = document.getElementById('extratoNewRecurrence') ? document.getElementById('extratoNewRecurrence').value : 'unica';
         const installments = document.getElementById('extratoNewInstallments') ? document.getElementById('extratoNewInstallments').value : 1;
 
