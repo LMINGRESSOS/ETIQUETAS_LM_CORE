@@ -1153,6 +1153,8 @@
                 <option value="todos" selected>Todos</option>
                 <option value="positivos">Sobras (+)</option>
                 <option value="negativos">Quebras (-)</option>
+                <option value="pagamento_equipe">Pagamento Equipe (👷)</option>
+                <option value="fechamento_negativo">Fechamento Negativo (📉)</option>
                 <option value="zero">Zerados (0)</option>
                 <option value="aguardando">Aguardando</option>
                 <option value="sem_montagem">Sem Montagem</option>
@@ -1176,6 +1178,12 @@
             </div>
             <div id="fluxoPill_negativos" onclick="fluxo.toggleQuickFilter('negativos')" style="background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; display: inline-flex; gap: 0.35rem; align-items: center;">
               <strong style="color: var(--error-color);">Quebras:</strong> <span id="fluxoCountQuebra" style="font-weight: bold;">0</span>
+            </div>
+            <div id="fluxoPill_pagamento_equipe" onclick="fluxo.toggleQuickFilter('pagamento_equipe')" style="display: none; background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; gap: 0.35rem; align-items: center;">
+              <strong style="color: #60a5fa;">👷 Pag. Equipe:</strong> <span id="fluxoCountPagEquipe" style="font-weight: bold;">0</span>
+            </div>
+            <div id="fluxoPill_fechamento_negativo" onclick="fluxo.toggleQuickFilter('fechamento_negativo')" style="display: none; background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; gap: 0.35rem; align-items: center;">
+              <strong style="color: #f59e0b;">📉 Fech. Negativo:</strong> <span id="fluxoCountFechNeg" style="font-weight: bold;">0</span>
             </div>
             <div id="fluxoPill_sem_montagem" onclick="fluxo.toggleQuickFilter('sem_montagem')" style="display: none; background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; gap: 0.35rem; align-items: center;">
               <strong style="color: var(--warning-color);">Sem Montagem:</strong> <span id="fluxoCountSemMontagem" style="font-weight: bold;">0</span>
@@ -1279,6 +1287,8 @@
                 <option value="saida">Apenas Saídas (-)</option>
                 <option value="saque_troco">Apenas Saques Troco (💵)</option>
                 <option value="deposito_bancario">Apenas Depósitos Bancários (🏦)</option>
+                <option value="pagamento_equipe">Apenas Pagamento Equipe — Fluxo (👷)</option>
+                <option value="fechamento_negativo">Apenas Fechamento Negativo — Fluxo (📉)</option>
               </select>
             </div>
             <div class="input-group" style="flex: 1; min-width: 220px;">
@@ -2056,7 +2066,7 @@
   <script src="/js/components/login.js?v=20261120_1010"></script>
   <script src="/js/components/dashboard.js?v=20261120_1010"></script>
   <script src="/js/components/labelEditor.js?v=20261120_1010"></script>
-  <script src="/js/components/desmontagem.js?v=20261122_1831"></script>
+  <script src="/js/components/desmontagem.js?v=20261122_1905"></script>
   <script src="/js/components/montagem.js?v=20261120_1057"></script>
   <script src="/js/components/userManagement.js?v=20261120_1010"></script>
   <script src="/js/components/auditLogs.js?v=20261120_1010"></script>
@@ -2064,9 +2074,9 @@
   <script src="/js/components/blocagem.js?v=20261120_1010"></script>
   <script src="/js/components/etiqueta.js?v=20261122_1545"></script>
   <script src="/js/components/mainDashboard.js?v=20261120_1010"></script>
-  <script src="/js/components/fluxo.js?v=20261122_1128"></script>
+  <script src="/js/components/fluxo.js?v=20261122_1905"></script>
   <script src="/js/components/fluxoData.js?v=20261120_1010"></script>
-  <script src="/js/components/extrato.js?v=20261122_1846"></script>
+  <script src="/js/components/extrato.js?v=20261122_1905"></script>
   <script src="/js/components/calculoTroco.js?v=20261120_1010"></script>
   <script src="/js/components/clientes.js?v=20261120_1010"></script>
   <script src="/js/components/b2b.js?v=20261120_1010"></script>

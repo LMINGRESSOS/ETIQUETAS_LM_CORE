@@ -162,7 +162,7 @@ router.post('/auto-close-partials', async (req, res) => {
 // Salvar uma desmontagem
 router.post('/', async (req, res) => {
     try {
-        const { event_id, event_name, total_value, loose_change, justification, is_total, manager_ids, breakage_value, within_tolerance } = req.body;
+        const { event_id, event_name, total_value, loose_change, justification, is_total, manager_ids, breakage_value, within_tolerance, is_team_payment, is_negative_closing } = req.body;
         let { scanned_labels } = req.body;
 
         if (typeof scanned_labels === 'string') {
@@ -182,12 +182,12 @@ router.post('/', async (req, res) => {
         let existingRecord = null;
         if (event_id) {
             existingRecord = await db.get(
-                `SELECT id, event_id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_id = ? LIMIT 1`,
+                `SELECT id, event_id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification, is_team_payment, is_negative_closing FROM disassemblies WHERE event_id = ? LIMIT 1`,
                 [event_id]
             );
         } else {
             const candidates = await db.all(
-                `SELECT id, event_id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification FROM disassemblies WHERE event_name = ?`,
+                `SELECT id, event_id, total_value, loose_change, scanned_labels, is_total, manager_ids, justification, is_team_payment, is_negative_closing FROM disassemblies WHERE event_name = ?`,
                 [event_name]
             );
             existingRecord = candidates.find(c => !c.event_id && Number(c.is_total) !== 1) || null;
@@ -218,10 +218,16 @@ router.post('/', async (req, res) => {
             const newIsTotal = is_total ? 1 : (existingRecord.is_total || 0);
             const newManagerIdsJson = managerIdsJson || existingRecord.manager_ids || null;
             const newJustification = justification !== undefined ? justification : (existingRecord.justification || null);
+            const newTeamPayment = is_total
+                ? (is_team_payment ? 1 : 0)
+                : (existingRecord.is_team_payment ? 1 : 0);
+            const newNegClosing = is_total
+                ? (!is_team_payment && is_negative_closing ? 1 : 0)
+                : (existingRecord.is_negative_closing ? 1 : 0);
             
             await db.run(
-                `UPDATE disassemblies SET event_id = COALESCE(?, event_id), total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, breakage_value = COALESCE(?, breakage_value), within_tolerance = COALESCE(?, within_tolerance), created_at = CURRENT_TIMESTAMP, created_by = ? WHERE id = ?`,
-                [event_id || null, newTotalValue, newLooseChange, mergedLabelsJson, newJustification, newIsTotal, newManagerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id, existingRecord.id]
+                `UPDATE disassemblies SET event_id = COALESCE(?, event_id), total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, breakage_value = COALESCE(?, breakage_value), within_tolerance = COALESCE(?, within_tolerance), is_team_payment = ?, is_negative_closing = ?, created_at = CURRENT_TIMESTAMP, created_by = ? WHERE id = ?`,
+                [event_id || null, newTotalValue, newLooseChange, mergedLabelsJson, newJustification, newIsTotal, newManagerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, newTeamPayment, newNegClosing, req.user.id, existingRecord.id]
             );
             
             disassemblyId = existingRecord.id;
@@ -231,10 +237,12 @@ router.post('/', async (req, res) => {
                 [req.user.id, 'update', 'disassembly', disassemblyId, JSON.stringify({ event_name, added_total_value: total_value, added_label_count: newUniqueLabels.length })]
             );
         } else {
+            const insTeamPayment = is_total && is_team_payment ? 1 : 0;
+            const insNegClosing = is_total && !is_team_payment && is_negative_closing ? 1 : 0;
             const result = await db.run(
-                `INSERT INTO disassemblies (event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, breakage_value, within_tolerance, created_at, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
-                [event_id || null, event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id]
+                `INSERT INTO disassemblies (event_id, event_name, total_value, loose_change, scanned_labels, justification, is_total, manager_ids, breakage_value, within_tolerance, is_team_payment, is_negative_closing, created_at, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+                [event_id || null, event_name, parseFloat(total_value), looseChangeVal, scannedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, insTeamPayment, insNegClosing, req.user.id]
             );
 
             disassemblyId = result.id || result.lastID;
@@ -617,7 +625,7 @@ router.patch('/:id/complete', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const id = req.params.id;
-        const { event_id, event_name, total_value, loose_change, justification, is_total, manager_ids, breakage_value, within_tolerance } = req.body;
+        const { event_id, event_name, total_value, loose_change, justification, is_total, manager_ids, breakage_value, within_tolerance, is_team_payment, is_negative_closing } = req.body;
         let { scanned_labels } = req.body;
 
         if (typeof scanned_labels === 'string') {
@@ -639,11 +647,14 @@ router.put('/:id', async (req, res) => {
         const newLooseChange = looseChangeVal;
         const managerIdsJson = manager_ids && manager_ids.length > 0 ? JSON.stringify(manager_ids) : null;
 
+        const updTeamPayment = is_total && is_team_payment ? 1 : 0;
+        const updNegClosing = is_total && !is_team_payment && is_negative_closing ? 1 : 0;
+
         await db.run(
             `UPDATE disassemblies 
-             SET event_id = COALESCE(?, event_id), event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, breakage_value = ?, within_tolerance = ?, created_by = ? 
+             SET event_id = COALESCE(?, event_id), event_name = ?, total_value = ?, loose_change = ?, scanned_labels = ?, justification = ?, is_total = ?, manager_ids = ?, breakage_value = ?, within_tolerance = ?, is_team_payment = ?, is_negative_closing = ?, created_by = ? 
              WHERE id = ?`,
-            [effectiveEventId, event_name, newTotalValue, newLooseChange, mergedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, req.user.id, id]
+            [effectiveEventId, event_name, newTotalValue, newLooseChange, mergedLabelsJson, justification || null, is_total ? 1 : 0, managerIdsJson, breakage_value != null ? breakage_value : null, within_tolerance != null ? (within_tolerance ? 1 : 0) : null, updTeamPayment, updNegClosing, req.user.id, id]
         );
 
         // Registrar log de auditoria

@@ -843,17 +843,44 @@ window.extrato = {
         return { montado, desmontado, diff, isSemMontagem, isAguardando };
     },
 
+    _getFluxoEventCategory(item) {
+        const { diff, isSemMontagem, isAguardando } = this._classifyFluxoItem(item);
+        if (!isSemMontagem && !isAguardando && diff < 0) {
+            const markedTeam = Boolean(
+                item.is_team_payment == 1 ||
+                item.is_team_payment === true ||
+                (Array.isArray(item.justificativas) && item.justificativas.some(j => /\]\s*Pagamento Equipe\b/.test(String(j))))
+            );
+            if (markedTeam) return 'pagamento_equipe';
+
+            const markedNegClosing = Boolean(
+                item.is_negative_closing == 1 ||
+                item.is_negative_closing === true ||
+                (Array.isArray(item.justificativas) && item.justificativas.some(j => /\]\s*(?:Pagamento Equipe\s*\+\s*)?Fechamento Negativo\b/.test(String(j))))
+            );
+            if (markedNegClosing) return 'fechamento_negativo';
+        }
+        return 'geral';
+    },
+
     formatCurrency(value) {
         return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
     },
 
-    _buildFluxoDetailHtml(events) {
+    _buildFluxoDetailHtml(events, sectionTitle = 'Composição do Saldo Herdado do Fluxo') {
         if (!events || events.length === 0) {
-            return `<td colspan="7" style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">Nenhum evento encontrado no Fluxo Financeiro para este mês.</td>`;
+            return `<td colspan="7" style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">Nenhum evento encontrado no Fluxo Financeiro para este agrupamento.</td>`;
         }
 
         const detailRows = events.map(ev => {
             const { montado, desmontado, diff, isSemMontagem, isAguardando } = this._classifyFluxoItem(ev);
+            const evCategory = this._getFluxoEventCategory(ev);
+            let catBadge = '';
+            if (evCategory === 'pagamento_equipe') {
+                catBadge = ` <span style="font-size: 0.7rem; padding: 0.08rem 0.38rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; font-weight: 600;">👷 Pag. Equipe</span>`;
+            } else if (evCategory === 'fechamento_negativo') {
+                catBadge = ` <span style="font-size: 0.7rem; padding: 0.08rem 0.38rem; border-radius: 4px; background: rgba(245, 158, 11, 0.16); color: #f59e0b; font-weight: 600;">📉 Fech. Negativo</span>`;
+            }
             let statusBadge = '';
             if (isSemMontagem) {
                 statusBadge = `<span style="color: var(--warning-color);">⚠️ Sem Montagem (ignorado no saldo)</span>`;
@@ -870,7 +897,7 @@ window.extrato = {
             return `
                 <tr style="border-bottom: 1px solid var(--border-color);">
                     <td style="padding: 0.45rem 0.6rem; font-size: 0.8rem; color: var(--text-muted); text-align: center; white-space: nowrap;">${dt}</td>
-                    <td style="padding: 0.45rem 0.6rem; font-size: 0.84rem;"><strong>${app.escapeHtml(ev.event_name || '')}</strong>${ev.client_name ? ` <span style="color: var(--text-muted); font-size: 0.76rem;">(${app.escapeHtml(ev.client_name)})</span>` : ''}</td>
+                    <td style="padding: 0.45rem 0.6rem; font-size: 0.84rem;"><strong>${app.escapeHtml(ev.event_name || '')}</strong>${ev.client_name ? ` <span style="color: var(--text-muted); font-size: 0.76rem;">(${app.escapeHtml(ev.client_name)})</span>` : ''}${catBadge}</td>
                     <td style="padding: 0.45rem 0.6rem; font-size: 0.82rem; text-align: right; color: var(--primary); white-space: nowrap;">${this.formatCurrency(montado)}</td>
                     <td style="padding: 0.45rem 0.6rem; font-size: 0.82rem; text-align: right; color: var(--success-color); white-space: nowrap;">${this.formatCurrency(desmontado)}</td>
                     <td style="padding: 0.45rem 0.6rem; font-size: 0.82rem; text-align: right; white-space: nowrap;">${statusBadge}</td>
@@ -881,7 +908,7 @@ window.extrato = {
         return `
             <td colspan="7" style="padding: 0.75rem 1.25rem; border-bottom: 2px solid var(--border-color);">
                 <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem;">
-                    Composição do Saldo Herdado do Fluxo (${events.length} evento(s))
+                    ${app.escapeHtml(sectionTitle)} (${events.length} evento(s))
                 </div>
                 <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card);">
                     <table style="width: 100%; border-collapse: collapse;">
@@ -953,6 +980,11 @@ window.extrato = {
         let lastPriorMonthKey = '';
 
         let grandSaldoFluxo = 0;
+        let grandGeneralSaldo = 0;
+        let grandTeamSaldo = 0;
+        let grandTeamCount = 0;
+        let grandNegClosingSaldo = 0;
+        let grandNegClosingCount = 0;
         let grandEnviadoFluxo = 0;
         let grandRetornoFluxo = 0;
         let grandFinalizedCount = 0;
@@ -972,30 +1004,71 @@ window.extrato = {
             }
 
             const events = fluxoByMonth.get(mKey) || [];
-            let mSaldoFluxo = 0;
-            let mEnviado = 0;
-            let mRetorno = 0;
-            let mFinalized = 0;
+            const generalEvents = [];
+            const teamEvents = [];
+            const negClosingEvents = [];
+
+            let mGeneralSaldo = 0;
+            let mGeneralEnviado = 0;
+            let mGeneralRetorno = 0;
+            let mGeneralFinalized = 0;
+
+            let mTeamSaldo = 0;
+            let mTeamEnviado = 0;
+            let mTeamRetorno = 0;
+
+            let mNegClosingSaldo = 0;
+            let mNegClosingEnviado = 0;
+            let mNegClosingRetorno = 0;
+
             let mAguardando = 0;
             let mSemMontagem = 0;
 
             events.forEach(ev => {
                 const { montado, desmontado, diff, isSemMontagem, isAguardando } = this._classifyFluxoItem(ev);
-                mEnviado += montado;
-                mRetorno += desmontado;
-                if (isSemMontagem) {
-                    mSemMontagem++;
-                } else if (isAguardando) {
-                    mAguardando++;
+                const category = this._getFluxoEventCategory(ev);
+
+                if (category === 'pagamento_equipe') {
+                    teamEvents.push(ev);
+                    mTeamEnviado += montado;
+                    mTeamRetorno += desmontado;
+                    mTeamSaldo += diff;
+                } else if (category === 'fechamento_negativo') {
+                    negClosingEvents.push(ev);
+                    mNegClosingEnviado += montado;
+                    mNegClosingRetorno += desmontado;
+                    mNegClosingSaldo += diff;
                 } else {
-                    mFinalized++;
-                    mSaldoFluxo += diff;
+                    generalEvents.push(ev);
+                    mGeneralEnviado += montado;
+                    mGeneralRetorno += desmontado;
+                    if (isSemMontagem) {
+                        mSemMontagem++;
+                    } else if (isAguardando) {
+                        mAguardando++;
+                    } else {
+                        mGeneralFinalized++;
+                        mGeneralSaldo += diff;
+                    }
                 }
             });
 
-            mSaldoFluxo = Math.round(mSaldoFluxo * 100) / 100;
-            mEnviado = Math.round(mEnviado * 100) / 100;
-            mRetorno = Math.round(mRetorno * 100) / 100;
+            mGeneralSaldo = Math.round(mGeneralSaldo * 100) / 100;
+            mGeneralEnviado = Math.round(mGeneralEnviado * 100) / 100;
+            mGeneralRetorno = Math.round(mGeneralRetorno * 100) / 100;
+
+            mTeamSaldo = Math.round(mTeamSaldo * 100) / 100;
+            mTeamEnviado = Math.round(mTeamEnviado * 100) / 100;
+            mTeamRetorno = Math.round(mTeamRetorno * 100) / 100;
+
+            mNegClosingSaldo = Math.round(mNegClosingSaldo * 100) / 100;
+            mNegClosingEnviado = Math.round(mNegClosingEnviado * 100) / 100;
+            mNegClosingRetorno = Math.round(mNegClosingRetorno * 100) / 100;
+
+            const mSaldoFluxo = Math.round((mGeneralSaldo + mTeamSaldo + mNegClosingSaldo) * 100) / 100;
+            const mEnviado = Math.round((mGeneralEnviado + mTeamEnviado + mNegClosingEnviado) * 100) / 100;
+            const mRetorno = Math.round((mGeneralRetorno + mTeamRetorno + mNegClosingRetorno) * 100) / 100;
+            const mFinalized = mGeneralFinalized + teamEvents.length + negClosingEvents.length;
 
             const txsChrono = [...(txByMonth.get(mKey) || [])].sort((a, b) => {
                 const da = String(a.date || '');
@@ -1030,13 +1103,31 @@ window.extrato = {
             }
 
             grandSaldoFluxo += mSaldoFluxo;
+            grandGeneralSaldo += mGeneralSaldo;
+            grandTeamSaldo += mTeamSaldo;
+            grandTeamCount += teamEvents.length;
+            grandNegClosingSaldo += mNegClosingSaldo;
+            grandNegClosingCount += negClosingEvents.length;
             grandEnviadoFluxo += mEnviado;
             grandRetornoFluxo += mRetorno;
             grandFinalizedCount += mFinalized;
             grandAguardandoCount += mAguardando;
             grandSemMontagemCount += mSemMontagem;
 
-            runningBalance = Math.round((runningBalance + mSaldoFluxo) * 100) / 100;
+            runningBalance = Math.round((runningBalance + mGeneralSaldo) * 100) / 100;
+            const generalRunBal = runningBalance;
+
+            let teamRunBal = runningBalance;
+            if (teamEvents.length > 0) {
+                runningBalance = Math.round((runningBalance + mTeamSaldo) * 100) / 100;
+                teamRunBal = runningBalance;
+            }
+
+            let negClosingRunBal = runningBalance;
+            if (negClosingEvents.length > 0) {
+                runningBalance = Math.round((runningBalance + mNegClosingSaldo) * 100) / 100;
+                negClosingRunBal = runningBalance;
+            }
             const fluxoRunBal = runningBalance;
 
             const txsWithRunning = txsChrono.map(tx => {
@@ -1063,12 +1154,28 @@ window.extrato = {
             monthLedgers.push({
                 monthKey: mKey,
                 events,
+                generalEvents,
+                teamEvents,
+                negClosingEvents,
                 mSaldoFluxo,
+                mGeneralSaldo,
+                mGeneralEnviado,
+                mGeneralRetorno,
+                mGeneralFinalized,
+                mTeamSaldo,
+                mTeamEnviado,
+                mTeamRetorno,
+                mNegClosingSaldo,
+                mNegClosingEnviado,
+                mNegClosingRetorno,
                 mEnviado,
                 mRetorno,
                 mFinalized,
                 mAguardando,
                 mSemMontagem,
+                generalRunBal,
+                teamRunBal,
+                negClosingRunBal,
                 fluxoRunBal,
                 txsChrono: txsWithRunning
             });
@@ -1076,6 +1183,9 @@ window.extrato = {
 
         saldoAnterior = Math.round(saldoAnterior * 100) / 100;
         grandSaldoFluxo = Math.round(grandSaldoFluxo * 100) / 100;
+        grandGeneralSaldo = Math.round(grandGeneralSaldo * 100) / 100;
+        grandTeamSaldo = Math.round(grandTeamSaldo * 100) / 100;
+        grandNegClosingSaldo = Math.round(grandNegClosingSaldo * 100) / 100;
         grandEnviadoFluxo = Math.round(grandEnviadoFluxo * 100) / 100;
         grandRetornoFluxo = Math.round(grandRetornoFluxo * 100) / 100;
         totalEntradas = Math.round(totalEntradas * 100) / 100;
@@ -1087,6 +1197,11 @@ window.extrato = {
             saldoAnterior,
             hasPriorHistory,
             saldoFluxo: grandSaldoFluxo,
+            generalSaldoFluxo: grandGeneralSaldo,
+            teamSaldoFluxo: grandTeamSaldo,
+            teamCountFluxo: grandTeamCount,
+            negClosingSaldoFluxo: grandNegClosingSaldo,
+            negClosingCountFluxo: grandNegClosingCount,
             enviadoFluxo: grandEnviadoFluxo,
             retornoFluxo: grandRetornoFluxo,
             totalEntradas,
@@ -1149,7 +1264,16 @@ window.extrato = {
             parts.push(`${grandFinalizedCount} finalizado(s)`);
             if (grandAguardandoCount > 0) parts.push(`${grandAguardandoCount} aguardando`);
             if (grandSemMontagemCount > 0) parts.push(`${grandSemMontagemCount} s/ montagem`);
-            subFluxo.textContent = parts.join(' • ');
+            const catBadges = [];
+            if (grandTeamCount > 0) {
+                catBadges.push(`<span style="color: #60a5fa; font-weight: 600;">👷 Equipe (${grandTeamCount}): ${this.formatCurrency(grandTeamSaldo)}</span>`);
+            }
+            if (grandNegClosingCount > 0) {
+                catBadges.push(`<span style="color: #f59e0b; font-weight: 600;">📉 Fech. Neg. (${grandNegClosingCount}): ${this.formatCurrency(grandNegClosingSaldo)}</span>`);
+            }
+            subFluxo.innerHTML = app.escapeHtml(parts.join(' • ')) + (catBadges.length > 0
+                ? `<div style="margin-top: 0.22rem; display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center;">${catBadges.join('<span style="color: var(--text-muted);">•</span>')}</div>`
+                : '');
         }
 
         const elEntradas = document.getElementById('extratoTotalEntradas');
@@ -1202,6 +1326,7 @@ window.extrato = {
 
         const filterType = (document.getElementById('extratoFilterType') && document.getElementById('extratoFilterType').value) || 'todos';
         const searchVal = (document.getElementById('extratoFilterSearch') && document.getElementById('extratoFilterSearch').value || '').toLowerCase().trim();
+        const isFluxoCategoryFilter = filterType === 'pagamento_equipe' || filterType === 'fechamento_negativo';
         const hasTxFilter = filterType !== 'todos' || searchVal !== '';
 
         const orderedLedgers = this.sortDir === 'asc' ? [...monthLedgers] : [...monthLedgers].reverse();
@@ -1252,12 +1377,26 @@ window.extrato = {
             renderSaldoAnteriorRow();
         }
 
+        const matchesFluxoSearch = (evList, keywords) => {
+            if (!searchVal) return true;
+            if (keywords && keywords.toLowerCase().includes(searchVal)) return true;
+            return (evList || []).some(ev => {
+                const hay = [
+                    ev.event_name || '',
+                    ev.client_name || '',
+                    ev.manager_names || '',
+                    ...(Array.isArray(ev.justificativas) ? ev.justificativas : [])
+                ].join(' ').toLowerCase();
+                return hay.includes(searchVal);
+            });
+        };
+
         orderedLedgers.forEach(ledger => {
             const [yearStr, monthStr] = (ledger.monthKey || '').split('-');
             const monthName = this.MONTH_NAMES[(parseInt(monthStr, 10) || 1) - 1] || ledger.monthKey;
 
             const orderedTxs = this.sortDir === 'asc' ? [...ledger.txsChrono] : [...ledger.txsChrono].reverse();
-            const filteredTxs = orderedTxs.filter(item => {
+            const filteredTxs = isFluxoCategoryFilter ? [] : orderedTxs.filter(item => {
                 const itemIsSaqueTroco = item.type === 'entrada' && (Boolean(Number(item.is_saque_troco)) || Boolean(item.provision_id));
                 if (filterType === 'deposito_bancario') {
                     if (!(item.type === 'saida' && Number(item.is_bank_deposit))) return false;
@@ -1277,39 +1416,63 @@ window.extrato = {
                 return true;
             });
 
-            const showFluxoRow = !isMultiMonth || !hasTxFilter;
+            const hasSpecialCategoriesInMonth = ledger.teamEvents.length > 0 || ledger.negClosingEvents.length > 0;
 
-            const renderFluxoRowForMonth = () => {
-                if (!showFluxoRow) return;
+            const canShowGeneralRow = !isFluxoCategoryFilter &&
+                (ledger.generalEvents.length > 0 || !hasSpecialCategoriesInMonth) &&
+                (!hasTxFilter
+                    ? true
+                    : (filterType === 'todos'
+                        ? matchesFluxoSearch(ledger.generalEvents, `mes ${monthName} fluxo geral`)
+                        : (!isMultiMonth && !searchVal)));
+
+            const canShowTeamRow = ledger.teamEvents.length > 0 && (
+                filterType === 'pagamento_equipe'
+                    ? matchesFluxoSearch(ledger.teamEvents, `mes ${monthName} pagamento equipe`)
+                    : (filterType === 'todos'
+                        ? matchesFluxoSearch(ledger.teamEvents, `mes ${monthName} pagamento equipe`)
+                        : (!isFluxoCategoryFilter && !isMultiMonth && !searchVal))
+            );
+
+            const canShowNegClosingRow = ledger.negClosingEvents.length > 0 && (
+                filterType === 'fechamento_negativo'
+                    ? matchesFluxoSearch(ledger.negClosingEvents, `mes ${monthName} fechamento negativo`)
+                    : (filterType === 'todos'
+                        ? matchesFluxoSearch(ledger.negClosingEvents, `mes ${monthName} fechamento negativo`)
+                        : (!isFluxoCategoryFilter && !isMultiMonth && !searchVal))
+            );
+
+            const renderFluxoRowItem = (rowSpec) => {
                 renderedAnyRow = true;
-
-                const isExpanded = this.expandedFluxoMonths.has(ledger.monthKey);
+                const isExpanded = this.expandedFluxoMonths.has(rowSpec.expandKey);
                 const chevron = isExpanded ? '▼' : '▶';
-                const fluxoDiffColor = ledger.mSaldoFluxo > 0 ? '#3b82f6' : (ledger.mSaldoFluxo < 0 ? 'var(--error-color)' : 'var(--success-color)');
-                const runColor = ledger.fluxoRunBal > 0 ? 'var(--success-color)' : (ledger.fluxoRunBal < 0 ? 'var(--error-color)' : 'var(--text-secondary)');
+                const diffVal = rowSpec.saldo;
+                const runVal = rowSpec.runBal;
+                const diffColor = diffVal > 0 ? '#3b82f6' : (diffVal < 0 ? 'var(--error-color)' : 'var(--success-color)');
+                const runColor = runVal > 0 ? 'var(--success-color)' : (runVal < 0 ? 'var(--error-color)' : 'var(--text-secondary)');
 
                 const trFluxo = document.createElement('tr');
-                trFluxo.style.backgroundColor = 'rgba(99, 102, 241, 0.09)';
+                trFluxo.style.backgroundColor = rowSpec.bgColor;
                 trFluxo.style.cursor = 'pointer';
-                trFluxo.title = `Clique para expandir ou recolher os eventos do Fluxo de ${monthName}/${yearStr || ''}`;
-                trFluxo.onclick = () => this.toggleFluxoDetails(ledger.monthKey);
+                trFluxo.title = rowSpec.tooltip;
+                trFluxo.onclick = () => this.toggleFluxoDetails(rowSpec.expandKey);
 
                 trFluxo.innerHTML = `
-                    <td style="text-align: center; font-weight: bold; color: var(--primary-light); white-space: nowrap;">${chevron} ${app.escapeHtml(monthStr || '')}/${app.escapeHtml(yearStr || '')}</td>
+                    <td style="text-align: center; font-weight: bold; color: ${rowSpec.accentColor}; white-space: nowrap;">${chevron} ${app.escapeHtml(monthStr || '')}/${app.escapeHtml(yearStr || '')}</td>
                     <td style="font-weight: bold; font-size: 0.93rem;">
-                        MÊS ${app.escapeHtml(monthName)}${isMultiMonth && yearStr ? ` / ${app.escapeHtml(yearStr)}` : ''}
+                        ${rowSpec.titleHtml}
                         <span style="margin: 0 8px; color: var(--text-muted);">|</span>
-                        <span style="color: var(--primary);">ENVIADO: ${this.formatCurrency(ledger.mEnviado)}</span>
+                        <span style="color: var(--primary);">ENVIADO: ${this.formatCurrency(rowSpec.enviado)}</span>
                         <span style="margin: 0 8px; color: var(--text-muted);">|</span>
-                        <span style="color: var(--success-color);">RETORNO: ${this.formatCurrency(ledger.mRetorno)}</span>
+                        <span style="color: var(--success-color);">RETORNO: ${this.formatCurrency(rowSpec.retorno)}</span>
                         <div style="font-size: 0.76rem; font-weight: 500; color: var(--text-muted); margin-top: 0.2rem;">
-                            ${ledger.events.length} evento(s) no mês (${ledger.mFinalized} finalizado(s)${ledger.mAguardando > 0 ? `, ${ledger.mAguardando} aguardando` : ''}${ledger.mSemMontagem > 0 ? `, ${ledger.mSemMontagem} sem montagem` : ''}) — clique para ${isExpanded ? 'ocultar' : 'detalhar'}
+                            ${rowSpec.subtitleText} — clique para ${isExpanded ? 'ocultar' : 'detalhar'}
                         </div>
                     </td>
                     <td style="text-align: center; color: var(--text-muted); font-size: 0.8rem;">-</td>
-                    <td style="text-align: center; font-weight: bold; color: var(--primary-light);">FLUXO</td>
-                    <td style="text-align: right; font-weight: bold; white-space: nowrap; color: ${fluxoDiffColor};">${ledger.mSaldoFluxo > 0 ? '+' : ''}${this.formatCurrency(ledger.mSaldoFluxo)}</td>
-                    <td style="text-align: right; font-weight: 600; white-space: nowrap; color: ${runColor};">${ledger.fluxoRunBal > 0 ? '+' : ''}${this.formatCurrency(ledger.fluxoRunBal)}</td>
+                    <td style="text-align: center; font-weight: bold; color: ${rowSpec.accentColor}; white-space: nowrap; font-size: 0.82rem;">${rowSpec.typeBadgeHtml}</td>
+                    <td style="text-align: right; font-weight: bold; white-space: nowrap; color: ${diffColor};">${diffVal > 0 ? '+' : ''}${this.formatCurrency(diffVal)}</td>
+                    <td style="text-align: right; font-weight: 600; white-space: nowrap; color: ${runColor};">${runVal > 0 ? '+' : ''}${this.formatCurrency(runVal)}</td>
                     <td style="text-align: center; color: var(--text-muted); font-size: 0.8rem;">Mensal</td>
                 `;
                 tbody.appendChild(trFluxo);
@@ -1317,20 +1480,93 @@ window.extrato = {
                 csvExportRows.push({
                     isFluxoSummary: true,
                     date: `${monthStr || ''}/${yearStr || ''}`,
-                    description: `MÊS ${monthName}/${yearStr || ''} - FLUXO (Enviado: ${this.formatCurrency(ledger.mEnviado)} | Retorno: ${this.formatCurrency(ledger.mRetorno)})`,
+                    description: rowSpec.csvDescription,
                     responsible: '-',
-                    typeLabel: 'FLUXO',
-                    signedAmount: ledger.mSaldoFluxo,
-                    runningBalance: ledger.fluxoRunBal,
+                    typeLabel: rowSpec.csvTypeLabel,
+                    signedAmount: diffVal,
+                    runningBalance: runVal,
                     created_by: 'Sistema'
                 });
 
                 if (isExpanded) {
                     const trDetails = document.createElement('tr');
                     trDetails.style.backgroundColor = 'var(--bg-secondary)';
-                    trDetails.innerHTML = this._buildFluxoDetailHtml(ledger.events);
+                    trDetails.innerHTML = this._buildFluxoDetailHtml(rowSpec.events, rowSpec.detailSectionTitle);
                     tbody.appendChild(trDetails);
                 }
+            };
+
+            const renderFluxoRowForMonth = () => {
+                const monthLabelHtml = `MÊS ${app.escapeHtml(monthName)}${isMultiMonth && yearStr ? ` / ${app.escapeHtml(yearStr)}` : ''}`;
+                const rowsChrono = [];
+
+                if (canShowGeneralRow) {
+                    const subParts = [`${ledger.mGeneralFinalized} finalizado(s)`];
+                    if (ledger.mAguardando > 0) subParts.push(`${ledger.mAguardando} aguardando`);
+                    if (ledger.mSemMontagem > 0) subParts.push(`${ledger.mSemMontagem} sem montagem`);
+                    const catHint = hasSpecialCategoriesInMonth ? ' • demais categorias agrupadas separadamente' : '';
+
+                    rowsChrono.push({
+                        expandKey: `${ledger.monthKey}:geral`,
+                        bgColor: 'rgba(99, 102, 241, 0.09)',
+                        accentColor: 'var(--primary-light)',
+                        tooltip: `Clique para expandir ou recolher os eventos do Fluxo Geral de ${monthName}/${yearStr || ''}`,
+                        titleHtml: monthLabelHtml,
+                        enviado: ledger.mGeneralEnviado,
+                        retorno: ledger.mGeneralRetorno,
+                        subtitleText: `${ledger.generalEvents.length} evento(s) no fluxo geral (${subParts.join(', ')})${catHint}`,
+                        typeBadgeHtml: 'FLUXO',
+                        saldo: ledger.mGeneralSaldo,
+                        runBal: ledger.generalRunBal,
+                        events: ledger.generalEvents,
+                        detailSectionTitle: `Composição do Fluxo Mensal Geral — ${monthName}/${yearStr || ''}`,
+                        csvDescription: `MÊS ${monthName}/${yearStr || ''} - FLUXO GERAL (Enviado: ${this.formatCurrency(ledger.mGeneralEnviado)} | Retorno: ${this.formatCurrency(ledger.mGeneralRetorno)})`,
+                        csvTypeLabel: 'FLUXO'
+                    });
+                }
+
+                if (canShowTeamRow) {
+                    rowsChrono.push({
+                        expandKey: `${ledger.monthKey}:pagamento_equipe`,
+                        bgColor: 'rgba(59, 130, 246, 0.10)',
+                        accentColor: '#60a5fa',
+                        tooltip: `Clique para expandir ou recolher os eventos de Pagamento Equipe de ${monthName}/${yearStr || ''}`,
+                        titleHtml: `${monthLabelHtml} <span style="font-size: 0.78rem; padding: 0.14rem 0.5rem; border-radius: 5px; background: rgba(59, 130, 246, 0.18); color: #60a5fa; margin-left: 0.35rem;">👷 PAGAMENTO EQUIPE</span>`,
+                        enviado: ledger.mTeamEnviado,
+                        retorno: ledger.mTeamRetorno,
+                        subtitleText: `${ledger.teamEvents.length} evento(s) agrupado(s) na categoria Pagamento Equipe`,
+                        typeBadgeHtml: '👷 PAG. EQUIPE',
+                        saldo: ledger.mTeamSaldo,
+                        runBal: ledger.teamRunBal,
+                        events: ledger.teamEvents,
+                        detailSectionTitle: `Categoria Mensal Agrupada: Pagamento Equipe — ${monthName}/${yearStr || ''}`,
+                        csvDescription: `MÊS ${monthName}/${yearStr || ''} - FLUXO PAGAMENTO EQUIPE (${ledger.teamEvents.length} evento(s) | Enviado: ${this.formatCurrency(ledger.mTeamEnviado)} | Retorno: ${this.formatCurrency(ledger.mTeamRetorno)})`,
+                        csvTypeLabel: 'FLUXO (PAGAMENTO EQUIPE)'
+                    });
+                }
+
+                if (canShowNegClosingRow) {
+                    rowsChrono.push({
+                        expandKey: `${ledger.monthKey}:fechamento_negativo`,
+                        bgColor: 'rgba(245, 158, 11, 0.10)',
+                        accentColor: '#f59e0b',
+                        tooltip: `Clique para expandir ou recolher os eventos de Fechamento Negativo de ${monthName}/${yearStr || ''}`,
+                        titleHtml: `${monthLabelHtml} <span style="font-size: 0.78rem; padding: 0.14rem 0.5rem; border-radius: 5px; background: rgba(245, 158, 11, 0.18); color: #f59e0b; margin-left: 0.35rem;">📉 FECHAMENTO NEGATIVO</span>`,
+                        enviado: ledger.mNegClosingEnviado,
+                        retorno: ledger.mNegClosingRetorno,
+                        subtitleText: `${ledger.negClosingEvents.length} evento(s) agrupado(s) na categoria Fechamento Negativo`,
+                        typeBadgeHtml: '📉 FECH. NEGATIVO',
+                        saldo: ledger.mNegClosingSaldo,
+                        runBal: ledger.negClosingRunBal,
+                        events: ledger.negClosingEvents,
+                        detailSectionTitle: `Categoria Mensal Agrupada: Fechamento Negativo — ${monthName}/${yearStr || ''}`,
+                        csvDescription: `MÊS ${monthName}/${yearStr || ''} - FLUXO FECHAMENTO NEGATIVO (${ledger.negClosingEvents.length} evento(s) | Enviado: ${this.formatCurrency(ledger.mNegClosingEnviado)} | Retorno: ${this.formatCurrency(ledger.mNegClosingRetorno)})`,
+                        csvTypeLabel: 'FLUXO (FECHAMENTO NEGATIVO)'
+                    });
+                }
+
+                const orderedFluxoRows = this.sortDir === 'asc' ? rowsChrono : [...rowsChrono].reverse();
+                orderedFluxoRows.forEach(spec => renderFluxoRowItem(spec));
             };
 
             const renderTransactionsForMonth = () => {
@@ -1449,7 +1685,14 @@ window.extrato = {
 
         this.lastRenderedRows = csvExportRows;
 
-        if (!isMultiMonth && filteredTxsCount(orderedLedgers, filterType, searchVal) === 0) {
+        if (isFluxoCategoryFilter) {
+            if (!renderedAnyRow) {
+                const trEmpty = document.createElement('tr');
+                const catLabel = filterType === 'pagamento_equipe' ? 'Pagamento Equipe' : 'Fechamento Negativo';
+                trEmpty.innerHTML = `<td colspan="7" class="text-center text-muted" style="padding: 1.5rem;">Nenhum fechamento mensal agrupado na categoria "${catLabel}" neste período.</td>`;
+                tbody.appendChild(trEmpty);
+            }
+        } else if (!isMultiMonth && filteredTxsCount(orderedLedgers, filterType, searchVal) === 0 && !(searchVal && renderedAnyRow)) {
             const trEmpty = document.createElement('tr');
             const monthHasAnyTx = orderedLedgers.some(l => l.txsChrono && l.txsChrono.length > 0);
             const emptyMsg = !monthHasAnyTx

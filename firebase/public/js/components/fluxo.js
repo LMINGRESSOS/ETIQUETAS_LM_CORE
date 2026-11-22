@@ -149,7 +149,22 @@ const fluxo = {
         const diff = Math.round((desmontado - montado) * 100) / 100;
         const isSemMontagem = montado === 0 && desmontado > 0;
         const isAguardando = !isSemMontagem && !item.is_finalized && montado > 0;
-        return { montado, desmontado, diff, isSemMontagem, isAguardando };
+        let negCategory = null;
+        if (!isSemMontagem && !isAguardando && diff < 0) {
+            const markedTeam = Boolean(
+                item.is_team_payment == 1 ||
+                item.is_team_payment === true ||
+                (Array.isArray(item.justificativas) && item.justificativas.some(j => /\]\s*Pagamento Equipe\b/.test(String(j))))
+            );
+            const markedNegClosing = !markedTeam && Boolean(
+                item.is_negative_closing == 1 ||
+                item.is_negative_closing === true ||
+                (Array.isArray(item.justificativas) && item.justificativas.some(j => /\]\s*(?:Pagamento Equipe\s*\+\s*)?Fechamento Negativo\b/.test(String(j))))
+            );
+            if (markedTeam) negCategory = 'pagamento_equipe';
+            else if (markedNegClosing) negCategory = 'fechamento_negativo';
+        }
+        return { montado, desmontado, diff, isSemMontagem, isAguardando, negCategory };
     },
 
     render() {
@@ -158,6 +173,8 @@ const fluxo = {
         let totalDiferenca = 0;
         let totalEmAbertoMontado = 0;
         let sumQuebras = 0;
+        let sumPagEquipe = 0;
+        let sumFechNeg = 0;
         let sumSobras = 0;
         let finalizedInView = 0;
 
@@ -182,22 +199,28 @@ const fluxo = {
         let countAguardando = 0;
         let countZero = 0;
         let countQuebra = 0;
+        let countPagEquipe = 0;
+        let countFechNeg = 0;
         let countSobra = 0;
         let countSemMontagem = 0;
 
         const processedData = this.data.filter(item => {
+            const { montado, diff, isSemMontagem, isAguardando, negCategory } = this._classifyItem(item);
             if (searchVal) {
+                const catSearchTerms = negCategory === 'pagamento_equipe'
+                    ? 'pagamento equipe'
+                    : (negCategory === 'fechamento_negativo' ? 'fechamento negativo' : '');
                 const haystack = [
                     item.event_name || '',
                     item.client_name || '',
                     item.manager_names || '',
                     item.observacao || '',
+                    catSearchTerms,
                     ...(Array.isArray(item.justificativas) ? item.justificativas : [])
                 ].join(' ').toLowerCase();
                 if (!haystack.includes(searchVal)) return false;
             }
 
-            const { montado, diff, isSemMontagem, isAguardando } = this._classifyItem(item);
             countTodos++;
 
             if (isSemMontagem) {
@@ -206,12 +229,17 @@ const fluxo = {
                 countAguardando++;
             } else {
                 if (diff === 0 && montado > 0) countZero++;
-                else if (diff < 0) countQuebra++;
-                else if (diff > 0) countSobra++;
+                else if (diff < 0) {
+                    countQuebra++;
+                    if (negCategory === 'pagamento_equipe') countPagEquipe++;
+                    else if (negCategory === 'fechamento_negativo') countFechNeg++;
+                } else if (diff > 0) countSobra++;
             }
 
             if (filterVal === 'positivos' && (diff <= 0 || isAguardando || isSemMontagem)) return false;
             if (filterVal === 'negativos' && (diff >= 0 || isAguardando || isSemMontagem)) return false;
+            if (filterVal === 'pagamento_equipe' && negCategory !== 'pagamento_equipe') return false;
+            if (filterVal === 'fechamento_negativo' && negCategory !== 'fechamento_negativo') return false;
             if (filterVal === 'zero' && (diff !== 0 || isAguardando || isSemMontagem || montado === 0)) return false;
             if (filterVal === 'aguardando' && !isAguardando) return false;
             if (filterVal === 'sem_montagem' && !isSemMontagem) return false;
@@ -224,15 +252,25 @@ const fluxo = {
         setTxt('fluxoCountAguardando', countAguardando);
         setTxt('fluxoCountZero', countZero);
         setTxt('fluxoCountQuebra', countQuebra);
+        setTxt('fluxoCountPagEquipe', countPagEquipe);
+        setTxt('fluxoCountFechNeg', countFechNeg);
         setTxt('fluxoCountSobra', countSobra);
         setTxt('fluxoCountSemMontagem', countSemMontagem);
 
+        const pagEquipePill = document.getElementById('fluxoPill_pagamento_equipe');
+        if (pagEquipePill) {
+            pagEquipePill.style.display = (countPagEquipe > 0 || filterVal === 'pagamento_equipe') ? 'inline-flex' : 'none';
+        }
+        const fechNegPill = document.getElementById('fluxoPill_fechamento_negativo');
+        if (fechNegPill) {
+            fechNegPill.style.display = (countFechNeg > 0 || filterVal === 'fechamento_negativo') ? 'inline-flex' : 'none';
+        }
         const semMontagemPill = document.getElementById('fluxoPill_sem_montagem');
         if (semMontagemPill) {
             semMontagemPill.style.display = (countSemMontagem > 0 || filterVal === 'sem_montagem') ? 'inline-flex' : 'none';
         }
 
-        ['todos', 'aguardando', 'positivos', 'zero', 'negativos', 'sem_montagem'].forEach(key => {
+        ['todos', 'aguardando', 'positivos', 'zero', 'negativos', 'pagamento_equipe', 'fechamento_negativo', 'sem_montagem'].forEach(key => {
             const pill = document.getElementById(`fluxoPill_${key}`);
             if (!pill) return;
             const active = filterVal === key;
@@ -268,7 +306,7 @@ const fluxo = {
             html = `<tr><td colspan="6" class="text-center text-muted" style="padding: 2rem;">Nenhuma movimentação financeira encontrada para os filtros selecionados.</td></tr>`;
         } else {
             processedData.forEach(item => {
-                const { montado, desmontado, diff, isSemMontagem, isAguardando } = this._classifyItem(item);
+                const { montado, desmontado, diff, isSemMontagem, isAguardando, negCategory } = this._classifyItem(item);
                 totalMontado += montado;
                 totalDesmontado += desmontado;
 
@@ -287,11 +325,21 @@ const fluxo = {
                 } else {
                     finalizedInView++;
                     totalDiferenca += diff;
-                    if (diff < 0) sumQuebras += diff;
+                    if (diff < 0) {
+                        sumQuebras += diff;
+                        if (negCategory === 'pagamento_equipe') sumPagEquipe += diff;
+                        else if (negCategory === 'fechamento_negativo') sumFechNeg += diff;
+                    }
                     if (diff > 0) sumSobras += diff;
                     diffColor = diff < 0 ? 'color: var(--error-color)' : diff === 0 ? 'color: var(--success-color)' : 'color: #3b82f6';
                     const diffIcon = diff < 0 ? '🔴' : diff === 0 ? '✅' : '🔵';
-                    diffHtml = `${diffIcon} ${diff > 0 ? '+' : ''}${this.formatCurrency(diff)}`;
+                    let catBadgeHtml = '';
+                    if (negCategory === 'pagamento_equipe') {
+                        catBadgeHtml = `<div style="margin-top: 0.2rem;"><span style="font-size: 0.7rem; padding: 0.1rem 0.42rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; font-weight: 600;">👷 Pag. Equipe</span></div>`;
+                    } else if (negCategory === 'fechamento_negativo') {
+                        catBadgeHtml = `<div style="margin-top: 0.2rem;"><span style="font-size: 0.7rem; padding: 0.1rem 0.42rem; border-radius: 4px; background: rgba(245, 158, 11, 0.16); color: #f59e0b; font-weight: 600;">📉 Fech. Negativo</span></div>`;
+                    }
+                    diffHtml = `${diffIcon} ${diff > 0 ? '+' : ''}${this.formatCurrency(diff)}${catBadgeHtml}`;
                 }
 
                 // Subtítulo com Parceiro e Gerente(s)
@@ -369,7 +417,11 @@ const fluxo = {
             if (finalizedInView === 0) {
                 subSaldo.textContent = 'Nenhum evento finalizado na visão';
             } else {
-                subSaldo.textContent = `Quebras: ${this.formatCurrency(sumQuebras)} • Sobras: +${this.formatCurrency(sumSobras)}`;
+                const catParts = [];
+                if (sumPagEquipe < 0) catParts.push(`👷 Equipe: ${this.formatCurrency(sumPagEquipe)}`);
+                if (sumFechNeg < 0) catParts.push(`📉 Fech. Neg.: ${this.formatCurrency(sumFechNeg)}`);
+                const catSuffix = catParts.length > 0 ? ` (${catParts.join(' • ')})` : '';
+                subSaldo.textContent = `Quebras: ${this.formatCurrency(sumQuebras)}${catSuffix} • Sobras: +${this.formatCurrency(sumSobras)}`;
             }
         }
 

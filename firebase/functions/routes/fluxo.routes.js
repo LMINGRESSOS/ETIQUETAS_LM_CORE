@@ -105,7 +105,7 @@ router.get('/', async (req, res) => {
         };
 
         const assemblyFields = 'id, event_name, event_id, total_value, client_name, created_at, manager_ids, event_parameters, status, box_data, loose_change';
-        const disassemblyFields = 'id, event_name, event_id, total_value, is_total, justification, created_at, status, manager_ids';
+        const disassemblyFields = 'id, event_name, event_id, total_value, is_total, justification, created_at, status, manager_ids, is_team_payment, is_negative_closing';
 
         if (!dateFilter) {
             [montagensRaw, desmontagensRaw] = await Promise.all([
@@ -301,6 +301,8 @@ router.get('/', async (req, res) => {
                     event_id: d.event_id || null,
                     total_desmontado: 0,
                     is_finalized: false,
+                    is_team_payment: false,
+                    is_negative_closing: false,
                     last_updated: d.created_at,
                     manager_ids: []
                 };
@@ -312,6 +314,22 @@ router.get('/', async (req, res) => {
             }
             if (d.is_total == 1 || d.is_total == true || (d.justification && d.justification.trim() !== '')) {
                 desmontagensGrouped[key].is_finalized = true;
+            }
+            const markedTeamPayment = Boolean(
+                d.is_team_payment == 1 ||
+                d.is_team_payment === true ||
+                (d.justification && /\]\s*Pagamento Equipe\b/.test(String(d.justification)))
+            );
+            const markedNegClosing = Boolean(
+                d.is_negative_closing == 1 ||
+                d.is_negative_closing === true ||
+                (d.justification && /\]\s*(?:Pagamento Equipe\s*\+\s*)?Fechamento Negativo\b/.test(String(d.justification)))
+            );
+            if (markedTeamPayment) {
+                desmontagensGrouped[key].is_team_payment = true;
+                desmontagensGrouped[key].is_negative_closing = false;
+            } else if (markedNegClosing && !desmontagensGrouped[key].is_team_payment) {
+                desmontagensGrouped[key].is_negative_closing = true;
             }
             if (d.justification && d.justification.trim() !== '') {
                 const justTrimmed = d.justification.trim();
@@ -370,6 +388,8 @@ router.get('/', async (req, res) => {
                 total_montado: Math.round((m.total_montado || 0) * 100) / 100,
                 total_desmontado: 0,
                 is_finalized: false,
+                is_team_payment: false,
+                is_negative_closing: false,
                 last_updated: m.last_updated || new Date().toISOString(),
                 assembly_date: m.assembly_date || m.last_updated || null,
                 disassembly_date: null,
@@ -408,6 +428,8 @@ router.get('/', async (req, res) => {
                     total_montado: 0,
                     total_desmontado: Math.round((d.total_desmontado || 0) * 100) / 100,
                     is_finalized: d.is_finalized,
+                    is_team_payment: Boolean(d.is_team_payment),
+                    is_negative_closing: Boolean(d.is_negative_closing && !d.is_team_payment),
                     last_updated: d.last_updated || new Date().toISOString(),
                     assembly_date: null,
                     disassembly_date: d.last_updated || null,
@@ -418,6 +440,12 @@ router.get('/', async (req, res) => {
             } else {
                 fluxoMap[targetKey].total_desmontado = Math.round((fluxoMap[targetKey].total_desmontado + d.total_desmontado) * 100) / 100;
                 fluxoMap[targetKey].is_finalized = fluxoMap[targetKey].is_finalized || d.is_finalized;
+                if (d.is_team_payment) {
+                    fluxoMap[targetKey].is_team_payment = true;
+                    fluxoMap[targetKey].is_negative_closing = false;
+                } else if (d.is_negative_closing && !fluxoMap[targetKey].is_team_payment) {
+                    fluxoMap[targetKey].is_negative_closing = true;
+                }
                 fluxoMap[targetKey].disassembly_date = d.last_updated || fluxoMap[targetKey].disassembly_date;
                 if (key !== targetKey && justificativasMap[key]) {
                     justificativasMap[key].forEach(j => {
@@ -437,6 +465,13 @@ router.get('/', async (req, res) => {
             item.total_desmontado = Math.round((item.total_desmontado || 0) * 100) / 100;
             item.diferenca = Math.round((item.total_desmontado - item.total_montado) * 100) / 100;
             item.is_orphan_disassembly = item.total_montado === 0 && item.total_desmontado > 0;
+            if (!item.is_finalized || item.is_orphan_disassembly || !(item.diferenca < 0)) {
+                item.is_team_payment = false;
+                item.is_negative_closing = false;
+            } else {
+                item.is_team_payment = Boolean(item.is_team_payment);
+                item.is_negative_closing = Boolean(item.is_negative_closing && !item.is_team_payment);
+            }
             item.manager_names = (item.manager_ids || [])
                 .map(id => managerMap[String(id)])
                 .filter(Boolean)

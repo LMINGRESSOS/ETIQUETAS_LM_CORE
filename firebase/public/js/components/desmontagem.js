@@ -578,8 +578,8 @@ const desmontagem = {
             
             let missingWarning = '';
             if (hasRecordedBreakage) {
-                const isTeamPaymentHist = d.justification && String(d.justification).includes('Pagamento Equipe');
-                const isNegClosingHist = d.justification && String(d.justification).includes('Fechamento Negativo');
+                const isTeamPaymentHist = Boolean(d.is_team_payment == 1 || d.is_team_payment === true || (d.justification && String(d.justification).includes('Pagamento Equipe')));
+                const isNegClosingHist = Boolean(d.is_negative_closing == 1 || d.is_negative_closing === true || (d.justification && String(d.justification).includes('Fechamento Negativo')));
                 const specialTags = [];
                 if (isTeamPaymentHist) specialTags.push('<span style="color: var(--primary-light); font-weight: 600;">👷 Pagamento Equipe</span>');
                 if (isNegClosingHist) specialTags.push('<span style="color: #f59e0b; font-weight: 600;">📉 Fechamento Negativo</span>');
@@ -1197,13 +1197,23 @@ const desmontagem = {
                     if (this.editingId && this.editingTeamPayment) {
                         teamPaymentCb.checked = true;
                     }
-                    teamPaymentCb.addEventListener('change', () => updateBreakageUi(false));
+                    teamPaymentCb.addEventListener('change', () => {
+                        if (teamPaymentCb.checked && negativeClosingCb) {
+                            negativeClosingCb.checked = false;
+                        }
+                        updateBreakageUi(false);
+                    });
                 }
                 if (negativeClosingCb) {
-                    if (this.editingId && this.editingNegativeClosing) {
+                    if (this.editingId && this.editingNegativeClosing && !(teamPaymentCb && teamPaymentCb.checked)) {
                         negativeClosingCb.checked = true;
                     }
-                    negativeClosingCb.addEventListener('change', () => updateBreakageUi(false));
+                    negativeClosingCb.addEventListener('change', () => {
+                        if (negativeClosingCb.checked && teamPaymentCb) {
+                            teamPaymentCb.checked = false;
+                        }
+                        updateBreakageUi(false);
+                    });
                 }
                 if (this.editingId && (this.editingTeamPayment || this.editingNegativeClosing)) {
                     updateBreakageUi(false);
@@ -2505,7 +2515,9 @@ const desmontagem = {
                 is_total: isTotal,
                 manager_ids: this.activeManagerIds || [],
                 breakage_value: hasBreakage ? falta : null,
-                within_tolerance: hasBreakage ? (conclusionData && conclusionData.withinTolerance) : null
+                within_tolerance: hasBreakage ? (conclusionData && conclusionData.withinTolerance) : null,
+                is_team_payment: hasBreakage && falta > 0 ? Boolean(conclusionData && conclusionData.isTeamPayment) : false,
+                is_negative_closing: hasBreakage && falta > 0 ? Boolean(conclusionData && conclusionData.isNegativeClosing) : false
             };
 
             const url = this.editingId ? `/api/disassemblies/${this.editingId}` : '/api/disassemblies';
@@ -2661,8 +2673,8 @@ const desmontagem = {
                 this.eventName = d.event_name;
                 this.eventId = d.event_id || null;
                 this.editingOriginalValue = parseFloat(d.total_value) || 0;
-                this.editingTeamPayment = Boolean(d.justification && String(d.justification).includes('Pagamento Equipe'));
-                this.editingNegativeClosing = Boolean(d.justification && String(d.justification).includes('Fechamento Negativo'));
+                this.editingTeamPayment = Boolean(d.is_team_payment == 1 || d.is_team_payment === true || (d.justification && String(d.justification).includes('Pagamento Equipe')));
+                this.editingNegativeClosing = Boolean(d.is_negative_closing == 1 || d.is_negative_closing === true || (d.justification && String(d.justification).includes('Fechamento Negativo')));
                 
                 this.totalDesmontadoAnterior = 0;
                 try {
