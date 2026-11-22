@@ -301,14 +301,14 @@ router.put('/:id/status', async (req, res) => {
 
             if (existingTx) {
                 await dbInstance.run(
-                    'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, date = ?, status = ?, is_bank_deposit = ?, provisioned_amount = ?, value_matched_provision = ?, updated_by = ?, updated_at = ? WHERE id = ?',
-                    ['entrada', finalAmount, txDescription, candidateDate, 'confirmado', 0, provisionedValue, didMatch ? 1 : 0, username, nowIso, existingTx.id]
+                    'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, date = ?, status = ?, is_bank_deposit = ?, is_saque_troco = ?, provisioned_amount = ?, value_matched_provision = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+                    ['entrada', finalAmount, txDescription, candidateDate, 'confirmado', 0, 1, provisionedValue, didMatch ? 1 : 0, username, nowIso, existingTx.id]
                 );
                 extratoTxId = existingTx.id;
             } else {
                 const ins = await dbInstance.run(
-                    'INSERT INTO extrato_financeiro (type, amount, description, date, status, is_bank_deposit, provision_id, provisioned_amount, value_matched_provision, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    ['entrada', finalAmount, txDescription, candidateDate, 'confirmado', 0, id, provisionedValue, didMatch ? 1 : 0, username, nowIso]
+                    'INSERT INTO extrato_financeiro (type, amount, description, date, status, is_bank_deposit, is_saque_troco, provision_id, provisioned_amount, value_matched_provision, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    ['entrada', finalAmount, txDescription, candidateDate, 'confirmado', 0, 1, id, provisionedValue, didMatch ? 1 : 0, username, nowIso]
                 );
                 extratoTxId = ins.id;
             }

@@ -133,7 +133,7 @@ router.post('/recorrencias/:id/responder', async (req, res) => {
         let createdTxId = null;
         if (decision === 'confirm') {
             const ins = await db.run(
-                'INSERT INTO extrato_financeiro (type, amount, scheduled_amount, value_matched_scheduled, description, date, status, is_bank_deposit, recurrence_group, created_by, responded_by, responded_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO extrato_financeiro (type, amount, scheduled_amount, value_matched_scheduled, description, date, status, is_bank_deposit, is_saque_troco, recurrence_group, created_by, responded_by, responded_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     existing.type || 'saida',
                     finalAmount,
@@ -143,6 +143,7 @@ router.post('/recorrencias/:id/responder', async (req, res) => {
                     respondedDueDate,
                     'confirmado',
                     Number(existing.is_bank_deposit) ? 1 : 0,
+                    Number(existing.is_saque_troco) ? 1 : 0,
                     `fixa_${existing.id}`,
                     username,
                     username,
@@ -205,12 +206,13 @@ router.post('/recorrencias/:id/responder', async (req, res) => {
 router.put('/recorrencias/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const { type, amount, description, next_due_date, is_bank_deposit } = req.body;
+        const { type, amount, description, next_due_date, is_bank_deposit, is_saque_troco } = req.body;
         const parsedAmount = Math.round((parseFloat(amount) || 0) * 100) / 100;
         const bankDepositFlag = (type === 'saida' && is_bank_deposit) ? 1 : 0;
+        const saqueTrocoFlag = (type === 'entrada' && is_saque_troco) ? 1 : 0;
         const finalDesc = (typeof description === 'string' && description.trim())
             ? description.trim()
-            : (bankDepositFlag ? 'Depósito Bancário' : '');
+            : (bankDepositFlag ? 'Depósito Bancário' : (saqueTrocoFlag ? 'Saque Troco' : ''));
 
         if (!type || !['entrada', 'saida'].includes(type)) {
             return res.status(400).json({ error: 'Tipo inválido (deve ser entrada ou saida)' });
@@ -235,8 +237,8 @@ router.put('/recorrencias/:id', async (req, res) => {
         const updated_at = new Date().toISOString();
 
         await db.run(
-            'UPDATE extrato_recorrencias SET type = ?, amount = ?, description = ?, is_bank_deposit = ?, due_day = ?, next_due_date = ?, updated_by = ?, updated_at = ? WHERE id = ?',
-            [type, parsedAmount, finalDesc, bankDepositFlag, dueDay, cleanDate, req.user.username, updated_at, id]
+            'UPDATE extrato_recorrencias SET type = ?, amount = ?, description = ?, is_bank_deposit = ?, is_saque_troco = ?, due_day = ?, next_due_date = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+            [type, parsedAmount, finalDesc, bankDepositFlag, saqueTrocoFlag, dueDay, cleanDate, req.user.username, updated_at, id]
         );
 
         await db.run(
@@ -247,8 +249,8 @@ router.put('/recorrencias/:id', async (req, res) => {
                 'extrato_recorrencia',
                 id,
                 JSON.stringify({
-                    before: { type: existing.type, amount: existing.amount, description: existing.description, next_due_date: existing.next_due_date, is_bank_deposit: existing.is_bank_deposit },
-                    after: { type, amount: parsedAmount, description: finalDesc, next_due_date: cleanDate, due_day: dueDay, is_bank_deposit: bankDepositFlag }
+                    before: { type: existing.type, amount: existing.amount, description: existing.description, next_due_date: existing.next_due_date, is_bank_deposit: existing.is_bank_deposit, is_saque_troco: existing.is_saque_troco },
+                    after: { type, amount: parsedAmount, description: finalDesc, next_due_date: cleanDate, due_day: dueDay, is_bank_deposit: bankDepositFlag, is_saque_troco: saqueTrocoFlag }
                 })
             ]
         );
@@ -421,12 +423,13 @@ router.get('/', async (req, res) => {
 // Adicionar transação (única, parcelada mensal ou recorrência fixa)
 router.post('/', async (req, res) => {
     try {
-        const { type, amount, description, date, recurrence, installments, is_bank_deposit } = req.body;
+        const { type, amount, description, date, recurrence, installments, is_bank_deposit, is_saque_troco } = req.body;
         const parsedAmount = Math.round((parseFloat(amount) || 0) * 100) / 100;
         const bankDepositFlag = (type === 'saida' && is_bank_deposit) ? 1 : 0;
+        const saqueTrocoFlag = (type === 'entrada' && is_saque_troco) ? 1 : 0;
         const finalDesc = (typeof description === 'string' && description.trim())
             ? description.trim()
-            : (bankDepositFlag ? 'Depósito Bancário' : '');
+            : (bankDepositFlag ? 'Depósito Bancário' : (saqueTrocoFlag ? 'Saque Troco' : ''));
 
         if (!type || !['entrada', 'saida'].includes(type)) {
             return res.status(400).json({ error: 'Tipo inválido (deve ser entrada ou saida)' });
@@ -450,8 +453,8 @@ router.post('/', async (req, res) => {
         if (recurrence === 'fixa') {
             const dueDay = Number(cleanDate.split('-')[2]) || 1;
             const ins = await db.run(
-                'INSERT INTO extrato_recorrencias (type, amount, description, is_bank_deposit, due_day, next_due_date, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [type, parsedAmount, finalDesc, bankDepositFlag, dueDay, cleanDate, 1, username, created_at]
+                'INSERT INTO extrato_recorrencias (type, amount, description, is_bank_deposit, is_saque_troco, due_day, next_due_date, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [type, parsedAmount, finalDesc, bankDepositFlag, saqueTrocoFlag, dueDay, cleanDate, 1, username, created_at]
             );
 
             await db.run(
@@ -461,7 +464,7 @@ router.post('/', async (req, res) => {
                     'create',
                     'extrato_recorrencia',
                     ins.id,
-                    JSON.stringify({ type, amount: parsedAmount, description: finalDesc, is_bank_deposit: bankDepositFlag, due_day: dueDay, next_due_date: cleanDate })
+                    JSON.stringify({ type, amount: parsedAmount, description: finalDesc, is_bank_deposit: bankDepositFlag, is_saque_troco: saqueTrocoFlag, due_day: dueDay, next_due_date: cleanDate })
                 ]
             );
 
@@ -509,8 +512,8 @@ router.post('/', async (req, res) => {
             insertedDates.push(dateStr);
 
             const ins = await db.run(
-                'INSERT INTO extrato_financeiro (type, amount, description, date, status, is_bank_deposit, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                [type, parsedAmount, currentDesc, dateStr, initialStatus, bankDepositFlag, groupId, username, created_at]
+                'INSERT INTO extrato_financeiro (type, amount, description, date, status, is_bank_deposit, is_saque_troco, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [type, parsedAmount, currentDesc, dateStr, initialStatus, bankDepositFlag, saqueTrocoFlag, groupId, username, created_at]
             );
             ids.push(ins.id);
         }
@@ -522,7 +525,7 @@ router.post('/', async (req, res) => {
                 'create',
                 'extrato',
                 ids[0],
-                JSON.stringify({ type, amount: parsedAmount, description: finalDesc, is_bank_deposit: bankDepositFlag, date: cleanDate, installments: numInstallments, status: initialStatus })
+                JSON.stringify({ type, amount: parsedAmount, description: finalDesc, is_bank_deposit: bankDepositFlag, is_saque_troco: saqueTrocoFlag, date: cleanDate, installments: numInstallments, status: initialStatus })
             ]
         );
 
@@ -544,12 +547,13 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const { type, amount, description, date, is_bank_deposit } = req.body;
+        const { type, amount, description, date, is_bank_deposit, is_saque_troco } = req.body;
         const parsedAmount = Math.round((parseFloat(amount) || 0) * 100) / 100;
         const bankDepositFlag = (type === 'saida' && is_bank_deposit) ? 1 : 0;
+        const saqueTrocoFlag = (type === 'entrada' && is_saque_troco) ? 1 : 0;
         const finalDesc = (typeof description === 'string' && description.trim())
             ? description.trim()
-            : (bankDepositFlag ? 'Depósito Bancário' : '');
+            : (bankDepositFlag ? 'Depósito Bancário' : (saqueTrocoFlag ? 'Saque Troco' : ''));
 
         if (!type || !['entrada', 'saida'].includes(type)) {
             return res.status(400).json({ error: 'Tipo inválido (deve ser entrada ou saida)' });
@@ -577,8 +581,8 @@ router.put('/:id', async (req, res) => {
         }
 
         await db.run(
-            'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, is_bank_deposit = ?, date = ?, status = ?, updated_by = ?, updated_at = ? WHERE id = ?',
-            [type, parsedAmount, finalDesc, bankDepositFlag, cleanDate, nextStatus, req.user.username, updated_at, id]
+            'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, is_bank_deposit = ?, is_saque_troco = ?, date = ?, status = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+            [type, parsedAmount, finalDesc, bankDepositFlag, saqueTrocoFlag, cleanDate, nextStatus, req.user.username, updated_at, id]
         );
 
         await db.run(
@@ -589,8 +593,8 @@ router.put('/:id', async (req, res) => {
                 'extrato',
                 id,
                 JSON.stringify({
-                    before: { type: existing.type, amount: existing.amount, description: existing.description, is_bank_deposit: existing.is_bank_deposit, date: existing.date, status: existing.status },
-                    after: { type, amount: parsedAmount, description: finalDesc, is_bank_deposit: bankDepositFlag, date: cleanDate, status: nextStatus }
+                    before: { type: existing.type, amount: existing.amount, description: existing.description, is_bank_deposit: existing.is_bank_deposit, is_saque_troco: existing.is_saque_troco, date: existing.date, status: existing.status },
+                    after: { type, amount: parsedAmount, description: finalDesc, is_bank_deposit: bankDepositFlag, is_saque_troco: saqueTrocoFlag, date: cleanDate, status: nextStatus }
                 })
             ]
         );

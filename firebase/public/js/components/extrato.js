@@ -275,9 +275,12 @@ window.extrato = {
                     const isFixa = item.source_kind === 'fixa';
                     const isSaida = item.type !== 'entrada';
                     const isBankDeposit = isSaida && Boolean(Number(item.is_bank_deposit));
+                    const isSaqueTroco = !isSaida && (Boolean(Number(item.is_saque_troco)) || Boolean(item.provision_id));
                     const bankBadge = isBankDeposit
                         ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.42rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; font-weight: 600;">🏦 Depósito Bancário</span>`
-                        : '';
+                        : (isSaqueTroco
+                            ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.42rem; border-radius: 4px; background: rgba(16, 185, 129, 0.16); color: #34d399; font-weight: 600;">💵 Saque Troco</span>`
+                            : '');
                     const originTag = isFixa ? '🔁 Recorrência Fixa' : '📤 Saída Programada';
                     const questionText = isSaida ? 'Houve a retirada?' : 'Houve a entrada?';
                     const dateFormatted = item.next_due_date ? utils.formatDate(item.next_due_date) : '-';
@@ -354,9 +357,12 @@ window.extrato = {
             const isFixa = item.source_kind === 'fixa';
             const isSaida = item.type !== 'entrada';
             const isBankDeposit = isSaida && Boolean(Number(item.is_bank_deposit));
+            const isSaqueTroco = !isSaida && (Boolean(Number(item.is_saque_troco)) || Boolean(item.provision_id));
             const bankBadge = isBankDeposit
                 ? `<span style="display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0.18rem 0.5rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; margin-bottom: 0.35rem; margin-left: 0.35rem;">🏦 Depósito Bancário</span>`
-                : '';
+                : (isSaqueTroco
+                    ? `<span style="display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0.18rem 0.5rem; border-radius: 4px; background: rgba(16, 185, 129, 0.16); color: #34d399; margin-bottom: 0.35rem; margin-left: 0.35rem;">💵 Saque Troco</span>`
+                    : '');
             const badgeBg = isSaida ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)';
             const badgeColor = isSaida ? 'var(--error-color)' : 'var(--success-color)';
             const kindLabel = isFixa
@@ -745,9 +751,12 @@ window.extrato = {
             bodyHtml = list.map(item => {
                 const isSaida = item.type !== 'entrada';
                 const isBankDeposit = isSaida && Boolean(Number(item.is_bank_deposit));
+                const isSaqueTroco = !isSaida && Boolean(Number(item.is_saque_troco));
                 const bankBadge = isBankDeposit
                     ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.42rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; font-weight: 600;">🏦 Depósito Bancário</span>`
-                    : '';
+                    : (isSaqueTroco
+                        ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.42rem; border-radius: 4px; background: rgba(16, 185, 129, 0.16); color: #34d399; font-weight: 600;">💵 Saque Troco</span>`
+                        : '');
                 const color = isSaida ? 'var(--error-color)' : 'var(--success-color)';
                 const nextStr = item.next_due_date ? utils.formatDate(item.next_due_date) : '-';
                 const statusHtml = item.is_due
@@ -1142,8 +1151,11 @@ window.extrato = {
 
             const orderedTxs = this.sortDir === 'asc' ? [...ledger.txsChrono] : [...ledger.txsChrono].reverse();
             const filteredTxs = orderedTxs.filter(item => {
+                const itemIsSaqueTroco = item.type === 'entrada' && (Boolean(Number(item.is_saque_troco)) || Boolean(item.provision_id));
                 if (filterType === 'deposito_bancario') {
                     if (!(item.type === 'saida' && Number(item.is_bank_deposit))) return false;
+                } else if (filterType === 'saque_troco') {
+                    if (!itemIsSaqueTroco) return false;
                 } else if (filterType !== 'todos' && item.type !== filterType) {
                     return false;
                 }
@@ -1151,7 +1163,8 @@ window.extrato = {
                     const bankTerms = (!item.type || item.type === 'saida') && Number(item.is_bank_deposit)
                         ? 'deposito bancario depósito bancário'
                         : '';
-                    const hay = `${item.description || ''} ${item.created_by || ''} ${bankTerms}`.toLowerCase();
+                    const saqueTerms = itemIsSaqueTroco ? 'saque troco provisionamento' : '';
+                    const hay = `${item.description || ''} ${item.created_by || ''} ${bankTerms} ${saqueTerms}`.toLowerCase();
                     if (!hay.includes(searchVal)) return false;
                 }
                 return true;
@@ -1237,11 +1250,12 @@ window.extrato = {
                         ? ` <span style="font-size: 0.72rem; padding: 0.12rem 0.45rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; font-weight: 600;">🏦 Depósito Bancário</span>`
                         : '';
 
-                    const isSaqueTroco = isEntrada && Boolean(item.provision_id);
+                    const isSaqueTroco = isEntrada && (Boolean(Number(item.is_saque_troco)) || Boolean(item.provision_id));
+                    const isFromProvision = isEntrada && Boolean(item.provision_id);
                     const provAmt = parseFloat(item.provisioned_amount) || 0;
-                    const saqueDiverged = isSaqueTroco && provAmt > 0 && Math.abs(val - provAmt) >= 0.01;
+                    const saqueDiverged = isFromProvision && provAmt > 0 && Math.abs(val - provAmt) >= 0.01;
                     const saqueTrocoTag = isSaqueTroco
-                        ? ` <span style="font-size: 0.72rem; padding: 0.12rem 0.45rem; border-radius: 4px; background: rgba(168, 85, 247, 0.16); color: #c084fc; font-weight: 600;">🏦 Provisionamento</span>${saqueDiverged ? ` <span style="font-size: 0.72rem; color: var(--warning-color); font-weight: 600;">(Prov.: ${this.formatCurrency(provAmt)})</span>` : ''}`
+                        ? ` <span style="font-size: 0.72rem; padding: 0.12rem 0.45rem; border-radius: 4px; background: rgba(16, 185, 129, 0.16); color: #34d399; font-weight: 600;">💵 Saque Troco</span>${isFromProvision ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(168, 85, 247, 0.16); color: #c084fc; font-weight: 600;">🏦 Provisionamento</span>` : ''}${saqueDiverged ? ` <span style="font-size: 0.72rem; color: var(--warning-color); font-weight: 600;">(Prov.: ${this.formatCurrency(provAmt)})</span>` : ''}`
                         : '';
 
                     const isFromFixed = item.recurrence_group && String(item.recurrence_group).startsWith('fixa_');
@@ -1300,7 +1314,9 @@ window.extrato = {
                             isFluxoSummary: false,
                             date: dateStr,
                             description: item.description || '',
-                            typeLabel: isEntrada ? 'Entrada' : (isBankDeposit ? 'Saida (Deposito Bancario)' : 'Saida'),
+                            typeLabel: isEntrada
+                                ? (isSaqueTroco ? 'Entrada (Saque Troco)' : 'Entrada')
+                                : (isBankDeposit ? 'Saida (Deposito Bancario)' : 'Saida'),
                             signedAmount: (isEntrada ? 1 : -1) * val,
                             runningBalance: item.runningBalance ?? grandSaldoFluxo,
                             created_by: item.created_by || ''
@@ -1332,8 +1348,11 @@ window.extrato = {
             let n = 0;
             ledgers.forEach(l => {
                 l.txsChrono.forEach(tx => {
+                    const txIsSaqueTroco = tx.type === 'entrada' && (Boolean(Number(tx.is_saque_troco)) || Boolean(tx.provision_id));
                     if (fType === 'deposito_bancario') {
                         if (!(tx.type === 'saida' && Number(tx.is_bank_deposit))) return;
+                    } else if (fType === 'saque_troco') {
+                        if (!txIsSaqueTroco) return;
                     } else if (fType !== 'todos' && tx.type !== fType) {
                         return;
                     }
@@ -1341,7 +1360,8 @@ window.extrato = {
                         const bankTerms = (!tx.type || tx.type === 'saida') && Number(tx.is_bank_deposit)
                             ? 'deposito bancario depósito bancário'
                             : '';
-                        const hay = `${tx.description || ''} ${tx.created_by || ''} ${bankTerms}`.toLowerCase();
+                        const saqueTerms = txIsSaqueTroco ? 'saque troco provisionamento' : '';
+                        const hay = `${tx.description || ''} ${tx.created_by || ''} ${bankTerms} ${saqueTerms}`.toLowerCase();
                         if (!hay.includes(sVal)) return;
                     }
                     n++;
@@ -1373,6 +1393,8 @@ window.extrato = {
         const dateLabel = document.getElementById('extratoDateLabel');
         const bankGroup = document.getElementById('extratoBankDepositGroup');
         const bankCb = document.getElementById('extratoBankDepositCheckbox');
+        const saqueGroup = document.getElementById('extratoSaqueTrocoGroup');
+        const saqueCb = document.getElementById('extratoSaqueTrocoCheckbox');
         const descLabel = document.getElementById('extratoDescLabel');
         const descInput = document.getElementById('extratoNewDesc');
 
@@ -1387,14 +1409,26 @@ window.extrato = {
             bankCb.checked = false;
         }
 
+        if (saqueGroup) {
+            saqueGroup.style.display = typeVal === 'entrada' ? 'block' : 'none';
+        }
+        if (typeVal !== 'entrada' && saqueCb) {
+            saqueCb.checked = false;
+        }
+
         const isBankChecked = typeVal === 'saida' && Boolean(bankCb && bankCb.checked);
+        const isSaqueChecked = typeVal === 'entrada' && Boolean(saqueCb && saqueCb.checked);
         if (descLabel) {
-            descLabel.textContent = isBankChecked ? 'Descrição (opcional)' : 'Descrição';
+            descLabel.textContent = (isBankChecked || isSaqueChecked) ? 'Descrição (opcional)' : 'Descrição';
         }
         if (descInput) {
-            descInput.placeholder = isBankChecked
-                ? 'Ex: Banco / Agência / Comprovante (ou deixe em branco)...'
-                : 'Ex: Retirada mensal, Aluguel, Reposição...';
+            if (isBankChecked) {
+                descInput.placeholder = 'Ex: Banco / Agência / Comprovante (ou deixe em branco)...';
+            } else if (isSaqueChecked) {
+                descInput.placeholder = 'Ex: Agência / Observação do saque (ou deixe em branco)...';
+            } else {
+                descInput.placeholder = 'Ex: Retirada mensal, Aluguel, Reposição...';
+            }
         }
 
         if (instWrap) instWrap.style.display = (!isEditingTx && recVal === 'mensal') ? 'block' : 'none';
@@ -1532,6 +1566,16 @@ window.extrato = {
                         </label>
                     </div>
 
+                    <div class="input-group" id="extratoSaqueTrocoGroup" style="margin-bottom: 1rem; display: none;">
+                        <label for="extratoSaqueTrocoCheckbox" style="display: flex; align-items: center; gap: 0.65rem; padding: 0.7rem 0.85rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); cursor: pointer; user-select: none; margin: 0;">
+                            <input type="checkbox" id="extratoSaqueTrocoCheckbox" onchange="extrato.onModalRecurrenceChange()" style="width: 18px; height: 18px; cursor: pointer; accent-color: var(--success-color);">
+                            <div>
+                                <strong style="color: var(--text-primary); font-size: 0.92rem;">💵 Saque Troco</strong>
+                                <div style="font-size: 0.76rem; color: var(--text-muted);">Marque quando a entrada for referente a saque de troco em banco.</div>
+                            </div>
+                        </label>
+                    </div>
+
                     <div class="input-group" id="extratoRecurrenceGroup" style="margin-bottom: 1rem; ${(isEditTx || isEditRec) ? 'display: none;' : ''}">
                         <label style="display: block; margin-bottom: 0.45rem; color: var(--text-secondary);">Recorrência</label>
                         <select id="extratoNewRecurrence" class="form-control" onchange="extrato.onModalRecurrenceChange()" style="${inputStyle}">
@@ -1575,12 +1619,14 @@ window.extrato = {
         if (isEditTx) {
             document.getElementById('extratoNewType').value = item.type || 'saida';
             document.getElementById('extratoBankDepositCheckbox').checked = Boolean(Number(item.is_bank_deposit));
+            document.getElementById('extratoSaqueTrocoCheckbox').checked = Boolean(Number(item.is_saque_troco)) || Boolean(item.provision_id);
             document.getElementById('extratoNewDate').value = item.date || '';
             document.getElementById('extratoNewDesc').value = item.description || '';
             document.getElementById('extratoNewAmount').value = this.formatNumberBr(parseFloat(item.amount));
         } else if (isEditRec) {
             document.getElementById('extratoNewType').value = recurrenceRule.type || 'saida';
             document.getElementById('extratoBankDepositCheckbox').checked = Boolean(Number(recurrenceRule.is_bank_deposit));
+            document.getElementById('extratoSaqueTrocoCheckbox').checked = Boolean(Number(recurrenceRule.is_saque_troco));
             document.getElementById('extratoNewRecurrence').value = 'fixa';
             document.getElementById('extratoNewDate').value = recurrenceRule.next_due_date || '';
             document.getElementById('extratoNewDesc').value = recurrenceRule.description || '';
@@ -1588,6 +1634,7 @@ window.extrato = {
         } else {
             document.getElementById('extratoNewType').value = defaultRecurrence === 'fixa' ? 'saida' : 'saida';
             document.getElementById('extratoBankDepositCheckbox').checked = false;
+            document.getElementById('extratoSaqueTrocoCheckbox').checked = false;
             document.getElementById('extratoNewRecurrence').value = defaultRecurrence || 'unica';
             const now = new Date();
             const todayMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -1609,7 +1656,8 @@ window.extrato = {
         const date = document.getElementById('extratoNewDate').value;
         const description = document.getElementById('extratoNewDesc').value.trim();
         const isBankDeposit = type === 'saida' && Boolean(document.getElementById('extratoBankDepositCheckbox') && document.getElementById('extratoBankDepositCheckbox').checked);
-        const finalDescription = description || (isBankDeposit ? 'Depósito Bancário' : '');
+        const isSaqueTroco = type === 'entrada' && Boolean(document.getElementById('extratoSaqueTrocoCheckbox') && document.getElementById('extratoSaqueTrocoCheckbox').checked);
+        const finalDescription = description || (isBankDeposit ? 'Depósito Bancário' : (isSaqueTroco ? 'Saque Troco' : ''));
         const amountRaw = this.parseAmountValue(document.getElementById('extratoNewAmount').value);
         const recurrence = document.getElementById('extratoNewRecurrence') ? document.getElementById('extratoNewRecurrence').value : 'unica';
         const installments = document.getElementById('extratoNewInstallments') ? document.getElementById('extratoNewInstallments').value : 1;
@@ -1639,7 +1687,8 @@ window.extrato = {
                 amount: amountRaw,
                 recurrence,
                 installments,
-                is_bank_deposit: isBankDeposit
+                is_bank_deposit: isBankDeposit,
+                is_saque_troco: isSaqueTroco
             };
 
             if (isEditTx) {
@@ -1650,7 +1699,8 @@ window.extrato = {
                     date,
                     description: finalDescription,
                     amount: amountRaw,
-                    is_bank_deposit: isBankDeposit
+                    is_bank_deposit: isBankDeposit,
+                    is_saque_troco: isSaqueTroco
                 };
             } else if (isEditRec) {
                 url = `/api/extrato/recorrencias/${this.editingRecurrenceId}`;
@@ -1660,7 +1710,8 @@ window.extrato = {
                     next_due_date: date,
                     description: finalDescription,
                     amount: amountRaw,
-                    is_bank_deposit: isBankDeposit
+                    is_bank_deposit: isBankDeposit,
+                    is_saque_troco: isSaqueTroco
                 };
             }
 
