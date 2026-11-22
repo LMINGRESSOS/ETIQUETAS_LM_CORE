@@ -84,9 +84,6 @@ router.post('/', async (req, res) => {
         const [y, m, d] = date.trim().split('-').map(Number);
 
         for (let i = 0; i < numInstallments; i++) {
-            const id = crypto.randomUUID();
-            ids.push(id);
-
             let currentDesc = description.trim();
             if (numInstallments > 1) {
                 currentDesc = `${description.trim()} (${i + 1}/${numInstallments})`;
@@ -106,10 +103,11 @@ router.post('/', async (req, res) => {
             const strD = String(currentD).padStart(2, '0');
             const dateStr = `${currentY}-${strM}-${strD}`;
 
-            await db.run(
-                'INSERT INTO extrato_financeiro (id, type, amount, description, date, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [id, type, parsedAmount, currentDesc, dateStr, groupId, username, created_at]
+            const ins = await db.run(
+                'INSERT INTO extrato_financeiro (type, amount, description, date, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [type, parsedAmount, currentDesc, dateStr, groupId, username, created_at]
             );
+            ids.push(ins.id);
         }
 
         await db.run(
