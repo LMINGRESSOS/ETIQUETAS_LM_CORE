@@ -579,8 +579,12 @@ const desmontagem = {
             let missingWarning = '';
             if (hasRecordedBreakage) {
                 const isTeamPaymentHist = d.justification && String(d.justification).includes('Pagamento Equipe');
-                const toleranceLabel = isTeamPaymentHist
-                    ? '<span style="color: var(--primary-light); font-weight: 600;">👷 Pagamento Equipe</span>'
+                const isNegClosingHist = d.justification && String(d.justification).includes('Fechamento Negativo');
+                const specialTags = [];
+                if (isTeamPaymentHist) specialTags.push('<span style="color: var(--primary-light); font-weight: 600;">👷 Pagamento Equipe</span>');
+                if (isNegClosingHist) specialTags.push('<span style="color: #f59e0b; font-weight: 600;">📉 Fechamento Negativo</span>');
+                const toleranceLabel = specialTags.length > 0
+                    ? specialTags.join(' &nbsp;•&nbsp; ')
                     : (d.within_tolerance 
                         ? '<span style="color: var(--success-color); font-weight: 600;">✔ Dentro da tolerância</span>'
                         : '<span style="color: var(--error-color); font-weight: 600;">⚠ Acima da tolerância</span>');
@@ -600,8 +604,12 @@ const desmontagem = {
                 const justStr = d.justification ? String(d.justification) : '';
                 if (justStr.includes('[Sobra:')) {
                     statusLabel = '<span style="color: var(--success-color); font-weight: 600;">📈 Desmontado com Sobra</span>';
+                } else if (justStr.includes('Pagamento Equipe') && justStr.includes('Fechamento Negativo')) {
+                    statusLabel = '<span style="color: var(--primary-light); font-weight: 600;">👷📉 Desmontado (Pag. Equipe + Fech. Negativo)</span>';
                 } else if (justStr.includes('Pagamento Equipe')) {
                     statusLabel = '<span style="color: var(--primary-light); font-weight: 600;">👷 Desmontado (Pag. Equipe)</span>';
+                } else if (justStr.includes('Fechamento Negativo')) {
+                    statusLabel = '<span style="color: #f59e0b; font-weight: 600;">📉 Desmontado (Fech. Negativo)</span>';
                 } else if (justStr.includes('[Falta:') || hasRecordedBreakage) {
                     if (d.within_tolerance) {
                         statusLabel = '<span style="color: var(--success-color); font-weight: 600;">✔ Desmontado com Quebra Tolerada</span>';
@@ -1057,12 +1065,19 @@ const desmontagem = {
                 const diffLabel = isSobra ? 'Sobra' : 'Falta';
                 const diffColor = isSobra ? 'var(--success-color)' : 'var(--error-color)';
                 const teamPaymentHtml = !isSobra ? `
-                    <div style="margin-bottom: 1rem;">
+                    <div style="margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.6rem;">
                         <label for="conclusionTeamPaymentCheckbox" style="display: flex; align-items: center; gap: 0.65rem; padding: 0.75rem 0.9rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-tertiary); cursor: pointer; user-select: none;">
                             <input type="checkbox" id="conclusionTeamPaymentCheckbox" style="width: 18px; height: 18px; cursor: pointer; accent-color: var(--primary);">
                             <div>
                                 <strong style="color: var(--text-color); font-size: 0.95rem;">👷 Pagamento Equipe</strong>
                                 <div style="font-size: 0.78rem; color: var(--text-muted);">Retirada para pagamento de equipe (retira a obrigatoriedade da justificativa).</div>
+                            </div>
+                        </label>
+                        <label for="conclusionNegativeClosingCheckbox" style="display: flex; align-items: center; gap: 0.65rem; padding: 0.75rem 0.9rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-tertiary); cursor: pointer; user-select: none;">
+                            <input type="checkbox" id="conclusionNegativeClosingCheckbox" style="width: 18px; height: 18px; cursor: pointer; accent-color: #f59e0b;">
+                            <div>
+                                <strong style="color: var(--text-color); font-size: 0.95rem;">📉 Fechamento Negativo</strong>
+                                <div style="font-size: 0.78rem; color: var(--text-muted);">Retorno / fechamento negativo do evento (retira a obrigatoriedade da justificativa).</div>
                             </div>
                         </label>
                     </div>
@@ -1119,6 +1134,7 @@ const desmontagem = {
                 const isSobra = falta < 0;
                 const transactedInput = document.getElementById('conclusionTransactedInput');
                 const teamPaymentCb = document.getElementById('conclusionTeamPaymentCheckbox');
+                const negativeClosingCb = document.getElementById('conclusionNegativeClosingCheckbox');
 
                 const updateBreakageUi = (fromInputEvent = false) => {
                     let rawDigits = transactedInput ? transactedInput.value.replace(/\D/g, '') : '';
@@ -1133,20 +1149,27 @@ const desmontagem = {
                     const justLabelEl = document.getElementById('conclusionJustificationLabel');
                     const justInputEl = document.getElementById('conclusionJustificationInput');
                     const isTeamPayment = !isSobra && Boolean(teamPaymentCb && teamPaymentCb.checked);
+                    const isNegativeClosing = !isSobra && Boolean(negativeClosingCb && negativeClosingCb.checked);
+                    const activeReasons = [
+                        isTeamPayment ? 'Pagamento Equipe' : null,
+                        isNegativeClosing ? 'Fechamento Negativo' : null
+                    ].filter(Boolean);
+                    const hasExemption = activeReasons.length > 0;
+                    const reasonLabel = activeReasons.join(' + ');
 
                     if (isSobra) {
                         if (hasTypedValue && msgEl) {
                             msgEl.innerHTML = `<span style="color: var(--warning-color);">Sobra identificada. Justificativa obrigatória.</span>`;
                         }
                         if (justLabelEl) justLabelEl.innerHTML = '📝 Justificativa <span style="color: var(--error-color);">(Obrigatória)</span>';
-                    } else if (isTeamPayment) {
+                    } else if (hasExemption) {
                         const tolerance = num * 0.0025;
-                        if (justLabelEl) justLabelEl.innerHTML = '📝 Justificativa <span style="color: var(--success-color);">(Opcional — Pagamento Equipe)</span>';
-                        if (justInputEl) justInputEl.placeholder = 'Observação adicional sobre o pagamento da equipe (opcional)...';
+                        if (justLabelEl) justLabelEl.innerHTML = `📝 Justificativa <span style="color: var(--success-color);">(Opcional — ${reasonLabel})</span>`;
+                        if (justInputEl) justInputEl.placeholder = `Observação adicional sobre ${reasonLabel.toLowerCase()} (opcional)...`;
                         if (msgEl) {
                             msgEl.innerHTML = num > 0
-                                ? `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong> • <span style="color: var(--success-color); font-weight: 600;">Pagamento Equipe ativo (justificativa opcional).</span>`
-                                : `<span style="color: var(--success-color); font-weight: 600;">Pagamento Equipe ativo — justificativa não obrigatória.</span>`;
+                                ? `Tolerância (0,25%): <strong>R$ ${tolerance.toFixed(2)}</strong> • <span style="color: var(--success-color); font-weight: 600;">${reasonLabel} ativo (justificativa opcional).</span>`
+                                : `<span style="color: var(--success-color); font-weight: 600;">${reasonLabel} ativo — justificativa não obrigatória.</span>`;
                         }
                     } else {
                         const tolerance = num * 0.0025; // 0.25%
@@ -1173,9 +1196,17 @@ const desmontagem = {
                 if (teamPaymentCb) {
                     if (this.editingId && this.editingTeamPayment) {
                         teamPaymentCb.checked = true;
-                        updateBreakageUi(false);
                     }
                     teamPaymentCb.addEventListener('change', () => updateBreakageUi(false));
+                }
+                if (negativeClosingCb) {
+                    if (this.editingId && this.editingNegativeClosing) {
+                        negativeClosingCb.checked = true;
+                    }
+                    negativeClosingCb.addEventListener('change', () => updateBreakageUi(false));
+                }
+                if (this.editingId && (this.editingTeamPayment || this.editingNegativeClosing)) {
+                    updateBreakageUi(false);
                 }
             }
 
@@ -1188,6 +1219,7 @@ const desmontagem = {
                 let transactedValue = 0;
                 let justification = null;
                 let isTeamPayment = false;
+                let isNegativeClosing = false;
 
                 if (hasBreakage) {
                     const isSobra = falta < 0;
@@ -1199,23 +1231,30 @@ const desmontagem = {
                     const tolerance = transactedValue * 0.0025;
                     const rawJustification = document.getElementById('conclusionJustificationInput').value.trim();
                     const teamCb = document.getElementById('conclusionTeamPaymentCheckbox');
+                    const negCb = document.getElementById('conclusionNegativeClosingCheckbox');
                     isTeamPayment = !isSobra && Boolean(teamCb && teamCb.checked);
+                    isNegativeClosing = !isSobra && Boolean(negCb && negCb.checked);
+                    const hasExemption = isTeamPayment || isNegativeClosing;
                     
                     if (isSobra && !rawJustification) {
                         alert('A justificativa é obrigatória quando há sobra na desmontagem.');
                         return;
                     }
-                    if (!isSobra && !isTeamPayment && !rawJustification && falta > tolerance) {
+                    if (!isSobra && !hasExemption && !rawJustification && falta > tolerance) {
                         alert('A justificativa é obrigatória porque a falta está acima da tolerância (0,25%).');
                         return;
                     }
                     
                     const absFalta = Math.abs(falta);
                     let justText;
-                    if (isTeamPayment) {
+                    if (hasExemption) {
+                        const reasonPrefix = [
+                            isTeamPayment ? 'Pagamento Equipe' : null,
+                            isNegativeClosing ? 'Fechamento Negativo' : null
+                        ].filter(Boolean).join(' + ');
                         justText = rawJustification
-                            ? `Pagamento Equipe — ${rawJustification}`
-                            : 'Pagamento Equipe';
+                            ? `${reasonPrefix} — ${rawJustification}`
+                            : reasonPrefix;
                     } else {
                         justText = rawJustification || (isSobra ? 'Sobra registrada' : 'Falta dentro da tolerância (Automático)');
                     }
@@ -1225,7 +1264,7 @@ const desmontagem = {
 
                 const toleranceCalc = transactedValue * 0.0025;
                 overlay.remove();
-                resolve({ selectedManagerIds, transactedValue, justification, isTeamPayment, breakageValue: hasBreakage ? Math.abs(falta) : 0, toleranceValue: hasBreakage ? toleranceCalc : 0, withinTolerance: hasBreakage ? (Math.abs(falta) <= toleranceCalc) : null });
+                resolve({ selectedManagerIds, transactedValue, justification, isTeamPayment, isNegativeClosing, breakageValue: hasBreakage ? Math.abs(falta) : 0, toleranceValue: hasBreakage ? toleranceCalc : 0, withinTolerance: hasBreakage ? (Math.abs(falta) <= toleranceCalc) : null });
             };
 
             document.getElementById('managerConclusionCancel').onclick = () => {
@@ -1308,6 +1347,7 @@ const desmontagem = {
         this.editingId = null;
         this.editingOriginalValue = 0;
         this.editingTeamPayment = false;
+        this.editingNegativeClosing = false;
         this.loadedAssemblies = [];
 
         if (this.fluxoData) {
@@ -1446,6 +1486,7 @@ const desmontagem = {
         this.editingId = null;
         this.editingOriginalValue = 0;
         this.editingTeamPayment = false;
+        this.editingNegativeClosing = false;
         this.totalPreviousLooseChange = 0;
         this.looseChangeEntries = [];
         this.activeManagerIds = [];
@@ -2621,6 +2662,7 @@ const desmontagem = {
                 this.eventId = d.event_id || null;
                 this.editingOriginalValue = parseFloat(d.total_value) || 0;
                 this.editingTeamPayment = Boolean(d.justification && String(d.justification).includes('Pagamento Equipe'));
+                this.editingNegativeClosing = Boolean(d.justification && String(d.justification).includes('Fechamento Negativo'));
                 
                 this.totalDesmontadoAnterior = 0;
                 try {
