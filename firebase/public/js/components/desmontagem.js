@@ -431,6 +431,14 @@ const desmontagem = {
         };
 
         baseData = baseData.filter(d => {
+            const isFinalized = !d.is_pending && (
+                d.is_total == 1 ||
+                d.is_total === true ||
+                (d.justification && String(d.justification).trim() !== '')
+            );
+            // Trocos aguardando desmontagem ou parciais ignoram o filtro da semana/período até serem finalizados
+            if (!isFinalized) return true;
+
             const dateObj = getEventDateObj(d);
             if (isNaN(dateObj.getTime())) return true;
             if (startObj && dateObj < startObj) return false;
@@ -515,10 +523,13 @@ const desmontagem = {
             
             const day = String(dateObj.getDate()).padStart(2, '0');
             const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const yr = dateObj.getFullYear();
+            const curYr = new Date().getFullYear();
+            const dateLabel = yr !== curYr ? `${day}/${month}/${yr}` : `${day}/${month}`;
             const days = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
             const dayName = days[dateObj.getDay()];
             
-            return `<span style="font-size:0.85em; color:var(--text-secondary); font-weight:600;">${day}/${month}</span><br><span style="font-weight:700; font-size:1.1em; color:var(--primary); text-transform:capitalize;">${dayName}</span>`;
+            return `<span style="font-size:0.85em; color:var(--text-secondary); font-weight:600;">${dateLabel}</span><br><span style="font-weight:700; font-size:1.1em; color:var(--primary); text-transform:capitalize;">${dayName}</span>`;
         };
 
         // Ordenar por Status: 1. Aguardando, 2. Parcial, 3. Desmontado
@@ -964,7 +975,7 @@ const desmontagem = {
         montados.forEach(e => {
             const montado = parseFloat(e.total_montado) || 0;
             const desmontado = parseFloat(e.total_desmontado) || 0;
-            const isFinalized = e.is_finalized || desmontado >= montado;
+            const isFinalized = Boolean(e.is_finalized);
             const isPartial = !isFinalized && desmontado > 0;
 
             // Se for finalizado e a caixa não estiver marcada, ignora
