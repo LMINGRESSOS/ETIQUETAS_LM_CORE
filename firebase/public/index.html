@@ -1074,9 +1074,12 @@
       <!-- View: Fluxo Financeiro -->
       <div id="fluxoView" class="view-content hidden">
         <div class="card">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 0.75rem;">
             <h2>Fluxo Financeiro</h2>
-            <button class="btn btn-secondary" onclick="fluxo.load()" title="Atualizar">🔄</button>
+            <div style="display: flex; gap: 0.5rem;">
+              <button class="btn btn-secondary" onclick="fluxo.exportCsv()" title="Exportar visão atual em CSV">📥 Exportar CSV</button>
+              <button class="btn btn-secondary" onclick="fluxo.load()" title="Atualizar">🔄</button>
+            </div>
           </div>
 
           <!-- Filtros -->
@@ -1084,75 +1087,96 @@
             <div class="input-group" style="flex: unset; width: auto;">
               <label>Período Rápido</label>
               <select id="fluxoFilterPreset" onchange="fluxo.applyPresetFilter()">
-                  <option value="semana_atual">Semana Atual (Seg-Dom)</option>
-                  <option value="semana_passada" selected>Semana Passada (Seg-Dom)</option>
-                  <option value="semana">Esta Semana (Qua-Ter)</option>
-                  <option value="mes">Este Mês</option>
-                  <option value="todos">Todos</option>
-                </select>
+                <option value="semana_atual">Semana Atual (Seg-Dom)</option>
+                <option value="semana_passada" selected>Semana Passada (Seg-Dom)</option>
+                <option value="semana">Esta Semana (Qua-Ter)</option>
+                <option value="mes">Este Mês</option>
+                <option value="mes_passado">Mês Passado</option>
+                <option value="todos">Todos</option>
+                <option value="personalizado">Personalizado</option>
+              </select>
+            </div>
+            <div class="input-group" style="flex: unset; width: auto;">
+              <label>Referência de Data</label>
+              <select id="fluxoFilterDateType" onchange="fluxo.load()">
+                <option value="evento" selected>Data do Evento</option>
+                <option value="montagem">Data da Montagem</option>
+                <option value="desmontagem">Data da Desmontagem</option>
+                <option value="movimentacao">Qualquer Movimentação</option>
+              </select>
             </div>
             <div class="input-group">
               <label>Data Inicial</label>
-              <input type="date" id="fluxoFilterStartDate" onchange="fluxo.load()">
+              <input type="date" id="fluxoFilterStartDate" onchange="fluxo.onManualDateChange()">
             </div>
             <div class="input-group">
               <label>Data Final</label>
-              <input type="date" id="fluxoFilterEndDate" onchange="fluxo.load()">
+              <input type="date" id="fluxoFilterEndDate" onchange="fluxo.onManualDateChange()">
             </div>
             <div class="input-group">
               <label>Diferença</label>
               <select id="fluxoFilterDiferenca" onchange="fluxo.render()">
-                  <option value="todos" selected>Todos</option>
-                  <option value="positivos">Sobras (+)</option>
-                  <option value="negativos">Quebras (-)</option>
-                  <option value="zero">Zerados (0)</option>
-                  <option value="aguardando">Aguardando</option>
+                <option value="todos" selected>Todos</option>
+                <option value="positivos">Sobras (+)</option>
+                <option value="negativos">Quebras (-)</option>
+                <option value="zero">Zerados (0)</option>
+                <option value="aguardando">Aguardando</option>
+                <option value="sem_montagem">Sem Montagem</option>
               </select>
             </div>
           </div>
-          
+
           <!-- Contadores de Filtro (Pills) -->
-          <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; align-items: center;">
-            <div onclick="document.getElementById('fluxoFilterDiferenca').value='aguardando'; fluxo.render()" style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none;">
-                <strong style="color: var(--warning-color);">Aguardando:</strong> <span id="fluxoCountAguardando" style="font-weight: bold;">0</span>
+          <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.5rem; align-items: center;">
+            <div id="fluxoPill_todos" onclick="fluxo.toggleQuickFilter('todos')" style="background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; display: inline-flex; gap: 0.35rem; align-items: center;">
+              <strong style="color: var(--text-secondary);">Todos:</strong> <span id="fluxoCountTodos" style="font-weight: bold;">0</span>
             </div>
-            <div onclick="document.getElementById('fluxoFilterDiferenca').value='positivos'; fluxo.render()" style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none;">
-                <strong style="color: #3498db;">Sobras:</strong> <span id="fluxoCountSobra" style="font-weight: bold;">0</span>
+            <div id="fluxoPill_aguardando" onclick="fluxo.toggleQuickFilter('aguardando')" style="background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; display: inline-flex; gap: 0.35rem; align-items: center;">
+              <strong style="color: var(--warning-color);">Aguardando:</strong> <span id="fluxoCountAguardando" style="font-weight: bold;">0</span>
             </div>
-            <div onclick="document.getElementById('fluxoFilterDiferenca').value='zero'; fluxo.render()" style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none;">
-                <strong style="color: var(--success-color);">Zerados:</strong> <span id="fluxoCountZero" style="font-weight: bold;">0</span>
+            <div id="fluxoPill_positivos" onclick="fluxo.toggleQuickFilter('positivos')" style="background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; display: inline-flex; gap: 0.35rem; align-items: center;">
+              <strong style="color: #3b82f6;">Sobras:</strong> <span id="fluxoCountSobra" style="font-weight: bold;">0</span>
             </div>
-            <div onclick="document.getElementById('fluxoFilterDiferenca').value='negativos'; fluxo.render()" style="background: var(--bg-tertiary); padding: 0.3rem 0.6rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none;">
-                <strong style="color: var(--error-color);">Quebras:</strong> <span id="fluxoCountQuebra" style="font-weight: bold;">0</span>
+            <div id="fluxoPill_zero" onclick="fluxo.toggleQuickFilter('zero')" style="background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; display: inline-flex; gap: 0.35rem; align-items: center;">
+              <strong style="color: var(--success-color);">Zerados:</strong> <span id="fluxoCountZero" style="font-weight: bold;">0</span>
+            </div>
+            <div id="fluxoPill_negativos" onclick="fluxo.toggleQuickFilter('negativos')" style="background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; display: inline-flex; gap: 0.35rem; align-items: center;">
+              <strong style="color: var(--error-color);">Quebras:</strong> <span id="fluxoCountQuebra" style="font-weight: bold;">0</span>
+            </div>
+            <div id="fluxoPill_sem_montagem" onclick="fluxo.toggleQuickFilter('sem_montagem')" style="display: none; background: var(--bg-tertiary); padding: 0.35rem 0.7rem; border-radius: 6px; font-size: 0.85rem; border: 1px solid var(--border-color); cursor: pointer; transition: all 0.2s; user-select: none; gap: 0.35rem; align-items: center;">
+              <strong style="color: var(--warning-color);">Sem Montagem:</strong> <span id="fluxoCountSemMontagem" style="font-weight: bold;">0</span>
             </div>
           </div>
 
           <!-- Cards resumo -->
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
+            <div style="background: var(--bg-secondary); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
               <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Total Montado</div>
               <div id="fluxoTotalMontado" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">R$ 0,00</div>
+              <div id="fluxoSubMontado" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">0 evento(s)</div>
             </div>
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--success-color);">
+            <div style="background: var(--bg-secondary); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--success-color);">
               <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Total Desmontado</div>
               <div id="fluxoTotalDesmontado" style="font-size: 1.8rem; font-weight: 700; color: var(--success-color);">R$ 0,00</div>
+              <div id="fluxoSubDesmontado" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">0 finalizado(s)</div>
             </div>
-            <div id="fluxoCardSaldo" style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; color: white; transition: background 0.3s;">
-              <div style="font-size: 0.85rem; opacity: 0.85; font-weight: 600; text-transform: uppercase;">Diferença</div>
+            <div id="fluxoCardSaldo" style="background: var(--bg-tertiary); border-radius: 12px; padding: 1.25rem; color: var(--text-primary); transition: background 0.3s;">
+              <div style="font-size: 0.85rem; opacity: 0.88; font-weight: 600; text-transform: uppercase;">Diferença (Finalizados)</div>
               <div id="fluxoTotalSaldo" style="font-size: 1.8rem; font-weight: 700;">R$ 0,00</div>
+              <div id="fluxoSubSaldo" style="font-size: 0.78rem; opacity: 0.88; margin-top: 0.25rem;">-</div>
             </div>
           </div>
 
           <!-- Barra de Pesquisa -->
           <div style="margin-bottom: 1.5rem;">
-            <input type="text" id="fluxoFilterSearch" class="form-control" placeholder="🔍 Digite para pesquisar e pré-filtrar o nome do evento..." oninput="fluxo.render()" style="padding: 1rem; font-size: 1.1rem; width: 100%; border: 2px solid var(--primary-color); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+            <input type="text" id="fluxoFilterSearch" class="form-control" placeholder="🔍 Pesquisar evento, parceiro, gerente, observação ou justificativa..." oninput="fluxo.render()" style="padding: 0.9rem 1rem; font-size: 1rem; width: 100%; border: 2px solid var(--primary); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
           </div>
           <div style="overflow-x: auto;">
             <table id="fluxoTable">
               <thead>
                 <tr>
                   <th style="text-align: center; cursor: pointer; user-select: none;" onclick="fluxo.setSort('last_updated')">Data <span id="fluxoSortIcon_last_updated" style="font-size: 0.8rem; color: var(--text-muted);"></span></th>
-                  <th style="text-align: center; cursor: pointer; user-select: none;" onclick="fluxo.setSort('event_name')">Evento <span id="fluxoSortIcon_event_name" style="font-size: 0.8rem; color: var(--text-muted);"></span></th>
+                  <th style="text-align: left; cursor: pointer; user-select: none;" onclick="fluxo.setSort('event_name')">Evento <span id="fluxoSortIcon_event_name" style="font-size: 0.8rem; color: var(--text-muted);"></span></th>
                   <th style="text-align: right; cursor: pointer; user-select: none;" onclick="fluxo.setSort('total_montado')">Montado (Saída) <span id="fluxoSortIcon_total_montado" style="font-size: 0.8rem; color: var(--text-muted);"></span></th>
                   <th style="text-align: right; cursor: pointer; user-select: none;" onclick="fluxo.setSort('total_desmontado')">Desmontado (Retorno) <span id="fluxoSortIcon_total_desmontado" style="font-size: 0.8rem; color: var(--text-muted);"></span></th>
                   <th style="text-align: right; cursor: pointer; user-select: none;" onclick="fluxo.setSort('diferenca')">Diferença <span id="fluxoSortIcon_diferenca" style="font-size: 0.8rem; color: var(--text-muted);"></span></th>
@@ -1161,7 +1185,7 @@
               </thead>
               <tbody id="fluxoTableBody">
                 <tr>
-                  <td colspan="5" class="text-center text-muted">Carregando...</td>
+                  <td colspan="6" class="text-center text-muted">Carregando...</td>
                 </tr>
               </tbody>
             </table>
@@ -1172,39 +1196,67 @@
       <!-- View: Extrato Financeiro -->
       <div id="extratoFinanceiroView" class="view-content hidden">
         <div class="card">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 0.75rem;">
             <h2>Extrato Financeiro</h2>
-            <div>
-                <button class="btn btn-primary" onclick="window.extrato.openAddModal()" style="margin-right: 0.5rem;">+ Adicionar Lançamento</button>
-                <button class="btn btn-secondary" onclick="window.extrato.load()" title="Atualizar">🔄</button>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button class="btn btn-primary" onclick="window.extrato.openAddModal()">+ Adicionar Lançamento</button>
+              <button class="btn btn-secondary" onclick="window.extrato.exportCsv()" title="Exportar extrato do mês em CSV">📥 Exportar CSV</button>
+              <button class="btn btn-secondary" onclick="window.extrato.load()" title="Atualizar">🔄</button>
             </div>
           </div>
 
-          <!-- Filtros de Mês -->
+          <!-- Filtros de Mês e Busca -->
           <div class="filters" style="margin-bottom: 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;">
-            <div class="input-group">
+            <div class="input-group" style="flex: unset; width: auto;">
               <label>Mês / Ano</label>
-              <input type="month" id="extratoFilterMonth" onchange="extrato.load()" class="form-control">
+              <div style="display: flex; gap: 0.35rem; align-items: center;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="extrato.shiftMonth(-1)" title="Mês anterior" style="padding: 0.55rem 0.7rem;">◀</button>
+                <input type="month" id="extratoFilterMonth" onchange="extrato.load()" class="form-control" style="width: auto;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="extrato.shiftMonth(1)" title="Próximo mês" style="padding: 0.55rem 0.7rem;">▶</button>
+              </div>
+            </div>
+            <div class="input-group" style="flex: unset; width: auto;">
+              <label>Regime do Fluxo</label>
+              <select id="extratoFluxoDateType" onchange="extrato.load()" class="form-control">
+                <option value="evento" selected>Competência (Data do Evento)</option>
+                <option value="desmontagem">Caixa (Data da Desmontagem)</option>
+              </select>
+            </div>
+            <div class="input-group" style="flex: unset; width: auto;">
+              <label>Tipo de Lançamento</label>
+              <select id="extratoFilterType" onchange="extrato.render()" class="form-control">
+                <option value="todos" selected>Todos</option>
+                <option value="entrada">Apenas Entradas (+)</option>
+                <option value="saida">Apenas Saídas (-)</option>
+              </select>
+            </div>
+            <div class="input-group" style="flex: 1; min-width: 220px;">
+              <label>Pesquisar Lançamento</label>
+              <input type="text" id="extratoFilterSearch" oninput="extrato.render()" placeholder="🔍 Filtrar por descrição ou autor..." class="form-control">
             </div>
           </div>
 
           <!-- Cards de Resumo UX -->
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1.25rem; margin-bottom: 2rem;">
+            <div style="background: var(--bg-secondary); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
               <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Saldo Mensal Fluxo (Herdado)</div>
               <div id="extratoSaldoFluxo" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">R$ 0,00</div>
+              <div id="extratoSubFluxo" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">0 finalizado(s)</div>
             </div>
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--success-color);">
+            <div style="background: var(--bg-secondary); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--success-color);">
               <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Total Entradas</div>
               <div id="extratoTotalEntradas" style="font-size: 1.8rem; font-weight: 700; color: var(--success-color);">R$ 0,00</div>
+              <div id="extratoSubEntradas" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">0 lançamento(s)</div>
             </div>
-            <div style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--error-color);">
+            <div style="background: var(--bg-secondary); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--error-color);">
               <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Total Saídas</div>
               <div id="extratoTotalSaidas" style="font-size: 1.8rem; font-weight: 700; color: var(--error-color);">R$ 0,00</div>
+              <div id="extratoSubSaidas" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">0 lançamento(s)</div>
             </div>
-            <div id="extratoCardSaldoFinal" style="background: var(--bg-surface); border-radius: 12px; padding: 1.25rem; color: white; transition: background 0.3s;">
-              <div style="font-size: 0.85rem; opacity: 0.85; font-weight: 600; text-transform: uppercase;">Saldo Final do Mês</div>
+            <div id="extratoCardSaldoFinal" style="background: var(--bg-tertiary); border-radius: 12px; padding: 1.25rem; color: var(--text-primary); transition: background 0.3s;">
+              <div style="font-size: 0.85rem; opacity: 0.88; font-weight: 600; text-transform: uppercase;">Saldo Final do Mês</div>
               <div id="extratoSaldoFinal" style="font-size: 1.8rem; font-weight: 700;">R$ 0,00</div>
+              <div id="extratoSubSaldoFinal" style="font-size: 0.78rem; opacity: 0.88; margin-top: 0.25rem;">Fluxo + Entradas − Saídas</div>
             </div>
           </div>
 
@@ -1213,15 +1265,16 @@
             <table id="extratoTable">
               <thead>
                 <tr>
-                  <th style="text-align: center;">Data</th>
+                  <th style="text-align: center; cursor: pointer; user-select: none;" onclick="extrato.toggleSort()">Data <span id="extratoSortIcon_date" style="font-size: 0.8rem; color: var(--text-muted);">▼</span></th>
                   <th>Descrição</th>
                   <th style="text-align: center;">Tipo</th>
                   <th style="text-align: right;">Valor</th>
+                  <th style="text-align: right;">Saldo Acumulado</th>
                   <th style="text-align: center;">Ações</th>
                 </tr>
               </thead>
               <tbody id="extratoTableBody">
-                <tr><td colspan="5" class="text-center text-muted">Carregando...</td></tr>
+                <tr><td colspan="6" class="text-center text-muted">Carregando...</td></tr>
               </tbody>
             </table>
           </div>
@@ -1954,9 +2007,9 @@
   <script src="/js/components/blocagem.js?v=20261120_1010"></script>
   <script src="/js/components/etiqueta.js?v=20261120_1010"></script>
   <script src="/js/components/mainDashboard.js?v=20261120_1010"></script>
-  <script src="/js/components/fluxo.js?v=20261120_1010"></script>
+  <script src="/js/components/fluxo.js?v=20261122_1128"></script>
   <script src="/js/components/fluxoData.js?v=20261120_1010"></script>
-  <script src="/js/components/extrato.js?v=20261120_1010"></script>
+  <script src="/js/components/extrato.js?v=20261122_1128"></script>
   <script src="/js/components/calculoTroco.js?v=20261120_1010"></script>
   <script src="/js/components/clientes.js?v=20261120_1010"></script>
   <script src="/js/components/b2b.js?v=20261120_1010"></script>
