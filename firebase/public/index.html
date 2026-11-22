@@ -1200,10 +1200,17 @@
             <h2>Extrato Financeiro</h2>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
               <button class="btn btn-primary" onclick="window.extrato.openAddModal()">+ Adicionar Lançamento</button>
+              <button class="btn btn-secondary" onclick="window.extrato.openRecurrencesModal()" title="Gerenciar recorrências fixas mensais" style="display: inline-flex; align-items: center; gap: 0.45rem;">
+                🔁 Recorrências Fixas
+                <span id="extratoFixedCountBadge" style="display: none; font-size: 0.72rem; padding: 0.12rem 0.48rem; border-radius: 999px; font-weight: 700;">0</span>
+              </button>
               <button class="btn btn-secondary" onclick="window.extrato.exportCsv()" title="Exportar extrato do mês em CSV">📥 Exportar CSV</button>
               <button class="btn btn-secondary" onclick="window.extrato.load()" title="Atualizar">🔄</button>
             </div>
           </div>
+
+          <!-- Banner de Recorrências Fixas no Vencimento -->
+          <div id="extratoPendingBanner" style="display: none; margin-bottom: 1.5rem;"></div>
 
           <!-- Filtros de Mês e Busca -->
           <div class="filters" style="margin-bottom: 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;">
@@ -2009,7 +2016,7 @@
   <script src="/js/components/mainDashboard.js?v=20261120_1010"></script>
   <script src="/js/components/fluxo.js?v=20261122_1128"></script>
   <script src="/js/components/fluxoData.js?v=20261120_1010"></script>
-  <script src="/js/components/extrato.js?v=20261122_1128"></script>
+  <script src="/js/components/extrato.js?v=20261122_1535"></script>
   <script src="/js/components/calculoTroco.js?v=20261120_1010"></script>
   <script src="/js/components/clientes.js?v=20261120_1010"></script>
   <script src="/js/components/b2b.js?v=20261120_1010"></script>
