@@ -915,6 +915,11 @@ Grato pela atenção`;
                         </div>
 
                         <div style="margin-bottom: 1rem;">
+                            <label style="display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-weight: 600;">Responsável pelo Saque <span style="color: var(--error-color);">*</span></label>
+                            <input type="text" id="calSaqueResponsible" placeholder="Informe o responsável pelo saque..." autocomplete="off" oninput="calendario.updateSaquePreview()" style="${inputStyle}">
+                        </div>
+
+                        <div style="margin-bottom: 1rem;">
                             <label style="display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-weight: 600;">Data do Saque (Entrada no Extrato)</label>
                             <input type="date" id="calSaqueActualDate" value="${app.escapeHtml(defaultDate)}" onchange="calendario.updateSaquePreview()" style="${inputStyle}">
                         </div>
@@ -1033,6 +1038,7 @@ Grato pela atenção`;
 
         const provVal = Math.round((parseFloat(p.total_value) || 0) * 100) / 100;
         const dateVal = document.getElementById('calSaqueActualDate') ? document.getElementById('calSaqueActualDate').value : '';
+        const respVal = document.getElementById('calSaqueResponsible') ? document.getElementById('calSaqueResponsible').value.trim() : '';
         let finalAmount = NaN;
 
         if (this._saqueMatchChoice === 'yes' && provVal > 0) {
@@ -1042,7 +1048,7 @@ Grato pela atenção`;
             finalAmount = this.parseAmountValue(customVal);
         }
 
-        const isValid = Boolean(dateVal && Number.isFinite(finalAmount) && finalAmount > 0);
+        const isValid = Boolean(dateVal && respVal && Number.isFinite(finalAmount) && finalAmount > 0);
         submitBtn.disabled = !isValid;
         submitBtn.textContent = '✅ Confirmar Saque e Lançar Entrada';
 
@@ -1057,7 +1063,7 @@ Grato pela atenção`;
                     : '';
                 preview.style.display = 'block';
                 preview.innerHTML = `
-                    📈 Será lançada automaticamente uma <strong>Entrada</strong> no Extrato Financeiro como <strong>"${app.escapeHtml(descLabel)}"</strong> em <strong>${app.escapeHtml(this.formatDate(dateVal))}</strong> no valor de <strong style="color: var(--success-color);">${this.formatCurrency(finalAmount)}</strong>.
+                    📈 Será lançada automaticamente uma <strong>Entrada</strong> no Extrato Financeiro como <strong>"${app.escapeHtml(descLabel)}"</strong> (Resp.: <strong>${app.escapeHtml(respVal)}</strong>) em <strong>${app.escapeHtml(this.formatDate(dateVal))}</strong> no valor de <strong style="color: var(--success-color);">${this.formatCurrency(finalAmount)}</strong>.
                     ${diffHtml}
                 `;
             }
@@ -1077,13 +1083,14 @@ Grato pela atenção`;
 
         const provVal = Math.round((parseFloat(p.total_value) || 0) * 100) / 100;
         const dateVal = document.getElementById('calSaqueActualDate') ? document.getElementById('calSaqueActualDate').value : '';
+        const respVal = document.getElementById('calSaqueResponsible') ? document.getElementById('calSaqueResponsible').value.trim() : '';
         const matchesProvisioned = this._saqueMatchChoice === 'yes' && provVal > 0;
         const amountVal = matchesProvisioned
             ? provVal
             : this.parseAmountValue(document.getElementById('calSaqueCustomAmount') ? document.getElementById('calSaqueCustomAmount').value : '');
 
-        if (!dateVal || !Number.isFinite(amountVal) || amountVal <= 0) {
-            utils.showToast('Informe uma data válida e um valor sacado maior que zero.', 'error');
+        if (!dateVal || !respVal || !Number.isFinite(amountVal) || amountVal <= 0) {
+            utils.showToast('Preencha o responsável, uma data válida e um valor sacado maior que zero.', 'error');
             return;
         }
 
@@ -1102,7 +1109,8 @@ Grato pela atenção`;
                     withdrawal_confirmed: true,
                     matches_provisioned: matchesProvisioned,
                     withdrawn_amount: amountVal,
-                    withdrawal_date: dateVal
+                    withdrawal_date: dateVal,
+                    responsible: respVal
                 })
             });
 

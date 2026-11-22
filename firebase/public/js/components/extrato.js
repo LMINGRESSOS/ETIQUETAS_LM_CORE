@@ -121,7 +121,7 @@ window.extrato = {
         const seq = ++this._loadSeq;
         const tbody = document.getElementById('extratoTableBody');
         if (tbody && this.data.length === 0 && this.fluxoData.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding: 2rem;">Carregando extrato financeiro...</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding: 2rem;">Carregando extrato financeiro...</td></tr>';
         }
 
         try {
@@ -160,7 +160,7 @@ window.extrato = {
             if (seq !== this._loadSeq) return;
             console.error('Erro ao carregar dados do extrato', e);
             if (tbody) {
-                tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="color: var(--error-color); padding: 1.5rem;">Erro ao carregar dados do Extrato Financeiro.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="color: var(--error-color); padding: 1.5rem;">Erro ao carregar dados do Extrato Financeiro.</td></tr>';
             }
         }
     },
@@ -274,7 +274,7 @@ window.extrato = {
                                     <span style="margin-left: 0.5rem; color: ${valColor};">${isSaida ? '-' : '+'}${this.formatCurrency(item.amount)}</span>
                                 </div>
                                 <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.18rem;">
-                                    <span>${originTag}</span> • Data: <strong>${app.escapeHtml(dateFormatted)}</strong> • <strong style="color: var(--warning-color);">${questionText}</strong>
+                                    <span>${originTag}</span> • Data: <strong>${app.escapeHtml(dateFormatted)}</strong>${item.responsible ? ` • 👤 Resp.: <strong>${app.escapeHtml(item.responsible)}</strong>` : ''} • <strong style="color: var(--warning-color);">${questionText}</strong>
                                 </div>
                             </div>
                             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
@@ -366,6 +366,7 @@ window.extrato = {
                         <div>
                             <span style="display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; padding: 0.18rem 0.5rem; border-radius: 4px; background: ${badgeBg}; color: ${badgeColor}; margin-bottom: 0.35rem;">${kindLabel}</span>${bankBadge}
                             <div style="font-size: 1.02rem; font-weight: 700; color: var(--text-primary);">${app.escapeHtml(item.description || '')}</div>
+                            ${item.responsible ? `<div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.18rem;">👤 Responsável: <strong>${app.escapeHtml(item.responsible)}</strong></div>` : ''}
                         </div>
                         <div style="text-align: right;">
                             <div style="font-size: 1.15rem; font-weight: 800; color: ${badgeColor};">${isSaida ? '-' : '+'}${this.formatCurrency(item.amount)}</div>
@@ -767,6 +768,7 @@ window.extrato = {
                                 ${app.escapeHtml(item.description || '')}${bankBadge}
                                 <span style="margin-left: 0.4rem; color: ${color};">${isSaida ? '-' : '+'}${this.formatCurrency(item.amount)}</span>
                             </div>
+                            ${item.responsible ? `<div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.15rem;">👤 Responsável: <strong>${app.escapeHtml(item.responsible)}</strong></div>` : ''}
                             <div style="font-size: 0.82rem; margin-top: 0.2rem;">${statusHtml}</div>
                             ${lastInfo}
                         </div>
@@ -847,7 +849,7 @@ window.extrato = {
 
     _buildFluxoDetailHtml(events) {
         if (!events || events.length === 0) {
-            return `<td colspan="6" style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">Nenhum evento encontrado no Fluxo Financeiro para este mês.</td>`;
+            return `<td colspan="7" style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">Nenhum evento encontrado no Fluxo Financeiro para este mês.</td>`;
         }
 
         const detailRows = events.map(ev => {
@@ -877,7 +879,7 @@ window.extrato = {
         }).join('');
 
         return `
-            <td colspan="6" style="padding: 0.75rem 1.25rem; border-bottom: 2px solid var(--border-color);">
+            <td colspan="7" style="padding: 0.75rem 1.25rem; border-bottom: 2px solid var(--border-color);">
                 <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem;">
                     Composição do Saldo Herdado do Fluxo (${events.length} evento(s))
                 </div>
@@ -1226,6 +1228,7 @@ window.extrato = {
                         Saldo acumulado vindo dos meses anteriores ao período selecionado
                     </div>
                 </td>
+                <td style="text-align: center; color: var(--text-muted); font-size: 0.8rem;">-</td>
                 <td style="text-align: center; font-weight: 700; color: var(--text-secondary); font-size: 0.8rem;">SALDO INICIAL</td>
                 <td style="text-align: right; font-weight: 700; white-space: nowrap; color: ${antColor};">${saldoAnterior > 0 ? '+' : ''}${this.formatCurrency(saldoAnterior)}</td>
                 <td style="text-align: right; font-weight: 700; white-space: nowrap; color: ${antColor};">${saldoAnterior > 0 ? '+' : ''}${this.formatCurrency(saldoAnterior)}</td>
@@ -1237,6 +1240,7 @@ window.extrato = {
                 isFluxoSummary: true,
                 date: priorRefLabel,
                 description: 'SALDO ANTERIOR HERDADO',
+                responsible: '-',
                 typeLabel: 'SALDO INICIAL',
                 signedAmount: saldoAnterior,
                 runningBalance: saldoAnterior,
@@ -1267,7 +1271,7 @@ window.extrato = {
                         ? 'deposito bancario depósito bancário'
                         : '';
                     const saqueTerms = itemIsSaqueTroco ? 'saque troco provisionamento' : '';
-                    const hay = `${item.description || ''} ${item.created_by || ''} ${bankTerms} ${saqueTerms}`.toLowerCase();
+                    const hay = `${item.description || ''} ${item.responsible || ''} ${item.created_by || ''} ${bankTerms} ${saqueTerms}`.toLowerCase();
                     if (!hay.includes(searchVal)) return false;
                 }
                 return true;
@@ -1302,6 +1306,7 @@ window.extrato = {
                             ${ledger.events.length} evento(s) no mês (${ledger.mFinalized} finalizado(s)${ledger.mAguardando > 0 ? `, ${ledger.mAguardando} aguardando` : ''}${ledger.mSemMontagem > 0 ? `, ${ledger.mSemMontagem} sem montagem` : ''}) — clique para ${isExpanded ? 'ocultar' : 'detalhar'}
                         </div>
                     </td>
+                    <td style="text-align: center; color: var(--text-muted); font-size: 0.8rem;">-</td>
                     <td style="text-align: center; font-weight: bold; color: var(--primary-light);">FLUXO</td>
                     <td style="text-align: right; font-weight: bold; white-space: nowrap; color: ${fluxoDiffColor};">${ledger.mSaldoFluxo > 0 ? '+' : ''}${this.formatCurrency(ledger.mSaldoFluxo)}</td>
                     <td style="text-align: right; font-weight: 600; white-space: nowrap; color: ${runColor};">${ledger.fluxoRunBal > 0 ? '+' : ''}${this.formatCurrency(ledger.fluxoRunBal)}</td>
@@ -1313,6 +1318,7 @@ window.extrato = {
                     isFluxoSummary: true,
                     date: `${monthStr || ''}/${yearStr || ''}`,
                     description: `MÊS ${monthName}/${yearStr || ''} - FLUXO (Enviado: ${this.formatCurrency(ledger.mEnviado)} | Retorno: ${this.formatCurrency(ledger.mRetorno)})`,
+                    responsible: '-',
                     typeLabel: 'FLUXO',
                     signedAmount: ledger.mSaldoFluxo,
                     runningBalance: ledger.fluxoRunBal,
@@ -1389,12 +1395,17 @@ window.extrato = {
                         `
                         : '';
 
+                    const respDisplay = item.responsible && String(item.responsible).trim()
+                        ? `<span style="font-weight: 600; color: var(--text-primary); font-size: 0.85rem;">👤 ${app.escapeHtml(String(item.responsible).trim())}</span>`
+                        : `<span style="color: var(--text-muted); font-size: 0.8rem;">-</span>`;
+
                     tr.innerHTML = `
                         <td style="text-align: center; white-space: nowrap;">${app.escapeHtml(dateStr)}</td>
                         <td style="word-break: break-word;">
                             <div>${app.escapeHtml(item.description || '-')}${bankTag}${saqueTrocoTag}${fixedTag}</div>
                             ${authorMeta}
                         </td>
+                        <td style="text-align: center; white-space: nowrap;">${respDisplay}</td>
                         <td style="text-align: center; color: ${typeColor}; font-weight: bold; white-space: nowrap; font-size: 0.85rem;">${typeLabel}</td>
                         <td style="text-align: right; font-weight: bold; color: ${typeColor}; white-space: nowrap;">${isEntrada ? '+' : '-'}${valStr}</td>
                         ${runCellHtml}
@@ -1411,6 +1422,7 @@ window.extrato = {
                             isFluxoSummary: false,
                             date: dateStr,
                             description: item.description || '',
+                            responsible: item.responsible || '',
                             typeLabel: isEntrada
                                 ? (isSaqueTroco ? 'Entrada (Saque Troco)' : 'Entrada')
                                 : (isBankDeposit ? 'Saida (Deposito Bancario)' : 'Saida'),
@@ -1443,11 +1455,11 @@ window.extrato = {
             const emptyMsg = !monthHasAnyTx
                 ? 'Nenhum lançamento avulso registrado neste mês.'
                 : 'Nenhum lançamento corresponde aos filtros selecionados.';
-            trEmpty.innerHTML = `<td colspan="6" class="text-center text-muted" style="padding: 1.5rem;">${emptyMsg}</td>`;
+            trEmpty.innerHTML = `<td colspan="7" class="text-center text-muted" style="padding: 1.5rem;">${emptyMsg}</td>`;
             tbody.appendChild(trEmpty);
         } else if (isMultiMonth && !renderedAnyRow) {
             const trEmpty = document.createElement('tr');
-            trEmpty.innerHTML = `<td colspan="6" class="text-center text-muted" style="padding: 1.5rem;">Nenhuma movimentação ou lançamento encontrado para os filtros selecionados.</td>`;
+            trEmpty.innerHTML = `<td colspan="7" class="text-center text-muted" style="padding: 1.5rem;">Nenhuma movimentação ou lançamento encontrado para os filtros selecionados.</td>`;
             tbody.appendChild(trEmpty);
         }
 
@@ -1468,7 +1480,7 @@ window.extrato = {
                             ? 'deposito bancario depósito bancário'
                             : '';
                         const saqueTerms = txIsSaqueTroco ? 'saque troco provisionamento' : '';
-                        const hay = `${tx.description || ''} ${tx.created_by || ''} ${bankTerms} ${saqueTerms}`.toLowerCase();
+                        const hay = `${tx.description || ''} ${tx.responsible || ''} ${tx.created_by || ''} ${bankTerms} ${saqueTerms}`.toLowerCase();
                         if (!hay.includes(sVal)) return;
                     }
                     n++;
@@ -1681,6 +1693,31 @@ window.extrato = {
         }
     },
 
+    _getResponsibleSuggestionsHtml() {
+        const namesSet = new Set();
+        (this.data || []).forEach(tx => {
+            if (tx && tx.responsible && String(tx.responsible).trim()) {
+                namesSet.add(String(tx.responsible).trim().toUpperCase());
+            }
+        });
+        (this.recurrences || []).forEach(r => {
+            if (r && r.responsible && String(r.responsible).trim()) {
+                namesSet.add(String(r.responsible).trim().toUpperCase());
+            }
+        });
+        if (typeof blacklist !== 'undefined' && Array.isArray(blacklist.managers)) {
+            blacklist.managers.forEach(m => {
+                if (m && m.name && String(m.name).trim()) {
+                    namesSet.add(String(m.name).trim().toUpperCase());
+                }
+            });
+        }
+        return Array.from(namesSet)
+            .sort((a, b) => a.localeCompare(b))
+            .map(n => `<option value="${app.escapeHtml(n)}">`)
+            .join('');
+    },
+
     _openModal(item, defaultRecurrence = 'unica', recurrenceRule = null) {
         const existing = document.getElementById('extratoModal');
         if (existing) existing.remove();
@@ -1755,6 +1792,12 @@ window.extrato = {
                         <input type="text" id="extratoNewDesc" class="form-control" placeholder="Ex: Retirada mensal, Aluguel, Reposição..." style="${inputStyle}">
                     </div>
 
+                    <div class="input-group" style="margin-bottom: 1rem;">
+                        <label style="display: block; margin-bottom: 0.45rem; color: var(--text-secondary);">Responsável <span style="color: var(--error-color);">*</span></label>
+                        <input type="text" id="extratoNewResponsible" list="extratoResponsibleSuggestions" class="form-control" placeholder="Informe o responsável pelo lançamento..." autocomplete="off" style="${inputStyle}">
+                        <datalist id="extratoResponsibleSuggestions">${this._getResponsibleSuggestionsHtml()}</datalist>
+                    </div>
+
                     <div class="input-group" style="margin-bottom: 1.5rem;">
                         <label style="display: block; margin-bottom: 0.45rem; color: var(--text-secondary);">Valor (R$)</label>
                         <input type="text" inputmode="decimal" id="extratoNewAmount" class="form-control" placeholder="0,00" autocomplete="off" onfocus="extrato.focusAmountInput(this)" oninput="event.stopPropagation(); extrato.formatAmountInput(this, event)" onblur="extrato.finalizeAmountInput(this)" style="${inputStyle}">
@@ -1775,6 +1818,7 @@ window.extrato = {
             document.getElementById('extratoSaqueTrocoCheckbox').checked = Boolean(Number(item.is_saque_troco)) || Boolean(item.provision_id);
             document.getElementById('extratoNewDate').value = item.date || '';
             document.getElementById('extratoNewDesc').value = item.description || '';
+            document.getElementById('extratoNewResponsible').value = item.responsible || '';
             const amtEl = document.getElementById('extratoNewAmount');
             amtEl.value = this.formatNumberBr(parseFloat(item.amount));
             amtEl._lastAmtVal = amtEl.value;
@@ -1785,6 +1829,7 @@ window.extrato = {
             document.getElementById('extratoNewRecurrence').value = 'fixa';
             document.getElementById('extratoNewDate').value = recurrenceRule.next_due_date || '';
             document.getElementById('extratoNewDesc').value = recurrenceRule.description || '';
+            document.getElementById('extratoNewResponsible').value = recurrenceRule.responsible || '';
             const amtEl = document.getElementById('extratoNewAmount');
             amtEl.value = this.formatNumberBr(parseFloat(recurrenceRule.amount));
             amtEl._lastAmtVal = amtEl.value;
@@ -1812,6 +1857,8 @@ window.extrato = {
         const type = document.getElementById('extratoNewType').value;
         const date = document.getElementById('extratoNewDate').value;
         const description = document.getElementById('extratoNewDesc').value.trim();
+        const respInputEl = document.getElementById('extratoNewResponsible');
+        const responsible = (respInputEl ? respInputEl.value : '').trim();
         const isBankDeposit = type === 'saida' && Boolean(document.getElementById('extratoBankDepositCheckbox') && document.getElementById('extratoBankDepositCheckbox').checked);
         const isSaqueTroco = type === 'entrada' && Boolean(document.getElementById('extratoSaqueTrocoCheckbox') && document.getElementById('extratoSaqueTrocoCheckbox').checked);
         const finalDescription = description || (isBankDeposit ? 'Depósito Bancário' : (isSaqueTroco ? 'Saque Troco' : ''));
@@ -1821,6 +1868,11 @@ window.extrato = {
 
         if (!date || !finalDescription || !Number.isFinite(amountRaw) || amountRaw <= 0) {
             alert('Preencha data, descrição e um valor maior que zero.');
+            return;
+        }
+        if (!responsible) {
+            alert('Informe o Responsável pelo lançamento.');
+            if (respInputEl) respInputEl.focus();
             return;
         }
 
@@ -1841,6 +1893,7 @@ window.extrato = {
                 type,
                 date,
                 description: finalDescription,
+                responsible,
                 amount: amountRaw,
                 recurrence,
                 installments,
@@ -1855,6 +1908,7 @@ window.extrato = {
                     type,
                     date,
                     description: finalDescription,
+                    responsible,
                     amount: amountRaw,
                     is_bank_deposit: isBankDeposit,
                     is_saque_troco: isSaqueTroco
@@ -1866,6 +1920,7 @@ window.extrato = {
                     type,
                     next_due_date: date,
                     description: finalDescription,
+                    responsible,
                     amount: amountRaw,
                     is_bank_deposit: isBankDeposit,
                     is_saque_troco: isSaqueTroco
@@ -1933,13 +1988,14 @@ window.extrato = {
         const fmtNum = (n) => (Number(n) || 0).toFixed(2).replace('.', ',');
 
         const lines = [
-            ['Data / Mes', 'Descricao', 'Tipo', 'Valor (R$)', 'Saldo Acumulado (R$)', 'Autor'].join(';')
+            ['Data / Mes', 'Descricao', 'Responsavel', 'Tipo', 'Valor (R$)', 'Saldo Acumulado (R$)', 'Autor'].join(';')
         ];
 
         (this.lastRenderedRows || []).forEach(row => {
             lines.push([
                 escCsv(row.date || ''),
                 escCsv(row.description || ''),
+                escCsv(row.responsible || ''),
                 escCsv(row.typeLabel || ''),
                 fmtNum(row.signedAmount),
                 fmtNum(row.runningBalance),
@@ -1950,6 +2006,7 @@ window.extrato = {
         lines.push([
             escCsv(periodTag),
             escCsv(`RESUMO CONSOLIDADO (Saldo Anterior: R$ ${fmtNum(metrics.saldoAnterior)} | Fluxo: R$ ${fmtNum(metrics.saldoFluxo)} | Entradas: R$ ${fmtNum(metrics.totalEntradas)} | Saidas: R$ ${fmtNum(metrics.totalSaidas)})`),
+            escCsv(''),
             escCsv('SALDO FINAL'),
             fmtNum(metrics.saldoFinal),
             fmtNum(metrics.saldoFinal),

@@ -283,6 +283,9 @@ router.put('/:id/status', async (req, res) => {
 
             const provDesc = String(currentData.description || '').trim();
             const txDescription = provDesc ? `Saque Troco - ${provDesc}` : 'Saque Troco';
+            const cleanResponsible = (typeof req.body.responsible === 'string' && req.body.responsible.trim())
+                ? req.body.responsible.trim()
+                : username;
             const didMatch = provisionedValue > 0
                 ? Math.abs(finalAmount - provisionedValue) < 0.005
                 : Boolean(matches_provisioned);
@@ -301,20 +304,21 @@ router.put('/:id/status', async (req, res) => {
 
             if (existingTx) {
                 await dbInstance.run(
-                    'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, date = ?, status = ?, is_bank_deposit = ?, is_saque_troco = ?, provisioned_amount = ?, value_matched_provision = ?, updated_by = ?, updated_at = ? WHERE id = ?',
-                    ['entrada', finalAmount, txDescription, candidateDate, 'confirmado', 0, 1, provisionedValue, didMatch ? 1 : 0, username, nowIso, existingTx.id]
+                    'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, responsible = ?, date = ?, status = ?, is_bank_deposit = ?, is_saque_troco = ?, provisioned_amount = ?, value_matched_provision = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+                    ['entrada', finalAmount, txDescription, cleanResponsible, candidateDate, 'confirmado', 0, 1, provisionedValue, didMatch ? 1 : 0, username, nowIso, existingTx.id]
                 );
                 extratoTxId = existingTx.id;
             } else {
                 const ins = await dbInstance.run(
-                    'INSERT INTO extrato_financeiro (type, amount, description, date, status, is_bank_deposit, is_saque_troco, provision_id, provisioned_amount, value_matched_provision, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    ['entrada', finalAmount, txDescription, candidateDate, 'confirmado', 0, 1, id, provisionedValue, didMatch ? 1 : 0, username, nowIso]
+                    'INSERT INTO extrato_financeiro (type, amount, description, responsible, date, status, is_bank_deposit, is_saque_troco, provision_id, provisioned_amount, value_matched_provision, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    ['entrada', finalAmount, txDescription, cleanResponsible, candidateDate, 'confirmado', 0, 1, id, provisionedValue, didMatch ? 1 : 0, username, nowIso]
                 );
                 extratoTxId = ins.id;
             }
 
             updateData.withdrawn_at = nowIso;
             updateData.withdrawn_by = username;
+            updateData.responsible = cleanResponsible;
             updateData.withdrawn_value = finalAmount;
             updateData.value_matched_provision = didMatch;
             updateData.withdrawal_date = candidateDate;
