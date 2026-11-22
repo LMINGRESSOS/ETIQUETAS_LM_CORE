@@ -2,6 +2,7 @@ window.extrato = {
     data: [],
     fluxoData: [],
     recurrences: [],
+    pendingLaunches: [],
     serverToday: '',
     lastRenderedRows: [],
     lastMetrics: null,
@@ -14,7 +15,7 @@ window.extrato = {
     editingRecurrenceId: null,
     _loadSeq: 0,
     _saving: false,
-    _respondingId: null,
+    _respondingKey: null,
     _alertInterval: null,
     _appWasVisible: false,
     _lastPromptAt: 0,
@@ -138,7 +139,7 @@ window.extrato = {
 
         const seq = ++this._loadSeq;
         const tbody = document.getElementById('extratoTableBody');
-        if (tbody) {
+        if (tbody && this.data.length === 0 && this.fluxoData.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding: 2rem;">Carregando extrato financeiro...</td></tr>';
         }
 
@@ -161,6 +162,7 @@ window.extrato = {
             if (recRes.ok) {
                 const rJson = await recRes.json();
                 this.recurrences = Array.isArray(rJson.items) ? rJson.items : [];
+                this.pendingLaunches = Array.isArray(rJson.pending_launches) ? rJson.pending_launches : [];
                 this.serverToday = rJson.today || '';
             }
 
@@ -168,7 +170,7 @@ window.extrato = {
             this._syncDueIndicators();
 
             if (opts.promptDue) {
-                const dueItems = this._getDueRecurrences();
+                const dueItems = this._getDueItems();
                 if (dueItems.length > 0) {
                     this.showDueNotificationModal();
                 }
@@ -182,8 +184,23 @@ window.extrato = {
         }
     },
 
-    _getDueRecurrences() {
-        return (this.recurrences || []).filter(r => r && r.is_due);
+    // Retorna TODOS os vencimentos atingidos (tanto recorrências fixas quanto saídas avulsas/parceladas pendentes)
+    _getDueItems() {
+        const dueFixed = (this.recurrences || [])
+            .filter(r => r && r.is_due)
+            .map(r => ({ ...r, source_kind: 'fixa' }));
+        const dueLaunches = (this.pendingLaunches || [])
+            .filter(tx => tx && tx.is_due)
+            .map(tx => ({ ...tx, source_kind: 'lancamento', next_due_date: tx.date }));
+
+        const combined = [...dueFixed, ...dueLaunches];
+        combined.sort((a, b) => {
+            const da = String(a.next_due_date || '');
+            const dbStr = String(b.next_due_date || '');
+            if (da !== dbStr) return da.localeCompare(dbStr);
+            return (Number(a.id) || 0) - (Number(b.id) || 0);
+        });
+        return combined;
     },
 
     _getFluxoMonthKey(item) {
@@ -199,7 +216,7 @@ window.extrato = {
     },
 
     // ==========================================
-    // MONITOR GLOBAL DE VENCIMENTOS (RECORRÊNCIA FIXA)
+    // MONITOR GLOBAL DE VENCIMENTOS (TODAS AS SAÍDAS + RECORRÊNCIAS FIXAS)
     // ==========================================
 
     async checkPendingRecurrences(openModalIfDue = true) {
@@ -209,30 +226,33 @@ window.extrato = {
             if (!res.ok) return;
             const payload = await res.json();
             this.recurrences = Array.isArray(payload.items) ? payload.items : [];
+            this.pendingLaunches = Array.isArray(payload.pending_launches) ? payload.pending_launches : [];
             this.serverToday = payload.today || '';
 
             this._syncDueIndicators();
 
-            const dueItems = this._getDueRecurrences();
+            const dueItems = this._getDueItems();
             if (dueItems.length > 0 && openModalIfDue) {
                 this.showDueNotificationModal();
             }
         } catch (e) {
-            console.error('[Extrato Recorrências] Erro ao verificar vencimentos:', e);
+            console.error('[Extrato Notificações] Erro ao verificar vencimentos:', e);
         }
     },
 
     _syncDueIndicators() {
-        const dueItems = this._getDueRecurrences();
+        const dueItems = this._getDueItems();
+        const dueFixedCount = (this.recurrences || []).filter(r => r && r.is_due).length;
         const totalFixed = (this.recurrences || []).length;
 
+        // 1. Badge no botão "Recorrências Fixas"
         const badgeEl = document.getElementById('extratoFixedCountBadge');
         if (badgeEl) {
-            if (dueItems.length > 0) {
+            if (dueFixedCount > 0) {
                 badgeEl.style.display = 'inline-block';
                 badgeEl.style.background = 'var(--error-color)';
                 badgeEl.style.color = '#fff';
-                badgeEl.textContent = `${dueItems.length} vencida(s)`;
+                badgeEl.textContent = `${dueFixedCount} vencida(s)`;
             } else if (totalFixed > 0) {
                 badgeEl.style.display = 'inline-block';
                 badgeEl.style.background = 'var(--bg-tertiary)';
@@ -243,6 +263,7 @@ window.extrato = {
             }
         }
 
+        // 2. Banner de alerta dentro da aba Extrato Financeiro (cobre fixas + saídas avulsas/parceladas)
         const bannerEl = document.getElementById('extratoPendingBanner');
         if (bannerEl) {
             if (dueItems.length === 0) {
@@ -251,7 +272,9 @@ window.extrato = {
             } else {
                 bannerEl.style.display = 'block';
                 const rowsHtml = dueItems.map(item => {
+                    const isFixa = item.source_kind === 'fixa';
                     const isSaida = item.type !== 'entrada';
+                    const originTag = isFixa ? '🔁 Recorrência Fixa' : '📤 Saída Programada';
                     const questionText = isSaida ? 'Houve a retirada?' : 'Houve a entrada?';
                     const dateFormatted = item.next_due_date ? utils.formatDate(item.next_due_date) : '-';
                     const valColor = isSaida ? 'var(--error-color)' : 'var(--success-color)';
@@ -262,13 +285,13 @@ window.extrato = {
                                     ${app.escapeHtml(item.description || '')}
                                     <span style="margin-left: 0.5rem; color: ${valColor};">${isSaida ? '-' : '+'}${this.formatCurrency(item.amount)}</span>
                                 </div>
-                                <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 0.15rem;">
-                                    Vencimento: <strong>${app.escapeHtml(dateFormatted)}</strong> • <strong style="color: var(--warning-color);">${questionText}</strong>
+                                <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.18rem;">
+                                    <span>${originTag}</span> • Data: <strong>${app.escapeHtml(dateFormatted)}</strong> • <strong style="color: var(--warning-color);">${questionText}</strong>
                                 </div>
                             </div>
                             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                                <button type="button" class="btn btn-sm" style="background: var(--success-color); color: #fff; font-weight: 600;" onclick="extrato.respondRecurrence('${app.escapeHtml(String(item.id))}', 'confirm', '${app.escapeHtml(item.next_due_date || '')}')">✅ Confirmar</button>
-                                <button type="button" class="btn btn-sm" style="background: var(--error-color); color: #fff; font-weight: 600;" onclick="extrato.respondRecurrence('${app.escapeHtml(String(item.id))}', 'deny', '${app.escapeHtml(item.next_due_date || '')}')">❌ Negar</button>
+                                <button type="button" class="btn btn-sm" style="background: var(--success-color); color: #fff; font-weight: 600;" onclick="extrato.respondPendingItem('${item.source_kind}', '${app.escapeHtml(String(item.id))}', 'confirm', '${app.escapeHtml(item.next_due_date || '')}')">✅ Confirmar</button>
+                                <button type="button" class="btn btn-sm" style="background: var(--error-color); color: #fff; font-weight: 600;" onclick="extrato.respondPendingItem('${item.source_kind}', '${app.escapeHtml(String(item.id))}', 'deny', '${app.escapeHtml(item.next_due_date || '')}')">❌ Negar</button>
                             </div>
                         </div>
                     `;
@@ -278,7 +301,7 @@ window.extrato = {
                     <div style="background: rgba(245, 158, 11, 0.12); border: 1px solid var(--warning-color); border-radius: 10px; padding: 1rem 1.25rem;">
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                             <div style="font-weight: 700; color: var(--warning-color); font-size: 0.96rem;">
-                                🔔 ${dueItems.length} recorrência(s) fixa(s) no vencimento aguardando confirmação ou negativa
+                                🔔 ${dueItems.length} saída(s)/vencimento(s) aguardando confirmação ou negativa
                             </div>
                             <button type="button" class="btn btn-sm btn-secondary" onclick="extrato.showDueNotificationModal()">Abrir Notificação</button>
                         </div>
@@ -288,6 +311,7 @@ window.extrato = {
             }
         }
 
+        // 3. Pílula flutuante global (visível em qualquer aba até confirmar ou negar)
         let pill = document.getElementById('extratoFloatingAlertPill');
         if (dueItems.length === 0) {
             if (pill) pill.remove();
@@ -307,12 +331,12 @@ window.extrato = {
                 pill.onclick = () => this.showDueNotificationModal();
                 document.body.appendChild(pill);
             }
-            pill.innerHTML = `<span style="font-size: 1.05rem;">🔔</span> <span>${dueItems.length} retirada(s)/recorrência(s) no vencimento — <strong style="color: var(--warning-color); text-decoration: underline;">Confirmar ou Negar</strong></span>`;
+            pill.innerHTML = `<span style="font-size: 1.05rem;">🔔</span> <span>${dueItems.length} saída(s) na data de vencimento — <strong style="color: var(--warning-color); text-decoration: underline;">Confirmar ou Negar</strong></span>`;
         }
     },
 
     showDueNotificationModal() {
-        const dueItems = this._getDueRecurrences();
+        const dueItems = this._getDueItems();
         const existing = document.getElementById('extratoDueNotificationModal');
         if (dueItems.length === 0) {
             if (existing) existing.remove();
@@ -323,17 +347,20 @@ window.extrato = {
         if (existing) existing.remove();
 
         const itemsHtml = dueItems.map(item => {
+            const isFixa = item.source_kind === 'fixa';
             const isSaida = item.type !== 'entrada';
             const badgeBg = isSaida ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)';
             const badgeColor = isSaida ? 'var(--error-color)' : 'var(--success-color)';
-            const badgeLabel = isSaida ? 'Saída / Retirada 🔽' : 'Entrada 🔼';
+            const kindLabel = isFixa
+                ? (isSaida ? '🔁 Recorrência Fixa • Saída' : '🔁 Recorrência Fixa • Entrada')
+                : '📤 Saída / Retirada';
             const dateFormatted = item.next_due_date ? utils.formatDate(item.next_due_date) : '-';
             const isToday = this.serverToday && item.next_due_date === this.serverToday;
             const dueTag = isToday
-                ? '<span style="color: var(--warning-color); font-weight: 700;">Vence HOJE</span>'
-                : `<span style="color: var(--error-color); font-weight: 700;">Vencido em ${app.escapeHtml(dateFormatted)}</span>`;
+                ? '<span style="color: var(--warning-color); font-weight: 700;">Data: HOJE</span>'
+                : `<span style="color: var(--error-color); font-weight: 700;">Vencimento: ${app.escapeHtml(dateFormatted)}</span>`;
             const question = isSaida
-                ? 'Houve a retirada referente a este vencimento?'
+                ? 'Houve a retirada referente a esta saída?'
                 : 'Houve a entrada referente a este vencimento?';
             const confirmLabel = isSaida ? '✅ Sim, houve a retirada' : '✅ Sim, houve a entrada';
             const denyLabel = isSaida ? '❌ Não houve retirada (Negar)' : '❌ Não houve entrada (Negar)';
@@ -342,19 +369,19 @@ window.extrato = {
                 <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-left: 4px solid ${badgeColor}; border-radius: 10px; padding: 1rem; margin-bottom: 0.85rem;">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
                         <div>
-                            <span style="display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; padding: 0.18rem 0.5rem; border-radius: 4px; background: ${badgeBg}; color: ${badgeColor}; margin-bottom: 0.35rem;">${badgeLabel}</span>
+                            <span style="display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; padding: 0.18rem 0.5rem; border-radius: 4px; background: ${badgeBg}; color: ${badgeColor}; margin-bottom: 0.35rem;">${kindLabel}</span>
                             <div style="font-size: 1.02rem; font-weight: 700; color: var(--text-primary);">${app.escapeHtml(item.description || '')}</div>
                         </div>
                         <div style="text-align: right;">
                             <div style="font-size: 1.15rem; font-weight: 800; color: ${badgeColor};">${isSaida ? '-' : '+'}${this.formatCurrency(item.amount)}</div>
-                            <div style="font-size: 0.78rem; margin-top: 0.15rem;">${dueTag} (${app.escapeHtml(dateFormatted)})</div>
+                            <div style="font-size: 0.78rem; margin-top: 0.15rem;">${dueTag}${isToday ? ` (${app.escapeHtml(dateFormatted)})` : ''}</div>
                         </div>
                     </div>
                     <div style="margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px dashed var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
                         <span style="font-size: 0.88rem; font-weight: 600; color: var(--text-secondary);">${question}</span>
                         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                            <button type="button" class="btn btn-sm" style="background: var(--success-color); color: #fff; font-weight: 600; padding: 0.45rem 0.85rem;" onclick="extrato.respondRecurrence('${app.escapeHtml(String(item.id))}', 'confirm', '${app.escapeHtml(item.next_due_date || '')}')">${confirmLabel}</button>
-                            <button type="button" class="btn btn-sm" style="background: var(--error-color); color: #fff; font-weight: 600; padding: 0.45rem 0.85rem;" onclick="extrato.respondRecurrence('${app.escapeHtml(String(item.id))}', 'deny', '${app.escapeHtml(item.next_due_date || '')}')">${denyLabel}</button>
+                            <button type="button" class="btn btn-sm" style="background: var(--success-color); color: #fff; font-weight: 600; padding: 0.45rem 0.85rem;" onclick="extrato.respondPendingItem('${item.source_kind}', '${app.escapeHtml(String(item.id))}', 'confirm', '${app.escapeHtml(item.next_due_date || '')}')">${confirmLabel}</button>
+                            <button type="button" class="btn btn-sm" style="background: var(--error-color); color: #fff; font-weight: 600; padding: 0.45rem 0.85rem;" onclick="extrato.respondPendingItem('${item.source_kind}', '${app.escapeHtml(String(item.id))}', 'deny', '${app.escapeHtml(item.next_due_date || '')}')">${denyLabel}</button>
                         </div>
                     </div>
                 </div>
@@ -365,15 +392,15 @@ window.extrato = {
             <div id="extratoDueNotificationModal" class="modal active" style="display: flex; position: fixed; z-index: 1050; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.68); justify-content: center; align-items: center;">
                 <div class="modal-content card" style="width: 560px; max-width: 94%; max-height: 88vh; display: flex; flex-direction: column; background: var(--bg-card); padding: 1.75rem; border-radius: 12px; border: 1px solid var(--warning-color); position: relative; box-shadow: 0 16px 48px rgba(0,0,0,0.5);">
                     <span onclick="document.getElementById('extratoDueNotificationModal').remove()" style="position: absolute; right: 16px; top: 12px; font-size: 24px; cursor: pointer; color: var(--text-muted);" title="Lembrar depois">&times;</span>
-                    <h3 style="margin: 0 0 0.35rem 0; color: var(--warning-color); display: flex; align-items: center; gap: 0.5rem;">🔔 Confirmação de Recorrência Fixa</h3>
+                    <h3 style="margin: 0 0 0.35rem 0; color: var(--warning-color); display: flex; align-items: center; gap: 0.5rem;">🔔 Confirmação de Saída / Vencimento</h3>
                     <p style="margin: 0 0 1rem 0; font-size: 0.88rem; color: var(--text-secondary);">
-                        Chegou a data de vencimento do(s) lançamento(s) fixo(s) abaixo. Confirme para lançar no Extrato Financeiro ou negue caso não tenha ocorrido neste mês:
+                        Chegou a data da(s) saída(s) abaixo. Confirme caso a retirada tenha ocorrido para efetivar no Extrato Financeiro, ou negue caso não tenha ocorrido:
                     </p>
                     <div style="overflow-y: auto; flex: 1; padding-right: 0.2rem;">
                         ${itemsHtml}
                     </div>
                     <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                        <span style="font-size: 0.78rem; color: var(--text-muted);">Enquanto não confirmar ou negar, o lembrete permanecerá ativo.</span>
+                        <span style="font-size: 0.78rem; color: var(--text-muted);">Enquanto não confirmar ou negar, o sistema continuará lembrando.</span>
                         <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('extratoDueNotificationModal').remove()">⏳ Lembrar Depois</button>
                     </div>
                 </div>
@@ -382,26 +409,43 @@ window.extrato = {
         document.body.insertAdjacentHTML('beforeend', modalHtml);
     },
 
+    // Compatibilidade direta para recorrências fixas
     async respondRecurrence(id, decision, expectedDueDate) {
-        if (this._respondingId) return;
-        const rec = (this.recurrences || []).find(r => String(r.id) === String(id));
-        const desc = rec ? rec.description : 'este lançamento';
+        return this.respondPendingItem('fixa', id, decision, expectedDueDate);
+    },
+
+    async respondPendingItem(sourceKind, id, decision, expectedDueDate) {
+        const key = `${sourceKind}_${id}`;
+        if (this._respondingKey) return;
+
+        const isFixa = sourceKind === 'fixa';
+        const pool = isFixa ? (this.recurrences || []) : [...(this.pendingLaunches || []), ...(this.data || [])];
+        const found = pool.find(r => String(r.id) === String(id));
+        const desc = found ? found.description : 'este lançamento';
 
         if (decision === 'deny') {
-            if (!confirm(`Confirmar que NÃO houve retirada/movimentação de "${desc}" no vencimento ${expectedDueDate ? utils.formatDate(expectedDueDate) : ''}?\n\nNenhum valor será descontado neste mês e o próximo alerta ficará para o mês seguinte.`)) {
-                return;
-            }
+            const msg = isFixa
+                ? `Confirmar que NÃO houve a retirada de "${desc}" no vencimento ${expectedDueDate ? utils.formatDate(expectedDueDate) : ''}?\n\nNenhum valor será descontado neste mês e o próximo alerta ficará para o mês seguinte.`
+                : `Confirmar que NÃO houve a retirada de "${desc}" (${expectedDueDate ? utils.formatDate(expectedDueDate) : ''})?\n\nA saída será marcada como negada e não descontará do saldo do Extrato.`;
+            if (!confirm(msg)) return;
         }
 
-        this._respondingId = id;
+        this._respondingKey = key;
         try {
-            const res = await app.apiRequest(`/api/extrato/recorrencias/${id}/responder`, {
+            const url = isFixa
+                ? `/api/extrato/recorrencias/${id}/responder`
+                : `/api/extrato/${id}/responder`;
+            const body = isFixa
+                ? { decision, expected_due_date: expectedDueDate || undefined }
+                : { decision };
+
+            const res = await app.apiRequest(url, {
                 method: 'POST',
-                body: JSON.stringify({ decision, expected_due_date: expectedDueDate || undefined })
+                body: JSON.stringify(body)
             });
             const data = await res.json();
             if (!res.ok) {
-                alert(data.error || 'Erro ao registrar resposta da recorrência.');
+                alert(data.error || 'Erro ao registrar resposta.');
                 await this.checkPendingRecurrences(false);
                 return;
             }
@@ -415,7 +459,7 @@ window.extrato = {
                 await this.checkPendingRecurrences(false);
             }
 
-            const remainingDue = this._getDueRecurrences();
+            const remainingDue = this._getDueItems();
             if (document.getElementById('extratoDueNotificationModal')) {
                 if (remainingDue.length > 0) {
                     this.showDueNotificationModal();
@@ -427,10 +471,10 @@ window.extrato = {
                 this.openRecurrencesModal();
             }
         } catch (e) {
-            console.error('Erro ao responder recorrência:', e);
-            alert('Erro de conexão ao responder recorrência fixa.');
+            console.error('Erro ao responder pendência:', e);
+            alert('Erro de conexão ao registrar confirmação/negativa.');
         } finally {
-            this._respondingId = null;
+            this._respondingKey = null;
         }
     },
 
@@ -468,8 +512,8 @@ window.extrato = {
 
                 const dueActions = item.is_due
                     ? `
-                        <button type="button" class="btn btn-sm" style="background: var(--success-color); color: #fff;" onclick="extrato.respondRecurrence('${app.escapeHtml(String(item.id))}', 'confirm', '${app.escapeHtml(item.next_due_date || '')}')" title="Confirmar movimentação deste mês">✅ Confirmar</button>
-                        <button type="button" class="btn btn-sm" style="background: var(--error-color); color: #fff;" onclick="extrato.respondRecurrence('${app.escapeHtml(String(item.id))}', 'deny', '${app.escapeHtml(item.next_due_date || '')}')" title="Negar movimentação neste mês">❌ Negar</button>
+                        <button type="button" class="btn btn-sm" style="background: var(--success-color); color: #fff;" onclick="extrato.respondPendingItem('fixa', '${app.escapeHtml(String(item.id))}', 'confirm', '${app.escapeHtml(item.next_due_date || '')}')" title="Confirmar movimentação deste mês">✅ Confirmar</button>
+                        <button type="button" class="btn btn-sm" style="background: var(--error-color); color: #fff;" onclick="extrato.respondPendingItem('fixa', '${app.escapeHtml(String(item.id))}', 'deny', '${app.escapeHtml(item.next_due_date || '')}')" title="Negar movimentação neste mês">❌ Negar</button>
                     `
                     : '';
 
@@ -615,8 +659,11 @@ window.extrato = {
     render() {
         const isMultiMonth = this.periodMode !== 'mes';
         const singleMonthVal = (document.getElementById('extratoFilterMonth') && document.getElementById('extratoFilterMonth').value) || this.currentMonth;
+        const todayRef = this.serverToday || (() => {
+            const n = new Date();
+            return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+        })();
 
-        // Agrupar eventos do Fluxo e lançamentos do Extrato por mês (YYYY-MM)
         const fluxoByMonth = new Map();
         const txByMonth = new Map();
         const monthSet = new Set();
@@ -634,6 +681,7 @@ window.extrato = {
         });
 
         (this.data || []).forEach(tx => {
+            if (tx.status === 'negado') return;
             const mKey = isMultiMonth ? (String(tx.date || '').slice(0, 7) || 'sem-data') : singleMonthVal;
             if (!mKey) return;
             monthSet.add(mKey);
@@ -643,7 +691,6 @@ window.extrato = {
 
         const chronologicalMonths = Array.from(monthSet).sort((a, b) => a.localeCompare(b));
 
-        // Caminhar em ordem cronológica (mais antigo -> mais recente) para calcular Saldo Acumulado contínuo exato
         let runningBalance = 0;
         let grandSaldoFluxo = 0;
         let grandEnviadoFluxo = 0;
@@ -655,6 +702,7 @@ window.extrato = {
         let totalSaidas = 0;
         let countEntradas = 0;
         let countSaidas = 0;
+        let countSaidasPendentes = 0;
 
         const monthLedgers = [];
 
@@ -707,6 +755,13 @@ window.extrato = {
 
             const txsWithRunning = txsChrono.map(tx => {
                 const val = Math.round((parseFloat(tx.amount) || 0) * 100) / 100;
+                const isPending = tx.status === 'pendente';
+
+                if (isPending) {
+                    if (tx.type === 'saida') countSaidasPendentes++;
+                    return { ...tx, isPending: true, runningBalance: null };
+                }
+
                 if (tx.type === 'entrada') {
                     totalEntradas += val;
                     countEntradas++;
@@ -716,7 +771,7 @@ window.extrato = {
                     countSaidas++;
                     runningBalance = Math.round((runningBalance - val) * 100) / 100;
                 }
-                return { ...tx, runningBalance };
+                return { ...tx, isPending: false, runningBalance };
             });
 
             monthLedgers.push({
@@ -788,7 +843,11 @@ window.extrato = {
         const elSaidas = document.getElementById('extratoTotalSaidas');
         if (elSaidas) elSaidas.textContent = this.formatCurrency(totalSaidas);
         const subSaidas = document.getElementById('extratoSubSaidas');
-        if (subSaidas) subSaidas.textContent = `${countSaidas} lançamento(s)`;
+        if (subSaidas) {
+            subSaidas.textContent = countSaidasPendentes > 0
+                ? `${countSaidas} confirmada(s) • ${countSaidasPendentes} pendente(s)`
+                : `${countSaidas} lançamento(s)`;
+        }
 
         const saldoFinalEl = document.getElementById('extratoSaldoFinal');
         if (saldoFinalEl) {
@@ -796,7 +855,7 @@ window.extrato = {
         }
         const subSaldoFinal = document.getElementById('extratoSubSaldoFinal');
         if (subSaldoFinal) {
-            subSaldoFinal.textContent = 'Fluxo + Entradas − Saídas';
+            subSaldoFinal.textContent = 'Fluxo + Entradas − Saídas confirmadas';
         }
 
         const cardSaldo = document.getElementById('extratoCardSaldoFinal');
@@ -844,7 +903,6 @@ window.extrato = {
                 return true;
             });
 
-            // Em modo Todos os Meses com filtro ativo de tipo/busca, ocultar meses sem lançamentos correspondentes
             const showFluxoRow = !isMultiMonth || !hasTxFilter;
 
             const renderFluxoRowForMonth = () => {
@@ -904,14 +962,21 @@ window.extrato = {
                     renderedAnyRow = true;
                     const tr = document.createElement('tr');
                     const isEntrada = item.type === 'entrada';
-                    const typeColor = isEntrada ? 'var(--success-color)' : 'var(--error-color)';
-                    const typeLabel = isEntrada ? 'Entrada 🔼' : 'Saída 🔽';
+                    const isPending = Boolean(item.isPending);
+                    const isDueNow = isPending && item.date && String(item.date) <= todayRef;
+
+                    let typeColor = isEntrada ? 'var(--success-color)' : 'var(--error-color)';
+                    let typeLabel = isEntrada ? 'Entrada 🔼' : 'Saída 🔽';
+                    if (isPending) {
+                        typeColor = 'var(--warning-color)';
+                        typeLabel = isDueNow ? '🔔 Aguardando Confirmação' : '🗓️ Saída Agendada';
+                        tr.style.opacity = '0.92';
+                        tr.style.background = isDueNow ? 'rgba(245, 158, 11, 0.08)' : 'transparent';
+                    }
 
                     const dateStr = item.date ? utils.formatDate(item.date) : '-';
                     const val = parseFloat(item.amount) || 0;
                     const valStr = this.formatCurrency(val);
-                    const runBal = item.runningBalance ?? grandSaldoFluxo;
-                    const runColor = runBal > 0 ? 'var(--success-color)' : (runBal < 0 ? 'var(--error-color)' : 'var(--text-secondary)');
 
                     const isFromFixed = item.recurrence_group && String(item.recurrence_group).startsWith('fixa_');
                     const fixedTag = isFromFixed
@@ -919,7 +984,23 @@ window.extrato = {
                         : '';
 
                     const authorMeta = item.created_by
-                        ? `<div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.15rem;">Por: ${app.escapeHtml(item.created_by)}${item.updated_by ? ` • Editado por: ${app.escapeHtml(item.updated_by)}` : ''}</div>`
+                        ? `<div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.15rem;">Por: ${app.escapeHtml(item.created_by)}${item.responded_by ? ` • Confirmado por: ${app.escapeHtml(item.responded_by)}` : ''}${item.updated_by ? ` • Editado por: ${app.escapeHtml(item.updated_by)}` : ''}</div>`
+                        : '';
+
+                    let runCellHtml = '';
+                    if (isPending) {
+                        runCellHtml = `<td style="text-align: right; font-size: 0.78rem; color: var(--warning-color); white-space: nowrap;">Pendente</td>`;
+                    } else {
+                        const runBal = item.runningBalance ?? grandSaldoFluxo;
+                        const runColor = runBal > 0 ? 'var(--success-color)' : (runBal < 0 ? 'var(--error-color)' : 'var(--text-secondary)');
+                        runCellHtml = `<td style="text-align: right; font-weight: 600; color: ${runColor}; white-space: nowrap;">${runBal > 0 ? '+' : ''}${this.formatCurrency(runBal)}</td>`;
+                    }
+
+                    const pendingConfirmButtons = isPending
+                        ? `
+                            <button class="btn btn-sm" style="background: var(--success-color); color: #fff; margin-right: 0.3rem;" onclick="extrato.respondPendingItem('lancamento', '${app.escapeHtml(String(item.id))}', 'confirm', '${app.escapeHtml(item.date || '')}')" title="Confirmar que houve a retirada">✅</button>
+                            <button class="btn btn-sm" style="background: var(--warning-color); color: #000; margin-right: 0.3rem;" onclick="extrato.respondPendingItem('lancamento', '${app.escapeHtml(String(item.id))}', 'deny', '${app.escapeHtml(item.date || '')}')" title="Negar (não houve retirada)">❌</button>
+                        `
                         : '';
 
                     tr.innerHTML = `
@@ -928,30 +1009,31 @@ window.extrato = {
                             <div>${app.escapeHtml(item.description || '-')}${fixedTag}</div>
                             ${authorMeta}
                         </td>
-                        <td style="text-align: center; color: ${typeColor}; font-weight: bold; white-space: nowrap;">${typeLabel}</td>
+                        <td style="text-align: center; color: ${typeColor}; font-weight: bold; white-space: nowrap; font-size: 0.85rem;">${typeLabel}</td>
                         <td style="text-align: right; font-weight: bold; color: ${typeColor}; white-space: nowrap;">${isEntrada ? '+' : '-'}${valStr}</td>
-                        <td style="text-align: right; font-weight: 600; color: ${runColor}; white-space: nowrap;">${runBal > 0 ? '+' : ''}${this.formatCurrency(runBal)}</td>
+                        ${runCellHtml}
                         <td style="text-align: center; white-space: nowrap;">
-                            <button class="btn btn-sm btn-secondary" style="margin-right: 0.35rem;" onclick="extrato.openEditModal('${app.escapeHtml(item.id)}')" title="Editar lançamento">✏️</button>
-                            <button class="btn btn-sm" style="background: var(--error-color); color: white;" onclick="extrato.delete('${app.escapeHtml(item.id)}')" title="Excluir lançamento">🗑️</button>
+                            ${pendingConfirmButtons}
+                            <button class="btn btn-sm btn-secondary" style="margin-right: 0.3rem;" onclick="extrato.openEditModal('${app.escapeHtml(String(item.id))}')" title="Editar lançamento">✏️</button>
+                            <button class="btn btn-sm" style="background: var(--error-color); color: white;" onclick="extrato.delete('${app.escapeHtml(String(item.id))}')" title="Excluir lançamento">🗑️</button>
                         </td>
                     `;
                     tbody.appendChild(tr);
 
-                    csvExportRows.push({
-                        isFluxoSummary: false,
-                        date: dateStr,
-                        description: item.description || '',
-                        typeLabel: isEntrada ? 'Entrada' : 'Saida',
-                        signedAmount: (isEntrada ? 1 : -1) * val,
-                        runningBalance: runBal,
-                        created_by: item.created_by || ''
-                    });
+                    if (!isPending) {
+                        csvExportRows.push({
+                            isFluxoSummary: false,
+                            date: dateStr,
+                            description: item.description || '',
+                            typeLabel: isEntrada ? 'Entrada' : 'Saida',
+                            signedAmount: (isEntrada ? 1 : -1) * val,
+                            runningBalance: item.runningBalance ?? grandSaldoFluxo,
+                            created_by: item.created_by || ''
+                        });
+                    }
                 });
             };
 
-            // Em modo mês único ou ordem crescente, o cabeçalho FLUXO do mês vem antes dos lançamentos daquele mês;
-            // em Todos os Meses também fica no topo do bloco mensal para agrupar claramente cada mês
             renderFluxoRowForMonth();
             renderTransactionsForMonth();
         });
@@ -1010,19 +1092,37 @@ window.extrato = {
 
         const recVal = recSel ? recSel.value : 'unica';
         const typeVal = typeSel ? typeSel.value : 'saida';
+        const isEditingTx = Boolean(this.editingId);
 
-        if (instWrap) instWrap.style.display = recVal === 'mensal' ? 'block' : 'none';
+        if (instWrap) instWrap.style.display = (!isEditingTx && recVal === 'mensal') ? 'block' : 'none';
+
         if (fixedHint) {
-            fixedHint.style.display = recVal === 'fixa' ? 'block' : 'none';
-            fixedHint.textContent = typeVal === 'saida'
-                ? '🔔 Sempre que chegar o dia do vencimento, o sistema notificará questionando se houve a retirada até você confirmar ou negar.'
-                : '🔔 Sempre que chegar o dia do vencimento, o sistema notificará questionando se houve a entrada até você confirmar ou negar.';
+            if (isEditingTx) {
+                fixedHint.style.display = 'none';
+            } else if (typeVal === 'saida') {
+                fixedHint.style.display = 'block';
+                if (recVal === 'fixa') {
+                    fixedHint.textContent = '🔔 Todo mês no dia do vencimento, o sistema notificará questionando se houve a retirada até você confirmar ou negar.';
+                } else if (recVal === 'mensal') {
+                    fixedHint.textContent = '🔔 Na data de vencimento de cada parcela, o sistema notificará questionando se houve a retirada até você confirmar ou negar.';
+                } else {
+                    fixedHint.textContent = '🔔 Na data desta saída, o sistema notificará questionando se houve a retirada até você confirmar ou negar.';
+                }
+            } else if (recVal === 'fixa') {
+                fixedHint.style.display = 'block';
+                fixedHint.textContent = '🔔 Todo mês no dia do vencimento, o sistema notificará questionando se houve a entrada até você confirmar ou negar.';
+            } else {
+                fixedHint.style.display = 'none';
+            }
         }
+
         if (dateLabel) {
             if (this.editingRecurrenceId) {
                 dateLabel.textContent = 'Próximo Vencimento';
             } else if (recVal === 'fixa') {
                 dateLabel.textContent = 'Data do 1º Vencimento';
+            } else if (typeVal === 'saida') {
+                dateLabel.textContent = 'Data da Saída / Vencimento';
             } else {
                 dateLabel.textContent = 'Data';
             }
@@ -1061,7 +1161,7 @@ window.extrato = {
                         <label style="display: block; margin-bottom: 0.45rem; color: var(--text-secondary);">Recorrência</label>
                         <select id="extratoNewRecurrence" class="form-control" onchange="extrato.onModalRecurrenceChange()" style="${inputStyle}">
                             <option value="unica">Única (Lançamento avulso)</option>
-                            <option value="fixa">Fixa (Notificar no vencimento até confirmar/negar)</option>
+                            <option value="fixa">Fixa (Mensal contínua)</option>
                             <option value="mensal">Parcelada / Mensal (Quantidade fixa de meses)</option>
                         </select>
                     </div>
@@ -1109,7 +1209,7 @@ window.extrato = {
             document.getElementById('extratoNewDesc').value = recurrenceRule.description || '';
             document.getElementById('extratoNewAmount').value = parseFloat(recurrenceRule.amount) || '';
         } else {
-            document.getElementById('extratoNewType').value = defaultRecurrence === 'fixa' ? 'saida' : 'entrada';
+            document.getElementById('extratoNewType').value = defaultRecurrence === 'fixa' ? 'saida' : 'saida';
             document.getElementById('extratoNewRecurrence').value = defaultRecurrence || 'unica';
             const now = new Date();
             const todayMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;

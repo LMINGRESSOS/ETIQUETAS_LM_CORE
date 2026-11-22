@@ -26,45 +26,65 @@ function computeNextMonthDueDate(currentDueDateStr, anchorDueDay) {
 }
 
 // ==========================================
-// RECORRÊNCIAS FIXAS (Notificação no Vencimento)
+// RECORRÊNCIAS FIXAS E SAÍDAS PENDENTES DE CONFIRMAÇÃO
 // ==========================================
 
-// Listar recorrências fixas ativas (todas ou apenas vencidas/pendentes)
+// Listar recorrências fixas ativas + saídas avulsas/parceladas pendentes de confirmação
 router.get('/recorrencias', async (req, res) => {
     try {
         const onlyDue = req.query.only_due === '1' || req.query.only_due === 'true';
         const today = getTodayBrtStr();
 
-        let rows = [];
-        try {
-            rows = await db.all('SELECT * FROM extrato_recorrencias WHERE active = ?', [1]);
-        } catch (e) {
-            console.error('Erro ao consultar extrato_recorrencias:', e);
-            rows = [];
-        }
+        const [fixedRows, pendingTxRows] = await Promise.all([
+            db.all('SELECT * FROM extrato_recorrencias WHERE active = ?', [1]).catch(e => {
+                console.error('Erro ao consultar extrato_recorrencias:', e);
+                return [];
+            }),
+            db.all('SELECT * FROM extrato_financeiro WHERE status = ?', ['pendente']).catch(e => {
+                console.error('Erro ao consultar saídas pendentes:', e);
+                return [];
+            })
+        ]);
 
-        let mapped = (Array.isArray(rows) ? rows : []).map(r => ({
+        let mappedFixed = (Array.isArray(fixedRows) ? fixedRows : []).map(r => ({
             ...r,
+            source_kind: 'fixa',
             amount: Math.round((parseFloat(r.amount) || 0) * 100) / 100,
             due_day: Number(r.due_day) || Number(String(r.next_due_date || '').split('-')[2]) || 1,
             is_due: Boolean(r.next_due_date && String(r.next_due_date) <= today)
         }));
 
+        let mappedPendingLaunches = (Array.isArray(pendingTxRows) ? pendingTxRows : []).map(tx => ({
+            ...tx,
+            source_kind: 'lancamento',
+            amount: Math.round((parseFloat(tx.amount) || 0) * 100) / 100,
+            next_due_date: tx.date,
+            is_due: Boolean(tx.date && String(tx.date) <= today)
+        }));
+
         if (onlyDue) {
-            mapped = mapped.filter(r => r.is_due);
+            mappedFixed = mappedFixed.filter(r => r.is_due);
+            mappedPendingLaunches = mappedPendingLaunches.filter(tx => tx.is_due);
         }
 
-        mapped.sort((a, b) => {
+        const sortByDue = (a, b) => {
             const da = String(a.next_due_date || '');
             const dbStr = String(b.next_due_date || '');
             if (da !== dbStr) return da.localeCompare(dbStr);
             return (Number(a.id) || 0) - (Number(b.id) || 0);
-        });
+        };
 
-        res.json({ today, items: mapped });
+        mappedFixed.sort(sortByDue);
+        mappedPendingLaunches.sort(sortByDue);
+
+        res.json({
+            today,
+            items: mappedFixed,
+            pending_launches: mappedPendingLaunches
+        });
     } catch (error) {
-        console.error('Erro ao listar recorrências fixas:', error);
-        res.status(500).json({ error: 'Erro interno ao listar recorrências fixas' });
+        console.error('Erro ao listar recorrências e pendências:', error);
+        res.status(500).json({ error: 'Erro interno ao listar recorrências e pendências' });
     }
 });
 
@@ -102,12 +122,13 @@ router.post('/recorrencias/:id/responder', async (req, res) => {
         let createdTxId = null;
         if (decision === 'confirm') {
             const ins = await db.run(
-                'INSERT INTO extrato_financeiro (type, amount, description, date, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO extrato_financeiro (type, amount, description, date, status, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     existing.type || 'saida',
                     amountVal,
                     existing.description,
                     respondedDueDate,
+                    'confirmado',
                     `fixa_${existing.id}`,
                     username,
                     nowIso
@@ -241,6 +262,58 @@ router.delete('/recorrencias/:id', async (req, res) => {
 // LANÇAMENTOS DO EXTRATO FINANCEIRO
 // ==========================================
 
+// Responder (confirmar ou negar retirada) em saída avulsa ou parcelada pendente
+router.post('/:id/responder', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { decision } = req.body;
+
+        if (!['confirm', 'deny'].includes(decision)) {
+            return res.status(400).json({ error: 'Decisão inválida (use confirm ou deny)' });
+        }
+
+        const existing = await db.get('SELECT * FROM extrato_financeiro WHERE id = ?', [id]);
+        if (!existing) {
+            return res.status(404).json({ error: 'Lançamento não encontrado' });
+        }
+
+        if (existing.status && existing.status !== 'pendente') {
+            return res.status(409).json({ error: 'Esta saída já foi confirmada ou negada anteriormente.' });
+        }
+
+        const newStatus = decision === 'confirm' ? 'confirmado' : 'negado';
+        const nowIso = new Date().toISOString();
+        const username = req.user.username;
+
+        await db.run(
+            'UPDATE extrato_financeiro SET status = ?, responded_by = ?, responded_at = ?, updated_at = ? WHERE id = ?',
+            [newStatus, username, nowIso, nowIso, id]
+        );
+
+        await db.run(
+            'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+            [
+                req.user.id,
+                decision === 'confirm' ? 'confirm' : 'deny',
+                'extrato',
+                id,
+                JSON.stringify({
+                    description: existing.description,
+                    type: existing.type,
+                    amount: existing.amount,
+                    date: existing.date,
+                    status: newStatus
+                })
+            ]
+        );
+
+        res.json({ success: true, decision, status: newStatus, id });
+    } catch (error) {
+        console.error('Erro ao responder saída pendente:', error);
+        res.status(500).json({ error: 'Erro interno ao processar confirmação da saída' });
+    }
+});
+
 // Listar extrato (com filtro de data opcional)
 router.get('/', async (req, res) => {
     try {
@@ -271,8 +344,9 @@ router.get('/', async (req, res) => {
             results = [];
         }
 
-        // Ordenar por data DESC e desempate por created_at DESC
+        // Ocultar saídas negadas (não ocorreram) e ordenar por data DESC / created_at DESC
         if (Array.isArray(results)) {
+            results = results.filter(r => r.status !== 'negado');
             results.sort((a, b) => {
                 const da = String(a.date || '');
                 const dbStr = String(b.date || '');
@@ -309,8 +383,9 @@ router.post('/', async (req, res) => {
         const username = req.user.username;
         const created_at = new Date().toISOString();
         const cleanDate = date.trim();
+        const today = getTodayBrtStr();
 
-        // Caso 1: Recorrência Fixa (notifica no vencimento até confirmar ou negar)
+        // Caso 1: Recorrência Fixa (notifica no vencimento todo mês até confirmar ou negar)
         if (recurrence === 'fixa') {
             const dueDay = Number(cleanDate.split('-')[2]) || 1;
             const ins = await db.run(
@@ -329,7 +404,6 @@ router.post('/', async (req, res) => {
                 ]
             );
 
-            const today = getTodayBrtStr();
             return res.json({
                 success: true,
                 is_fixed_recurrence: true,
@@ -339,6 +413,9 @@ router.post('/', async (req, res) => {
         }
 
         // Caso 2: Lançamento Único ou Parcelado por N meses
+        // Regra de negócio: TODAS as saídas (recorrentes fixas ou não) aguardam confirmação na data da saída
+        const initialStatus = type === 'saida' ? 'pendente' : 'confirmado';
+
         let numInstallments = 1;
         if (recurrence === 'mensal' && installments && parseInt(installments, 10) > 1) {
             numInstallments = Math.min(parseInt(installments, 10), 60);
@@ -346,6 +423,7 @@ router.post('/', async (req, res) => {
 
         const groupId = numInstallments > 1 ? crypto.randomUUID() : null;
         const ids = [];
+        const insertedDates = [];
         const [y, m, d] = cleanDate.split('-').map(Number);
 
         for (let i = 0; i < numInstallments; i++) {
@@ -367,10 +445,11 @@ router.post('/', async (req, res) => {
             const strM = String(currentM).padStart(2, '0');
             const strD = String(currentD).padStart(2, '0');
             const dateStr = `${currentY}-${strM}-${strD}`;
+            insertedDates.push(dateStr);
 
             const ins = await db.run(
-                'INSERT INTO extrato_financeiro (type, amount, description, date, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                [type, parsedAmount, currentDesc, dateStr, groupId, username, created_at]
+                'INSERT INTO extrato_financeiro (type, amount, description, date, status, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [type, parsedAmount, currentDesc, dateStr, initialStatus, groupId, username, created_at]
             );
             ids.push(ins.id);
         }
@@ -382,11 +461,18 @@ router.post('/', async (req, res) => {
                 'create',
                 'extrato',
                 ids[0],
-                JSON.stringify({ type, amount: parsedAmount, description: description.trim(), date: cleanDate, installments: numInstallments })
+                JSON.stringify({ type, amount: parsedAmount, description: description.trim(), date: cleanDate, installments: numInstallments, status: initialStatus })
             ]
         );
 
-        res.json({ success: true, ids });
+        const anyDueNow = initialStatus === 'pendente' && insertedDates.some(dt => dt <= today);
+
+        res.json({
+            success: true,
+            ids,
+            status: initialStatus,
+            is_due_now: anyDueNow
+        });
     } catch (error) {
         console.error('Erro ao adicionar transação:', error);
         res.status(500).json({ error: 'Erro interno' });
@@ -418,10 +504,17 @@ router.put('/:id', async (req, res) => {
             return res.status(404).json({ error: 'Lançamento não encontrado' });
         }
 
+        const cleanDate = date.trim();
         const updated_at = new Date().toISOString();
+        // Se era entrada confirmada e mudou para saída futura, passa para pendente; caso contrário mantém o status atual
+        let nextStatus = existing.status || 'confirmado';
+        if (type === 'entrada' && nextStatus === 'pendente') {
+            nextStatus = 'confirmado';
+        }
+
         await db.run(
-            'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, date = ?, updated_by = ?, updated_at = ? WHERE id = ?',
-            [type, parsedAmount, description.trim(), date.trim(), req.user.username, updated_at, id]
+            'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, date = ?, status = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+            [type, parsedAmount, description.trim(), cleanDate, nextStatus, req.user.username, updated_at, id]
         );
 
         await db.run(
@@ -432,13 +525,17 @@ router.put('/:id', async (req, res) => {
                 'extrato',
                 id,
                 JSON.stringify({
-                    before: { type: existing.type, amount: existing.amount, description: existing.description, date: existing.date },
-                    after: { type, amount: parsedAmount, description: description.trim(), date: date.trim() }
+                    before: { type: existing.type, amount: existing.amount, description: existing.description, date: existing.date, status: existing.status },
+                    after: { type, amount: parsedAmount, description: description.trim(), date: cleanDate, status: nextStatus }
                 })
             ]
         );
 
-        res.json({ success: true });
+        const today = getTodayBrtStr();
+        res.json({
+            success: true,
+            is_due_now: nextStatus === 'pendente' && cleanDate <= today
+        });
     } catch (error) {
         console.error('Erro ao editar transação:', error);
         res.status(500).json({ error: 'Erro interno' });
