@@ -407,11 +407,18 @@ const app = {
         };
     },
 
-    switchTab(viewName) {
+    switchTab(viewName, options = {}) {
         if (viewName === 'desmontagem') viewName = 'labels';
         // Abas restritas a master (APIs de usuários/logs retornam 403 para outros perfis)
         if ((viewName === 'users' || viewName === 'logs') && (!this.user || this.user.role !== 'master')) {
             viewName = 'dashboard';
+        }
+        // Se o usuário clicou manualmente em outra aba enquanto estava em sessão vinda do Fluxo, limpar vínculo de retorno
+        if (!options.preserveReturnToView && !options.fromDesmontagemReturn && typeof desmontagem !== 'undefined' && desmontagem.returnToView) {
+            desmontagem.returnToView = null;
+            if (viewName === 'labels' && desmontagem.isScanning) {
+                desmontagem._cleanup();
+            }
         }
         document.querySelectorAll('.nav-item').forEach(tab => tab.classList.remove('active'));
         const navItem = document.querySelector(`.nav-item[data-view="${viewName}"]`);
@@ -448,7 +455,11 @@ const app = {
         } else if (viewName === 'etiqueta') {
             etiquetaModule.applyPresetFilter();
         } else if (viewName === 'labels') {
-            desmontagem.init();
+            if (options.skipInit) {
+                desmontagem._prefetchLabels();
+            } else {
+                desmontagem.init();
+            }
         } else if (viewName === 'montagem') {
             montagem.init();
         } else if (viewName === 'blocagem') {

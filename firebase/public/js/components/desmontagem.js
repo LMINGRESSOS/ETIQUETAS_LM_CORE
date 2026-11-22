@@ -3,6 +3,7 @@ const desmontagem = {
     eventName: '',
     eventId: null,
     editingId: null,
+    returnToView: null,
     totalValue: 0,
     scannedLabels: [],
     isScanning: false,
@@ -1349,7 +1350,59 @@ const desmontagem = {
         }
     },
 
-    async startSpecific(eventName, eventId) {
+    _updateCancelButtonLabel() {
+        const cancelBtn = document.querySelector('#desmontagemContent button[onclick="desmontagem.stop()"]');
+        if (cancelBtn) {
+            cancelBtn.innerHTML = this.returnToView === 'fluxo'
+                ? '🛑 Cancelar (Voltar ao Fluxo)'
+                : '🛑 Cancelar (Sair)';
+        }
+    },
+
+    async openFromFluxo(eventName, eventId) {
+        const cleanName = String(eventName || '').trim();
+        const cleanId = eventId && String(eventId).trim() !== '' ? String(eventId).trim() : null;
+        if (!cleanName && !cleanId) return;
+
+        app.showLoading('Abrindo desmontagem do evento...');
+        try {
+            let candidates = [];
+            if (cleanId) {
+                const res = await app.apiRequest(`/api/disassemblies?event_id=${encodeURIComponent(cleanId)}`);
+                if (res.ok) {
+                    const list = await res.json();
+                    if (Array.isArray(list)) candidates = list;
+                }
+            }
+            if (candidates.length === 0 && cleanName) {
+                const resByName = await app.apiRequest(`/api/disassemblies?event_name=${encodeURIComponent(cleanName)}`);
+                if (resByName.ok) {
+                    const listByName = await resByName.json();
+                    if (Array.isArray(listByName)) {
+                        candidates = listByName.filter(d => !cleanId || !d.event_id || String(d.event_id) === cleanId);
+                    }
+                }
+            }
+
+            // Trocar para a aba de Desmontagem sem disparar loadHistory redundante
+            app.switchTab('labels', { skipInit: true, preserveReturnToView: true });
+
+            if (candidates.length > 0) {
+                // Preferir registro concluído ou o mais recente
+                const targetDis = candidates.find(d => Number(d.is_total) === 1 || (d.justification && String(d.justification).trim() !== '')) || candidates[0];
+                await this.editDisassembly(targetDis.id, { returnToView: 'fluxo', preloadedRecord: targetDis });
+            } else {
+                await this.startSpecific(cleanName, cleanId, { returnToView: 'fluxo' });
+            }
+        } catch (error) {
+            console.error('Erro ao abrir desmontagem a partir do Fluxo:', error);
+            this.returnToView = null;
+            app.hideLoading();
+            alert('Erro ao abrir a desmontagem deste evento: ' + (error.message || 'Falha de conexão'));
+        }
+    },
+
+    async startSpecific(eventName, eventId, options = {}) {
         app.showLoading('Carregando desmontagem...');
         // Obter os dados de fluxo primeiro, pois confirmStart e onScanSuccess precisam deles para validar
         try {
@@ -1361,6 +1414,8 @@ const desmontagem = {
             console.error('Erro ao carregar dados do fluxo:', e);
         }
 
+        this.returnToView = options.returnToView || null;
+        this._updateCancelButtonLabel();
         this.eventName = eventName;
         this.eventId = eventId || null;
         this.totalDesmontadoAnterior = 0;
@@ -1370,6 +1425,7 @@ const desmontagem = {
         this.editingTeamPayment = false;
         this.editingNegativeClosing = false;
         this.loadedAssemblies = [];
+        this.activeManagerIds = [];
 
         if (this.fluxoData) {
             const evtInfo = this.fluxoData.find(e => 
@@ -1503,6 +1559,9 @@ const desmontagem = {
     },
 
     _cleanup() {
+        const targetReturnView = this.returnToView;
+        this.returnToView = null;
+        this._updateCancelButtonLabel();
         this.isScanning = false;
         this.editingId = null;
         this.editingOriginalValue = 0;
@@ -1545,6 +1604,11 @@ const desmontagem = {
             b.disabled = false; 
             if (b.dataset.originalHtml) b.innerHTML = b.dataset.originalHtml; 
         });
+
+        if (targetReturnView === 'fluxo' && typeof app !== 'undefined' && typeof app.switchTab === 'function') {
+            app.switchTab('fluxo', { fromDesmontagemReturn: true });
+            return;
+        }
 
         // Dar tempo ao browser para pintar o DOM (container visível) antes de carregar dados
         setTimeout(() => {
@@ -2661,12 +2725,12 @@ const desmontagem = {
         printWindow.document.close();
     },
     
-        async editDisassembly(id) {
+        async editDisassembly(id, options = {}) {
         if (String(id).startsWith('pendente_')) {
             if (this.historyData) {
                 const pendingRow = this.historyData.find(x => String(x.id) === String(id));
                 if (pendingRow) {
-                    return this.startSpecific(pendingRow.event_name, pendingRow.event_id || '');
+                    return this.startSpecific(pendingRow.event_name, pendingRow.event_id || '', options);
                 }
             }
             return alert("Erro: Montagem pendente não encontrada na memória.");
@@ -2674,13 +2738,18 @@ const desmontagem = {
         
         app.showLoading('Carregando desmontagem...');
         try {
-            const response = await app.apiRequest('/api/disassemblies');
-            if (!response.ok) throw new Error('Erro ao buscar histórico');
-            const data = await response.json();
-            const d = data.find(x => String(x.id) === String(id));
+            let d = options.preloadedRecord || null;
+            if (!d) {
+                const response = await app.apiRequest('/api/disassemblies');
+                if (!response.ok) throw new Error('Erro ao buscar histórico');
+                const data = await response.json();
+                d = data.find(x => String(x.id) === String(id));
+            }
             
             if (d) {
-                this.editingId = id;
+                this.returnToView = options.returnToView || null;
+                this._updateCancelButtonLabel();
+                this.editingId = d.id || id;
                 this.eventName = d.event_name;
                 this.eventId = d.event_id || null;
                 this.editingOriginalValue = parseFloat(d.total_value) || 0;
@@ -2688,11 +2757,12 @@ const desmontagem = {
                 this.editingNegativeClosing = Boolean(d.is_negative_closing == 1 || d.is_negative_closing === true || (d.justification && String(d.justification).includes('Fechamento Negativo')));
                 
                 this.totalDesmontadoAnterior = 0;
+                let evtInfo = null;
                 try {
                     const res = await app.apiRequest(`/api/fluxo`);
                     if (res.ok) {
                         this.fluxoData = await res.json();
-                        const evtInfo = this.fluxoData.find(e => 
+                        evtInfo = this.fluxoData.find(e => 
                             (e.event_id && String(e.event_id) === String(this.eventId)) || 
                             (e.event_name && e.event_name.trim().toLowerCase() === String(this.eventName).trim().toLowerCase())
                         );
@@ -2762,8 +2832,20 @@ const desmontagem = {
                 if (historyContainer) historyContainer.classList.add('hidden');
                 document.getElementById('desmontagemEventName').textContent = this.eventName;
                 
-                // Carregar gerentes salvos
-                this.activeManagerIds = d.manager_ids || [];
+                // Carregar gerentes salvos (suportando string JSON ou array, com fallback para a montagem do evento)
+                let parsedMgrIds = [];
+                if (Array.isArray(d.manager_ids)) {
+                    parsedMgrIds = d.manager_ids.map(mId => String(mId));
+                } else if (typeof d.manager_ids === 'string' && d.manager_ids.trim()) {
+                    try {
+                        const arr = JSON.parse(d.manager_ids);
+                        if (Array.isArray(arr)) parsedMgrIds = arr.map(mId => String(mId));
+                    } catch (e) {}
+                }
+                if (parsedMgrIds.length === 0 && evtInfo && Array.isArray(evtInfo.manager_ids)) {
+                    parsedMgrIds = evtInfo.manager_ids.map(mId => String(mId));
+                }
+                this.activeManagerIds = parsedMgrIds;
                 this.populateManagersSelect('desmontagemActiveManagers', this.activeManagerIds);
 
                 await this.loadAssembliesAndInitScanner();
@@ -2773,10 +2855,14 @@ const desmontagem = {
                 // Rolar para o topo
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             } else {
+                this.returnToView = null;
+                this._updateCancelButtonLabel();
                 app.hideLoading();
                 alert("Desmontagem não encontrada na base de dados.");
             }
         } catch (error) {
+            this.returnToView = null;
+            this._updateCancelButtonLabel();
             app.hideLoading();
             alert('Erro ao carregar desmontagem: ' + error.message);
             console.error('Erro ao editar desmontagem:', error);

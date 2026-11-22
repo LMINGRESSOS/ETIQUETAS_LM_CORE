@@ -5,6 +5,7 @@ const fluxo = {
     sortDirection: 'desc',
     initialized: false,
     _loadSeq: 0,
+    _savedScrollY: null,
 
     async load() {
         if (!this.initialized) {
@@ -34,6 +35,11 @@ const fluxo = {
                 const payload = await response.json();
                 this.data = Array.isArray(payload) ? payload : [];
                 this.render();
+                if (typeof this._savedScrollY === 'number') {
+                    const targetY = this._savedScrollY;
+                    this._savedScrollY = null;
+                    requestAnimationFrame(() => window.scrollTo({ top: targetY, behavior: 'auto' }));
+                }
             } else {
                 console.error('Erro ao carregar dados do fluxo');
                 if (tbody) {
@@ -356,7 +362,7 @@ const fluxo = {
                 const obsStyle = hasObs
                     ? 'font-size: 0.85rem; color: var(--text-primary); background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 6px; padding: 0.3rem 0.55rem; cursor: pointer; display: inline-block;'
                     : 'font-size: 0.8rem; color: var(--text-muted); cursor: pointer; text-decoration: underline dotted; padding: 0.2rem;';
-                const obsHtml = `<span style="${obsStyle}" data-event-name="${app.escapeHtml(item.event_name || '')}" data-event-id="${app.escapeHtml(item.event_id || '')}" data-obs="${app.escapeHtml(item.observacao || '')}" onclick="fluxo.openObservationModal(this.dataset.eventName, this.dataset.eventId, this.dataset.obs)" title="Clique para editar observação">${hasObs ? '📝 ' : ''}${obsText}</span>`;
+                const obsHtml = `<span data-fluxo-obs="1" style="${obsStyle}" data-event-name="${app.escapeHtml(item.event_name || '')}" data-event-id="${app.escapeHtml(item.event_id || '')}" data-obs="${app.escapeHtml(item.observacao || '')}" onclick="event.stopPropagation(); fluxo.openObservationModal(this.dataset.eventName, this.dataset.eventId, this.dataset.obs)" title="Clique para editar observação">${hasObs ? '📝 ' : ''}${obsText}</span>`;
 
                 // Justificativas da desmontagem (se houver)
                 let justHtml = '';
@@ -376,10 +382,10 @@ const fluxo = {
                 const dateDisplay = item.last_updated ? utils.formatDate(item.last_updated) : '-';
 
                 html += `
-                    <tr>
+                    <tr style="cursor: pointer; transition: background-color 0.15s;" onmouseover="this.style.backgroundColor='rgba(99, 102, 241, 0.08)'" onmouseout="this.style.backgroundColor=''" data-event-name="${app.escapeHtml(item.event_name || '')}" data-event-id="${app.escapeHtml(item.event_id || '')}" onclick="fluxo.openEventDisassembly(event, this.dataset.eventName, this.dataset.eventId)" title="Clique para abrir a desmontagem deste evento">
                         <td style="white-space: nowrap; font-size: 0.85rem; color: var(--text-muted); text-align: center;">${dateDisplay}</td>
                         <td style="word-break: break-word;">
-                            <strong>${app.escapeHtml(item.event_name || '')}</strong>
+                            <strong style="color: var(--text-primary);">${app.escapeHtml(item.event_name || '')}</strong>
                             ${metaHtml}
                         </td>
                         <td style="text-align: right; color: var(--primary); white-space: nowrap;"><strong>${this.formatCurrency(montado)}</strong></td>
@@ -444,6 +450,19 @@ const fluxo = {
 
     formatCurrency(value) {
         return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
+    },
+
+    openEventDisassembly(event, eventName, eventId) {
+        if (event && event.target && event.target.closest && event.target.closest('[data-fluxo-obs]')) {
+            return;
+        }
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (sel && String(sel.toString()).trim().length > 0) return;
+
+        this._savedScrollY = typeof window.scrollY === 'number' ? window.scrollY : 0;
+        if (typeof desmontagem !== 'undefined' && typeof desmontagem.openFromFluxo === 'function') {
+            desmontagem.openFromFluxo(eventName || '', eventId || '');
+        }
     },
 
     openObservationModal(eventName, eventId, currentObs) {
