@@ -2,14 +2,26 @@
 const etiquetaModule = {
     labels: [],
     groupedLabels: [],
+    monthSections: [],
     selectedIds: new Set(),
     expandedGroups: new Set(),
+    expandedMonths: new Set(),
+    _knownMonthsSignature: '',
+    groupByMonth: true,
+    sortColumn: 'generation_datetime',
+    sortDirection: 'desc',
+    _loadSeq: 0,
     filterTimeout: null,
     deleteLabelId: null,
     deleteGroupId: null,
 
+    MONTH_NAMES: [
+        'JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO',
+        'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'
+    ],
+
     getLabelValue(noteType) {
-        const type = String(noteType).toLowerCase();
+        const type = String(noteType || '').toLowerCase();
         if (type === '2') return 200;
         if (type === '5' || type === '10') return 300;
         if (type === 'bloco') return 250;
@@ -19,10 +31,49 @@ const etiquetaModule = {
     },
 
     formatCurrency(value) {
-        return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    },
+
+    getLabelTimestamp(label) {
+        const raw = label.generation_datetime || label.created_at || '';
+        if (!raw) return 0;
+        const d = (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw))
+            ? new Date(raw + 'T00:00:00')
+            : new Date(raw);
+        const t = d.getTime();
+        return isNaN(t) ? 0 : t;
+    },
+
+    getLabelMonthKey(label) {
+        const raw = label.generation_datetime || label.created_at || '';
+        if (!raw) return 'sem-data';
+        const d = (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw))
+            ? new Date(raw + 'T00:00:00')
+            : new Date(raw);
+        if (!isNaN(d.getTime())) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        }
+        const m = String(raw).match(/^(\d{4}-\d{2})/);
+        return m ? m[1] : 'sem-data';
+    },
+
+    formatMonthKey(monthKey) {
+        if (!monthKey || monthKey === 'sem-data') return 'SEM DATA DE GERAÇÃO';
+        const [y, m] = monthKey.split('-');
+        const idx = (parseInt(m, 10) || 1) - 1;
+        return `${this.MONTH_NAMES[idx] || m} DE ${y}`;
     },
 
     async loadLabels() {
+        const seq = ++this._loadSeq;
+        const tbody = document.getElementById('etq-labelsTableBody');
+        const isMaster = app.user && app.user.role === 'master';
+        const visibleCols = isMaster ? 12 : 11;
+
+        if (tbody && this.labels.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="${visibleCols}" class="text-center text-muted" style="padding: 1.5rem;">Carregando etiquetas...</td></tr>`;
+        }
+
         try {
             const noteType = document.getElementById('etq-filterNoteType').value;
             const startDate = document.getElementById('etq-filterStartDate').value;
@@ -33,9 +84,8 @@ const etiquetaModule = {
             const source = document.getElementById('etq-filterSource') ? document.getElementById('etq-filterSource').value : '';
             const status = document.getElementById('etq-filterStatus') ? document.getElementById('etq-filterStatus').value : '';
 
-            let url = '/api/labels?';
             const params = new URLSearchParams();
-            // Sem filtro de view = retorna TODAS as etiquetas
+            params.append('view', 'etiqueta_gestao');
 
             if (noteType) params.append('note_type', noteType);
             if (startDate) params.append('start_date', startDate);
@@ -46,10 +96,12 @@ const etiquetaModule = {
             if (source) params.append('source', source);
             if (status) params.append('status', status);
 
-            const response = await app.apiRequest(url + params.toString());
+            const response = await app.apiRequest('/api/labels?' + params.toString());
+            if (seq !== this._loadSeq) return;
 
             if (response.ok) {
-                this.labels = await response.json();
+                const payload = await response.json();
+                this.labels = Array.isArray(payload) ? payload : [];
                 const currentIds = new Set(this.labels.map(l => l.id));
                 for (const id of this.selectedIds) {
                     if (!currentIds.has(id)) {
@@ -63,6 +115,7 @@ const etiquetaModule = {
                 console.error('Erro ao carregar etiquetas (módulo etiqueta)');
             }
         } catch (error) {
+            if (seq !== this._loadSeq) return;
             console.error('Erro ao carregar etiquetas (módulo etiqueta):', error);
         }
     },
@@ -92,25 +145,186 @@ const etiquetaModule = {
         }
     },
 
-    buildGroups() {
-        this.groupedLabels = [];
-        const eventGroups = {}; // map event key -> index
+    // === Ordenação e Agrupamento por Mês ===
 
-        this.labels.forEach((label) => {
+    setSort(column) {
+        if (this.sortColumn === column) {
+            this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            this.sortColumn = column;
+            const ascByDefault = ['event_name', 'created_by_username', 'status', 'source'];
+            this.sortDirection = ascByDefault.includes(column) ? 'asc' : 'desc';
+        }
+        const sortSel = document.getElementById('etq-sortColumn');
+        if (sortSel) sortSel.value = this.sortColumn;
+        this.buildGroups();
+        this.renderLabels();
+    },
+
+    onSortControlChange() {
+        const sortSel = document.getElementById('etq-sortColumn');
+        if (sortSel && sortSel.value) {
+            this.sortColumn = sortSel.value;
+        }
+        this.buildGroups();
+        this.renderLabels();
+    },
+
+    toggleSortDirection() {
+        this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc';
+        this.buildGroups();
+        this.renderLabels();
+    },
+
+    toggleGroupByMonth() {
+        this.groupByMonth = !this.groupByMonth;
+        this.buildGroups();
+        this.renderLabels();
+    },
+
+    toggleMonthExpand(monthKey) {
+        if (this.expandedMonths.has(monthKey)) {
+            this.expandedMonths.delete(monthKey);
+        } else {
+            this.expandedMonths.add(monthKey);
+        }
+        this.renderLabels();
+    },
+
+    toggleExpandAllMonths() {
+        const allKeys = (this.monthSections || []).map(s => s.monthKey);
+        if (allKeys.length === 0) return;
+        const allExpanded = allKeys.every(k => this.expandedMonths.has(k));
+        if (allExpanded) {
+            this.expandedMonths.clear();
+        } else {
+            allKeys.forEach(k => this.expandedMonths.add(k));
+        }
+        this.renderLabels();
+    },
+
+    toggleMonthCheckbox(monthKey, checkbox) {
+        const section = (this.monthSections || []).find(s => s.monthKey === monthKey);
+        if (!section) return;
+        const activeItems = section.items.filter(l => !l.deleted_at);
+        if (checkbox.checked) {
+            activeItems.forEach(l => this.selectedIds.add(l.id));
+        } else {
+            activeItems.forEach(l => this.selectedIds.delete(l.id));
+        }
+        this.renderLabels();
+        this.updateSelectionSum();
+    },
+
+    _compareLabels(a, b) {
+        const dir = this.sortDirection === 'asc' ? 1 : -1;
+        let cmp = 0;
+
+        switch (this.sortColumn) {
+            case 'id':
+                cmp = (Number(a.id) || 0) - (Number(b.id) || 0);
+                break;
+            case 'event_name':
+                cmp = String(a.event_name || '').localeCompare(String(b.event_name || ''), 'pt-BR', { sensitivity: 'base' });
+                break;
+            case 'note_type': {
+                const va = this.getLabelValue(a.note_type);
+                const vb = this.getLabelValue(b.note_type);
+                cmp = va !== vb ? (va - vb) : String(a.note_type || '').localeCompare(String(b.note_type || ''), 'pt-BR', { numeric: true });
+                break;
+            }
+            case 'value':
+                cmp = this.getLabelValue(a.note_type) - this.getLabelValue(b.note_type);
+                break;
+            case 'code':
+                cmp = String(a.code || '').localeCompare(String(b.code || ''), 'pt-BR', { numeric: true });
+                break;
+            case 'created_by_username':
+                cmp = String(a.created_by_username || '').localeCompare(String(b.created_by_username || ''), 'pt-BR', { sensitivity: 'base' });
+                break;
+            case 'source':
+                cmp = String(a.source || 'desmontagem').localeCompare(String(b.source || 'desmontagem'), 'pt-BR', { sensitivity: 'base' });
+                break;
+            case 'print_count':
+                cmp = (Number(a.print_count) || 0) - (Number(b.print_count) || 0);
+                break;
+            case 'status': {
+                const sa = a.deleted_at ? 'removida' : (a.status || 'aguardando');
+                const sb = b.deleted_at ? 'removida' : (b.status || 'aguardando');
+                cmp = String(sa).localeCompare(String(sb), 'pt-BR', { sensitivity: 'base' });
+                break;
+            }
+            case 'generation_datetime':
+            default:
+                cmp = this.getLabelTimestamp(a) - this.getLabelTimestamp(b);
+                break;
+        }
+
+        if (cmp !== 0) return cmp * dir;
+        return ((Number(b.id) || 0) - (Number(a.id) || 0));
+    },
+
+    _compareGroups(ga, gb) {
+        const dir = this.sortDirection === 'asc' ? 1 : -1;
+        let cmp = 0;
+
+        if (this.sortColumn === 'value') {
+            const va = ga.items.reduce((s, l) => s + this.getLabelValue(l.note_type), 0);
+            const vb = gb.items.reduce((s, l) => s + this.getLabelValue(l.note_type), 0);
+            cmp = va - vb;
+        } else if (this.sortColumn === 'print_count') {
+            const pa = ga.items.reduce((s, l) => s + (Number(l.print_count) || 0), 0);
+            const pb = gb.items.reduce((s, l) => s + (Number(l.print_count) || 0), 0);
+            cmp = pa - pb;
+        } else if (this.sortColumn === 'id') {
+            const ia = this.sortDirection === 'asc'
+                ? Math.min(...ga.items.map(l => Number(l.id) || 0))
+                : Math.max(...ga.items.map(l => Number(l.id) || 0));
+            const ib = this.sortDirection === 'asc'
+                ? Math.min(...gb.items.map(l => Number(l.id) || 0))
+                : Math.max(...gb.items.map(l => Number(l.id) || 0));
+            cmp = ia - ib;
+        } else if (this.sortColumn === 'generation_datetime') {
+            const ta = this.sortDirection === 'asc'
+                ? Math.min(...ga.items.map(l => this.getLabelTimestamp(l)))
+                : Math.max(...ga.items.map(l => this.getLabelTimestamp(l)));
+            const tb = this.sortDirection === 'asc'
+                ? Math.min(...gb.items.map(l => this.getLabelTimestamp(l)))
+                : Math.max(...gb.items.map(l => this.getLabelTimestamp(l)));
+            cmp = ta - tb;
+        } else {
+            return this._compareLabels(ga.base, gb.base);
+        }
+
+        if (cmp !== 0) return cmp * dir;
+        return this._compareLabels(ga.base, gb.base);
+    },
+
+    _buildBatchGroupsFromList(labelSubset) {
+        // Primeiro ordenar por geração DESC para formar lotes contíguos consistentes e ordenar itens internos depois
+        const chronoSorted = [...labelSubset].sort((a, b) => {
+            const diff = this.getLabelTimestamp(b) - this.getLabelTimestamp(a);
+            return diff !== 0 ? diff : ((Number(b.id) || 0) - (Number(a.id) || 0));
+        });
+
+        const groups = [];
+        const eventGroups = {};
+
+        chronoSorted.forEach((label) => {
             if (label.event_name) {
                 const groupKey = (label.event_id || label.event_name) + '_' + (label.note_type || '');
                 if (eventGroups[groupKey] !== undefined) {
-                    this.groupedLabels[eventGroups[groupKey]].items.push(label);
+                    groups[eventGroups[groupKey]].items.push(label);
                 } else {
-                    eventGroups[groupKey] = this.groupedLabels.length;
-                    this.groupedLabels.push({
+                    eventGroups[groupKey] = groups.length;
+                    groups.push({
                         id: label.id,
                         base: label,
                         items: [label]
                     });
                 }
             } else {
-                const lastGroup = this.groupedLabels[this.groupedLabels.length - 1];
+                const lastGroup = groups[groups.length - 1];
                 if (lastGroup &&
                     !lastGroup.base.event_name &&
                     lastGroup.base.generation_datetime === label.generation_datetime &&
@@ -118,7 +332,7 @@ const etiquetaModule = {
                     lastGroup.base.created_by_username === label.created_by_username) {
                     lastGroup.items.push(label);
                 } else {
-                    this.groupedLabels.push({
+                    groups.push({
                         id: label.id,
                         base: label,
                         items: [label]
@@ -126,6 +340,132 @@ const etiquetaModule = {
                 }
             }
         });
+
+        // Ordenar itens dentro de cada lote e ordenar os lotes conforme o ordenador ativo
+        groups.forEach(g => {
+            g.items.sort((a, b) => this._compareLabels(a, b));
+            g.base = g.items[0] || g.base;
+        });
+        groups.sort((ga, gb) => this._compareGroups(ga, gb));
+
+        return groups;
+    },
+
+    buildGroups() {
+        this.groupedLabels = [];
+        this.monthSections = [];
+
+        if (!Array.isArray(this.labels) || this.labels.length === 0) {
+            this._knownMonthsSignature = '';
+            return;
+        }
+
+        if (!this.groupByMonth) {
+            this.groupedLabels = this._buildBatchGroupsFromList(this.labels);
+            return;
+        }
+
+        // Agrupar primeiro por mês de geração (YYYY-MM)
+        const buckets = new Map();
+        this.labels.forEach(label => {
+            const mKey = this.getLabelMonthKey(label);
+            if (!buckets.has(mKey)) buckets.set(mKey, []);
+            buckets.get(mKey).push(label);
+        });
+
+        const monthKeys = Array.from(buckets.keys());
+        const monthDirAsc = (this.sortColumn === 'generation_datetime' || this.sortColumn === 'id') && this.sortDirection === 'asc';
+        monthKeys.sort((a, b) => {
+            if (a === 'sem-data') return 1;
+            if (b === 'sem-data') return -1;
+            return monthDirAsc ? a.localeCompare(b) : b.localeCompare(a);
+        });
+
+        // Se o conjunto de meses carregados mudou, expandir o 1º mês (mais relevante) automaticamente
+        const signature = [...monthKeys].sort().join('|');
+        if (signature !== this._knownMonthsSignature) {
+            this._knownMonthsSignature = signature;
+            this.expandedMonths.clear();
+            if (monthKeys.length > 0) {
+                this.expandedMonths.add(monthKeys[0]);
+            }
+        }
+
+        monthKeys.forEach(mKey => {
+            const items = buckets.get(mKey) || [];
+            const groups = this._buildBatchGroupsFromList(items);
+            this.groupedLabels.push(...groups);
+
+            let totalValue = 0;
+            let aguardando = 0;
+            let reuso = 0;
+            let montada = 0;
+            let consumida = 0;
+            let removida = 0;
+
+            items.forEach(l => {
+                if (l.deleted_at) {
+                    removida++;
+                    return;
+                }
+                totalValue += this.getLabelValue(l.note_type);
+                const st = l.status || 'aguardando';
+                if (st === 'aguardando') aguardando++;
+                else if (st === 'em reutilizacao') reuso++;
+                else if (st === 'montada') montada++;
+                else if (st === 'consumida') consumida++;
+            });
+
+            this.monthSections.push({
+                monthKey: mKey,
+                monthLabel: this.formatMonthKey(mKey),
+                items,
+                groups,
+                totalValue,
+                counts: { aguardando, reuso, montada, consumida, removida }
+            });
+        });
+    },
+
+    renderMonthHeaderRow(section, isExpanded, visibleCols) {
+        const activeItems = section.items.filter(l => !l.deleted_at);
+        const allSelected = activeItems.length > 0 && activeItems.every(l => this.selectedIds.has(l.id));
+        const chevron = isExpanded ? '▼' : '▶';
+        const c = section.counts;
+
+        const statusPills = [];
+        if (c.aguardando > 0) statusPills.push(`<span style="background: rgba(149,165,166,0.2); color: var(--text-secondary); padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600;">Aguardando: ${c.aguardando}</span>`);
+        if (c.reuso > 0) statusPills.push(`<span style="background: rgba(245,158,11,0.18); color: var(--warning-color); padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600;">Reuso: ${c.reuso}</span>`);
+        if (c.montada > 0) statusPills.push(`<span style="background: rgba(59,130,246,0.18); color: #60a5fa; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600;">Montadas: ${c.montada}</span>`);
+        if (c.consumida > 0) statusPills.push(`<span style="background: rgba(239,68,68,0.18); color: var(--error-color); padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600;">Consumidas: ${c.consumida}</span>`);
+        if (c.removida > 0) statusPills.push(`<span style="background: rgba(239,68,68,0.25); color: var(--error-color); padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600;">Removidas: ${c.removida}</span>`);
+
+        return `
+      <tr class="etq-month-header-row" data-month-key="${section.monthKey}" style="background: rgba(99, 102, 241, 0.12); border-top: 2px solid var(--border-color); border-bottom: 1px solid var(--border-color); cursor: pointer; user-select: none;">
+        <td style="text-align: center;" onclick="event.stopPropagation();">
+          <input type="checkbox"
+                 class="etq-month-checkbox"
+                 data-month-key="${section.monthKey}"
+                 ${allSelected ? 'checked' : ''}
+                 ${activeItems.length === 0 ? 'disabled' : ''}
+                 onchange="etiquetaModule.toggleMonthCheckbox('${section.monthKey}', this)"
+                 title="Selecionar todas as etiquetas de ${section.monthLabel}">
+        </td>
+        <td colspan="${visibleCols - 1}" onclick="etiquetaModule.toggleMonthExpand('${section.monthKey}')" style="padding: 0.65rem 0.85rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.6rem;">
+            <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+              <span style="font-weight: 800; font-size: 0.92rem; color: var(--primary-light);">${chevron} 📅 ${section.monthLabel}</span>
+              <span style="font-size: 0.82rem; font-weight: 700; background: var(--bg-tertiary); color: var(--text-primary); padding: 0.18rem 0.6rem; border-radius: 6px; border: 1px solid var(--border-color);">${section.items.length} etiqueta(s)</span>
+              <span style="font-size: 0.85rem; font-weight: 700; color: var(--success-color);">Total Gerado: ${this.formatCurrency(section.totalValue)}</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+              ${statusPills.join('')}
+              <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 0.25rem;">${isExpanded ? 'Recolher ▲' : 'Expandir ▼'}</span>
+            </div>
+          </div>
+        </td>
+      </tr>
+        `;
     },
 
     renderGroupRow(group, isExpanded, allSelected, someSelected, isMaster, showDeleted) {
@@ -149,7 +489,7 @@ const etiquetaModule = {
             const allConsumida = activeItems.every(l => l.status === 'consumida');
             const allReuso = activeItems.every(l => l.status === 'em reutilizacao');
             const allMontada = activeItems.every(l => l.status === 'montada');
-            
+
             if (allAguardando) statusHtml = '<span class="badge" style="background: #95a5a6; color: white;">Aguardando</span>';
             else if (allConsumida) statusHtml = '<span class="badge badge-error">Consumida</span>';
             else if (allReuso) statusHtml = '<span class="badge badge-warning">Em Reutilização</span>';
@@ -158,27 +498,26 @@ const etiquetaModule = {
         }
 
         return `
-      <tr style=" font-size: 0.85rem; background-color: var(--bg-surface); border-left: 4px solid var(--primary-color);" 
-           >
+      <tr style="font-size: 0.85rem; background-color: var(--bg-tertiary); border-left: 4px solid var(--primary);">
         <td style="text-align: center;">
-          <input type="checkbox" 
-                 ${allSelected ? 'checked' : ''} 
+          <input type="checkbox"
+                 ${allSelected ? 'checked' : ''}
                  ${allDeleted ? 'disabled' : ''}
-                 onchange="etiquetaModule.toggleGroupCheckbox(${group.id}, this)" 
+                 onchange="etiquetaModule.toggleGroupCheckbox(${group.id}, this)"
                  title="Selecionar lote">
         </td>
-        <td style="white-space: nowrap;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>Lote #${minId}-${maxId}</strong></td>
-        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.event_name ? app.escapeHtml(base.event_name) : '-'}</td>
-        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>${base.note_type}</strong></td>
-        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>${this.formatCurrency(totalValue)}</strong> <small>(${count}x)</small></td>
-        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background:#555;">${count} códigos</span></td>
-        <td style="text-align: center; line-height: 1.2;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${utils.formatDateTime(base.generation_datetime).replace(' ', '<br>')}</td>
+        <td style="white-space: nowrap; cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>Lote #${minId}-${maxId}</strong></td>
+        <td style="cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.event_name ? app.escapeHtml(base.event_name) : '-'}</td>
+        <td style="cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>${base.note_type}</strong></td>
+        <td style="white-space: nowrap; cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><strong>${this.formatCurrency(totalValue)}</strong> <small>(${count}x)</small></td>
+        <td style="cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background:#555;">${count} códigos</span></td>
+        <td style="text-align: center; line-height: 1.2; cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${utils.formatDateTime(base.generation_datetime).replace(' ', '<br>')}</td>
         <td style="display: none;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.time_matches ? '✓ Sim' : '✗ Não'}</td>
         <td style="display: none;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.room_time ? utils.formatDateTime(base.room_time) : '-'}</td>
-        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.created_by_username}</td>
-        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background: ${(base.source || 'desmontagem') === 'etiqueta' ? '#e67e22' : '#3498db'}; font-size: 0.7rem;">${(base.source || 'desmontagem') === 'etiqueta' ? 'Etiq.' : 'Desm.'}</span></td>
-        ${isMaster ? `<td style="text-align: center; font-weight: 600;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${totalPrints}</td>` : ''}
-        <td onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${statusHtml}</td>
+        <td style="cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${base.created_by_username || '-'}</td>
+        <td style="cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})"><span class="badge" style="background: ${(base.source || 'desmontagem') === 'etiqueta' ? '#e67e22' : '#3498db'}; font-size: 0.7rem;">${(base.source || 'desmontagem') === 'etiqueta' ? 'Etiq.' : 'Desm.'}</span></td>
+        ${isMaster ? `<td style="text-align: center; font-weight: 600; cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${totalPrints}</td>` : ''}
+        <td style="cursor: pointer;" onclick="etiquetaModule.toggleGroupExpand(event, ${group.id})">${statusHtml}</td>
         <td style="display: flex; gap: 0.3rem; flex-wrap: nowrap; justify-content: center; padding: 0.4rem;">
           ${!allDeleted ? `
           <button class="btn btn-info" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.printGroup(${group.id})" title="Visualizar Lote">
@@ -192,7 +531,7 @@ const etiquetaModule = {
               <circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>
             </svg>
           </button>
-          ${(isMaster || base.created_by === app.user.id || (base.status === 'consumida' || (base.items && base.items.some(x => x.status === 'consumida')))) ? `
+          ${(isMaster || base.created_by === app.user.id || (base.status === 'consumida' || (group.items && group.items.some(x => x.status === 'consumida')))) ? `
           <button class="btn btn-danger" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.deleteGroup(${group.id})" title="Deletar Lote">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="3 6 5 6 21 6"></polyline>
@@ -217,7 +556,7 @@ const etiquetaModule = {
         const isDeleted = !!label.deleted_at;
         const indentStr = isSubRow ? '<span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">↳</span>' : '';
         const rowClass = `${isSelected ? 'row-selected' : ''} ${isDeleted ? 'row-deleted' : ''} ${isSubRow ? 'row-sub-item' : ''}`;
-        
+
         let statusHtml = '';
         if (isDeleted) {
             statusHtml = `<span class="badge badge-error" title="Motivo: ${(label.deletion_reason || '').replace(/"/g, '&quot;')}&#10;Por: ${label.deleted_by_username || '?'}">🗑 Removida</span>`;
@@ -229,15 +568,15 @@ const etiquetaModule = {
             else if (st === 'montada') statusHtml = '<span class="badge badge-info">Montada</span>';
             else statusHtml = `<span class="badge" style="background: #7f8c8d; color: white; text-transform: capitalize;">${st}</span>`;
         }
-        
+
         return `
-      <tr class="${rowClass}" 
-           style=" font-size: 0.85rem; ${isSubRow ? 'background-color: var(--bg-secondary);' : ''}">
+      <tr class="${rowClass}"
+           style="font-size: 0.85rem; ${isSubRow ? 'background-color: var(--bg-secondary);' : ''}">
         <td style="text-align: center;">
-          <input type="checkbox" 
-                 ${isSelected ? 'checked' : ''} 
+          <input type="checkbox"
+                 ${isSelected ? 'checked' : ''}
                  ${isDeleted ? 'disabled' : ''}
-                 onchange="etiquetaModule.toggleSelect(${label.id}, this)" 
+                 onchange="etiquetaModule.toggleSelect(${label.id}, this)"
                  title="Selecionar etiqueta #${label.id}">
         </td>
         <td style="white-space: nowrap;">${indentStr}#${label.id}</td>
@@ -248,7 +587,7 @@ const etiquetaModule = {
         <td style="text-align: center; line-height: 1.2;">${utils.formatDateTime(label.generation_datetime).replace(' ', '<br>')}</td>
         <td style="display: none;">${label.time_matches ? '✓ Sim' : '✗ Não'}</td>
         <td style="display: none;">${label.room_time ? utils.formatDateTime(label.room_time) : '-'}</td>
-        <td>${label.created_by_username}</td>
+        <td>${label.created_by_username || '-'}</td>
         <td><span class="badge" style="background: ${(label.source || 'desmontagem') === 'etiqueta' ? '#e67e22' : '#3498db'}; font-size: 0.7rem;">${(label.source || 'desmontagem') === 'etiqueta' ? 'Etiq.' : 'Desm.'}</span></td>
         ${isMaster ? `<td style="text-align: center; font-weight: 600;">${label.print_count || 0}</td>` : ''}
         <td>${statusHtml}</td>
@@ -278,9 +617,6 @@ const etiquetaModule = {
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </button>
           ${(!isDeleted && (isMaster || label.created_by === app.user.id || label.status === 'consumida')) ? `
-            
-            
-            
             <button class="btn btn-danger" style="padding: 0.4rem; display: inline-flex; align-items: center; justify-content: center;" onclick="etiquetaModule.deleteLabel(${label.id})" title="Deletar">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="3 6 5 6 21 6"></polyline>
@@ -301,23 +637,64 @@ const etiquetaModule = {
         `;
     },
 
-    renderLabels() {
-        const tbody = document.getElementById('etq-labelsTableBody');
-        const isMaster = app.user.role === 'master';
-        const showDeleted = document.getElementById('etq-filterDeleted') ? document.getElementById('etq-filterDeleted').value === 'true' : false;
-
-        const printCountHeader = document.getElementById('etq-printCountHeader');
-        if (printCountHeader) printCountHeader.style.display = isMaster ? '' : 'none';
-
-        const colSpan = isMaster ? 15 : 13;
-        if (this.labels.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="${colSpan}" class="text-center text-muted">Nenhuma etiqueta encontrada</td></tr>`;
-            return;
+    _syncToolbarControls() {
+        // Atualizar seletor e botão de direção da ordenação
+        const sortSel = document.getElementById('etq-sortColumn');
+        if (sortSel && sortSel.value !== this.sortColumn) {
+            sortSel.value = this.sortColumn;
+        }
+        const dirBtn = document.getElementById('etq-sortDirectionBtn');
+        if (dirBtn) {
+            dirBtn.innerHTML = this.sortDirection === 'asc'
+                ? '⬆ Crescente'
+                : '⬇ Decrescente';
+            dirBtn.title = this.sortDirection === 'asc'
+                ? 'Ordem crescente ativa — clique para inverter para decrescente'
+                : 'Ordem decrescente ativa — clique para inverter para crescente';
         }
 
-        let html = '';
+        // Atualizar botão Agrupar por Mês
+        const grpBtn = document.getElementById('etq-groupMonthBtn');
+        if (grpBtn) {
+            grpBtn.style.borderColor = this.groupByMonth ? 'var(--primary)' : 'var(--border-color)';
+            grpBtn.style.background = this.groupByMonth ? 'rgba(99, 102, 241, 0.2)' : 'var(--bg-tertiary)';
+            grpBtn.style.color = this.groupByMonth ? 'var(--primary-light)' : 'var(--text-secondary)';
+            grpBtn.innerHTML = this.groupByMonth ? '📅 Agrupado por Mês ✓' : '📅 Agrupar por Mês';
+        }
 
-        this.groupedLabels.forEach((group) => {
+        // Atualizar botão Expandir/Recolher Meses
+        const expBtn = document.getElementById('etq-expandMonthsBtn');
+        if (expBtn) {
+            if (!this.groupByMonth || this.monthSections.length <= 1) {
+                expBtn.style.display = 'none';
+            } else {
+                expBtn.style.display = 'inline-flex';
+                const allExpanded = this.monthSections.every(s => this.expandedMonths.has(s.monthKey));
+                expBtn.innerHTML = allExpanded ? '📁 Recolher Meses' : '📂 Expandir Meses';
+            }
+        }
+
+        // Contador resumo no topo da tabela
+        const summaryInfo = document.getElementById('etq-totalSummaryBadge');
+        if (summaryInfo) {
+            const activeLabels = (this.labels || []).filter(l => !l.deleted_at);
+            const totalSum = activeLabels.reduce((acc, l) => acc + this.getLabelValue(l.note_type), 0);
+            summaryInfo.innerHTML = `<strong>${this.labels.length}</strong> etiqueta(s) • Total ativo: <strong style="color: var(--success-color);">${this.formatCurrency(totalSum)}</strong>`;
+        }
+
+        // Ícones de ordenação nas colunas do cabeçalho
+        const sortableCols = ['id', 'event_name', 'note_type', 'value', 'code', 'generation_datetime', 'created_by_username', 'source', 'print_count', 'status'];
+        sortableCols.forEach(col => {
+            const iconEl = document.getElementById(`etqSortIcon_${col}`);
+            if (iconEl) {
+                iconEl.textContent = (this.sortColumn === col) ? (this.sortDirection === 'asc' ? '▲' : '▼') : '';
+            }
+        });
+    },
+
+    _renderGroupsHtml(groups, isMaster, showDeleted) {
+        let html = '';
+        groups.forEach((group) => {
             if (group.items.length === 1) {
                 html += this.renderSingleRow(group.items[0], isMaster, showDeleted, false);
             } else {
@@ -335,8 +712,61 @@ const etiquetaModule = {
                 }
             }
         });
+        return html;
+    },
+
+    renderLabels() {
+        const tbody = document.getElementById('etq-labelsTableBody');
+        if (!tbody) return;
+
+        const isMaster = app.user && app.user.role === 'master';
+        const showDeleted = document.getElementById('etq-filterDeleted') ? document.getElementById('etq-filterDeleted').value === 'true' : false;
+
+        const printCountHeader = document.getElementById('etq-printCountHeader');
+        if (printCountHeader) printCountHeader.style.display = isMaster ? '' : 'none';
+
+        // Sincronizar opção "Impressões" no select de ordenação conforme perfil
+        const sortPrintOpt = document.getElementById('etq-sortOptPrintCount');
+        if (sortPrintOpt) sortPrintOpt.style.display = isMaster ? '' : 'none';
+
+        this._syncToolbarControls();
+
+        const visibleCols = isMaster ? 12 : 11;
+        if (this.labels.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="${visibleCols}" class="text-center text-muted" style="padding: 1.5rem;">Nenhuma etiqueta encontrada para o período/filtros selecionados.</td></tr>`;
+            this.updateSelectAllCheckbox();
+            return;
+        }
+
+        let html = '';
+
+        if (this.groupByMonth) {
+            this.monthSections.forEach(section => {
+                const isExpanded = this.expandedMonths.has(section.monthKey);
+                html += this.renderMonthHeaderRow(section, isExpanded, visibleCols);
+                if (isExpanded) {
+                    html += this._renderGroupsHtml(section.groups, isMaster, showDeleted);
+                }
+            });
+        } else {
+            html = this._renderGroupsHtml(this.groupedLabels, isMaster, showDeleted);
+        }
 
         tbody.innerHTML = html;
+
+        // Atualizar estado indeterminate dos checkboxes mensais
+        if (this.groupByMonth) {
+            tbody.querySelectorAll('.etq-month-checkbox').forEach(cb => {
+                const mKey = cb.getAttribute('data-month-key');
+                const sec = this.monthSections.find(s => s.monthKey === mKey);
+                if (!sec) return;
+                const active = sec.items.filter(l => !l.deleted_at);
+                const allSel = active.length > 0 && active.every(l => this.selectedIds.has(l.id));
+                const someSel = active.some(l => this.selectedIds.has(l.id));
+                cb.indeterminate = someSel && !allSel;
+            });
+        }
+
         this.updateSelectAllCheckbox();
     },
 
@@ -401,7 +831,12 @@ const etiquetaModule = {
 
     updateSelectAllCheckbox() {
         const selectAll = document.getElementById('etq-selectAllLabels');
-        if (!selectAll || this.labels.length === 0) return;
+        if (!selectAll) return;
+        if (this.labels.length === 0) {
+            selectAll.checked = false;
+            selectAll.indeterminate = false;
+            return;
+        }
         const activeLabels = this.labels.filter(l => !l.deleted_at);
         const allSelected = activeLabels.length > 0 && activeLabels.every(l => this.selectedIds.has(l.id));
         const someSelected = activeLabels.some(l => this.selectedIds.has(l.id));
@@ -463,7 +898,6 @@ const etiquetaModule = {
             startEl.value = todayStr;
             endEl.value = todayStr;
         } else if (value === 'semana_atual') {
-            // Segunda a Domingo da semana atual
             const day = now.getDay();
             const diffToMonday = (day === 0) ? -6 : 1 - day;
             const monday = new Date(now);
@@ -488,11 +922,24 @@ const etiquetaModule = {
             const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
             startEl.value = formatLocalDate(firstDay);
             endEl.value = formatLocalDate(lastDay);
+        } else if (value === 'mes_passado') {
+            const firstDay = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            const lastDay = new Date(now.getFullYear(), now.getMonth(), 0);
+            startEl.value = formatLocalDate(firstDay);
+            endEl.value = formatLocalDate(lastDay);
+        } else if (value === 'ultimos_3_meses') {
+            const firstDay = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+            const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+            startEl.value = formatLocalDate(firstDay);
+            endEl.value = formatLocalDate(lastDay);
+        } else if (value === 'ano') {
+            startEl.value = `${now.getFullYear()}-01-01`;
+            endEl.value = `${now.getFullYear()}-12-31`;
         } else if (value === 'todos') {
             startEl.value = '';
             endEl.value = '';
         }
-        // 'custom' não altera as datas
+
         if (value !== 'custom') {
             this.applyFilters();
         }
@@ -614,18 +1061,17 @@ const etiquetaModule = {
         const activeItems = group.items.filter(l => !l.deleted_at);
         if (activeItems.length === 0) return;
         try {
-            await Promise.all(activeItems.map(label => 
+            await Promise.all(activeItems.map(label =>
                 app.apiRequest(`/api/labels/${label.id}/print`, { method: 'POST' })
                     .then(res => res.ok ? res.json() : null)
-                    .then(data => { if(data){ label.print_count = data.print_count; } })
+                    .then(data => { if (data) { label.print_count = data.print_count; } })
             ));
             this.renderLabels();
         } catch (error) { console.error('Erro ao registrar impressão do lote:', error); }
         labelEditor.printLabel(activeItems);
     },
 
-    // === Criação de etiqueta (abre modal dedicado) ===
-    
+    // === Histórico ===
     async viewHistory(id) {
         try {
             const response = await app.apiRequest(`/api/labels/${id}/history`);
@@ -636,10 +1082,9 @@ const etiquetaModule = {
 
                 const tbody = document.getElementById('labelHistoryTableBody');
                 document.getElementById('labelHistoryModalTitle').textContent = `Histórico de Transações #${id}`;
-                
-                // Exibir código atual válido
+
                 if (currentCode) {
-                    const thead = tbody.previousElementSibling; // O thead da tabela
+                    const thead = tbody.previousElementSibling;
                     if (thead && !document.getElementById('currentActiveCodeRow')) {
                         const tr = document.createElement('tr');
                         tr.id = 'currentActiveCodeRow';
@@ -663,7 +1108,7 @@ const etiquetaModule = {
                         let desc = String(entry.action || entry.code || '');
                         let acaoHtml = app.escapeHtml(desc);
                         const lowerDesc = desc.toLowerCase();
-                        
+
                         if (lowerDesc.includes('montada em')) {
                             acaoHtml = `<span style="color: var(--primary); font-weight: bold;">📦 ${app.escapeHtml(desc)}</span>`;
                         } else if (lowerDesc.includes('desmontagem') || lowerDesc.includes('desmontada')) {
@@ -693,7 +1138,7 @@ const etiquetaModule = {
                         </tr>`;
                     }).join('');
                 }
-                
+
                 document.getElementById('labelHistoryModal').classList.add('active');
             } else {
                 alert('Erro ao buscar histórico');

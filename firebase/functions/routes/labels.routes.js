@@ -77,14 +77,27 @@ router.get('/', async (req, res) => {
       FROM labels l
       WHERE 1=1
     `
-            : `
+            : (view === 'etiqueta_gestao'
+                ? `
+      SELECT l.id, l.code, l.note_type, l.status, l.event_id, l.event_name,
+             l.generation_datetime, l.room_time, l.time_matches, l.created_by,
+             l.deleted_by, l.deleted_at, l.deletion_reason, l.print_count,
+             l.source, l.created_at, l.updated_at,
+             u.username as created_by_username,
+             du.username as deleted_by_username
+      FROM labels l
+      LEFT JOIN users u ON l.created_by = u.id
+      LEFT JOIN users du ON l.deleted_by = du.id
+      WHERE 1=1
+    `
+                : `
       SELECT l.*, u.username as created_by_username,
              du.username as deleted_by_username
       FROM labels l 
       LEFT JOIN users u ON l.created_by = u.id 
       LEFT JOIN users du ON l.deleted_by = du.id
       WHERE 1=1
-    `;
+    `);
         const params = [];
         // Com filtro de data, o único filtro nativo deve ser o range em generation_datetime:
         // igualdade + range em campos diferentes exige índice composto (inexistente) e o adaptador
@@ -207,14 +220,14 @@ router.get('/', async (req, res) => {
         // Quando há filtro de data, ordenar por generation_datetime para que etiquetas
         // recicladas (created_at antigo mas generation_datetime novo) apareçam corretamente
         if (!isScannerLookup && !req.query.ids && !req.query.exact_code) {
-            if ((start_date || end_date) && !req.query.search) {
+            if (((start_date || end_date) && !req.query.search) || view === 'etiqueta_gestao') {
                 sql += ' ORDER BY l.generation_datetime DESC';
             } else {
                 sql += ' ORDER BY l.created_at DESC';
             }
         }
 
-        if (!isScannerLookup && !req.query.ids && !req.query.exact_code && !start_date && !end_date && !req.query.search) {
+        if (!isScannerLookup && view !== 'etiqueta_gestao' && !req.query.ids && !req.query.exact_code && !start_date && !end_date && !req.query.search) {
             sql += ' LIMIT 250';
         }
 

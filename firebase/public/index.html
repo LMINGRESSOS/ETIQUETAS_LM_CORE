@@ -413,11 +413,14 @@
             <div class="input-group" style="flex: unset; width: auto;">
               <label>Período Rápido</label>
               <select id="etq-filterPreset" onchange="etiquetaModule.applyPresetFilter()">
-                <option value="hoje" selected>Hoje</option>
+                <option value="hoje">Hoje</option>
                 <option value="semana_atual">Semana Atual (Seg-Dom)</option>
                 <option value="semana_passada">Semana Passada</option>
                 <option value="mes">Este Mês</option>
-                <option value="todos">Todos</option>
+                <option value="mes_passado">Mês Passado</option>
+                <option value="ultimos_3_meses">Últimos 3 Meses</option>
+                <option value="ano" selected>Este Ano (Por Mês)</option>
+                <option value="todos">Todos os Meses</option>
                 <option value="custom">Personalizado</option>
               </select>
             </div>
@@ -455,10 +458,34 @@
               <select id="etq-filterStatus" onchange="etiquetaModule.applyFilters()">
                 <option value="">Todos</option>
                 <option value="aguardando">Aguardando</option>
-                <option value="consumida">Consumida</option>
+                <option value="montada">Montada</option>
                 <option value="em reutilizacao">Em Reutilização</option>
+                <option value="consumida">Consumida</option>
               </select>
             </div>
+          </div>
+
+          <!-- Barra de Ordenação e Agrupamento por Mês -->
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.85rem; padding: 0.6rem 0.85rem; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; flex-shrink: 0;">
+            <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+              <span style="font-size: 0.82rem; font-weight: 700; color: var(--text-secondary);">⇅ Ordenar:</span>
+              <select id="etq-sortColumn" onchange="etiquetaModule.onSortControlChange()" class="form-control" style="width: auto; padding: 0.35rem 0.65rem; font-size: 0.84rem; height: auto;">
+                <option value="generation_datetime" selected>Data de Geração</option>
+                <option value="id">ID / Lote</option>
+                <option value="value">Valor (R$)</option>
+                <option value="note_type">Tipo de Nota</option>
+                <option value="event_name">Evento</option>
+                <option value="created_by_username">Usuário</option>
+                <option value="source">Origem</option>
+                <option value="status">Status</option>
+                <option value="print_count" id="etq-sortOptPrintCount" style="display: none;">Impressões</option>
+              </select>
+              <button type="button" id="etq-sortDirectionBtn" class="btn btn-secondary btn-sm" onclick="etiquetaModule.toggleSortDirection()" style="padding: 0.38rem 0.75rem; font-size: 0.82rem; font-weight: 600;">⬇ Decrescente</button>
+              <span style="color: var(--border-color); margin: 0 0.15rem;">|</span>
+              <button type="button" id="etq-groupMonthBtn" class="btn btn-secondary btn-sm" onclick="etiquetaModule.toggleGroupByMonth()" style="padding: 0.38rem 0.75rem; font-size: 0.82rem; font-weight: 600; border: 1px solid var(--primary);">📅 Agrupado por Mês ✓</button>
+              <button type="button" id="etq-expandMonthsBtn" class="btn btn-secondary btn-sm" onclick="etiquetaModule.toggleExpandAllMonths()" style="display: none; padding: 0.38rem 0.75rem; font-size: 0.82rem;">📂 Expandir Meses</button>
+            </div>
+            <div id="etq-totalSummaryBadge" style="font-size: 0.83rem; color: var(--text-secondary);"></div>
           </div>
 
           <!-- Tabela de Etiquetas -->
@@ -469,34 +496,41 @@
                 padding: 0.3rem 0.4rem;
                 vertical-align: middle;
               }
+              #etq-labelsTable th.etq-sortable {
+                cursor: pointer;
+                user-select: none;
+              }
+              #etq-labelsTable th.etq-sortable:hover {
+                color: var(--primary-light);
+              }
             </style>
             <table id="etq-labelsTable">
               <thead>
                 <tr>
                   <th style="width: 40px; text-align: center;"><input type="checkbox" id="etq-selectAllLabels"
                       onchange="etiquetaModule.toggleSelectAll(this)" title="Selecionar Todos"></th>
-                  <th style="white-space: nowrap;">ID</th>
-                  <th style="text-align: center;">Evento</th>
-                  <th>Tipo</th>
-                  <th>Valor</th>
-                  <th>Código</th>
-                  <th style="white-space: nowrap;">Data/Hora Geração</th>
+                  <th class="etq-sortable" style="white-space: nowrap;" onclick="etiquetaModule.setSort('id')">ID <span id="etqSortIcon_id" style="font-size: 0.72rem;"></span></th>
+                  <th class="etq-sortable" style="text-align: center;" onclick="etiquetaModule.setSort('event_name')">Evento <span id="etqSortIcon_event_name" style="font-size: 0.72rem;"></span></th>
+                  <th class="etq-sortable" onclick="etiquetaModule.setSort('note_type')">Tipo <span id="etqSortIcon_note_type" style="font-size: 0.72rem;"></span></th>
+                  <th class="etq-sortable" onclick="etiquetaModule.setSort('value')">Valor <span id="etqSortIcon_value" style="font-size: 0.72rem;"></span></th>
+                  <th class="etq-sortable" onclick="etiquetaModule.setSort('code')">Código <span id="etqSortIcon_code" style="font-size: 0.72rem;"></span></th>
+                  <th class="etq-sortable" style="white-space: nowrap;" onclick="etiquetaModule.setSort('generation_datetime')">Data/Hora Geração <span id="etqSortIcon_generation_datetime" style="font-size: 0.72rem;">▼</span></th>
                   <th style="display: none;">Hora Condiz?</th>
                   <th style="display: none;">Hora da Sala</th>
-                  <th>Usuário</th>
-                  <th>Origem</th>
-                  <th id="etq-printCountHeader" style="display: none;">Impressões</th>
-                  <th id="etq-statusHeader">Status</th>
+                  <th class="etq-sortable" onclick="etiquetaModule.setSort('created_by_username')">Usuário <span id="etqSortIcon_created_by_username" style="font-size: 0.72rem;"></span></th>
+                  <th class="etq-sortable" onclick="etiquetaModule.setSort('source')">Origem <span id="etqSortIcon_source" style="font-size: 0.72rem;"></span></th>
+                  <th class="etq-sortable" id="etq-printCountHeader" style="display: none;" onclick="etiquetaModule.setSort('print_count')">Impressões <span id="etqSortIcon_print_count" style="font-size: 0.72rem;"></span></th>
+                  <th class="etq-sortable" id="etq-statusHeader" onclick="etiquetaModule.setSort('status')">Status <span id="etqSortIcon_status" style="font-size: 0.72rem;"></span></th>
                   <th>Ações</th>
                 </tr>
               </thead>
               <tbody id="etq-labelsTableBody">
                 <tr>
-                  <td colspan="13" class="text-center text-muted">Carregando...</td>
+                  <td colspan="12" class="text-center text-muted">Carregando...</td>
                 </tr>
               </tbody>
             </table>
-                </div>
+          </div>
 
         </div>
       </div>
@@ -2012,7 +2046,7 @@
   <script src="/js/components/auditLogs.js?v=20261120_1010"></script>
   <script src="/js/components/calculator.js?v=20261120_1010"></script>
   <script src="/js/components/blocagem.js?v=20261120_1010"></script>
-  <script src="/js/components/etiqueta.js?v=20261120_1010"></script>
+  <script src="/js/components/etiqueta.js?v=20261122_1545"></script>
   <script src="/js/components/mainDashboard.js?v=20261120_1010"></script>
   <script src="/js/components/fluxo.js?v=20261122_1128"></script>
   <script src="/js/components/fluxoData.js?v=20261120_1010"></script>
