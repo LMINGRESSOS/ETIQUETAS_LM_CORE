@@ -274,6 +274,10 @@ window.extrato = {
                 const rowsHtml = dueItems.map(item => {
                     const isFixa = item.source_kind === 'fixa';
                     const isSaida = item.type !== 'entrada';
+                    const isBankDeposit = isSaida && Boolean(Number(item.is_bank_deposit));
+                    const bankBadge = isBankDeposit
+                        ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.42rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; font-weight: 600;">🏦 Depósito Bancário</span>`
+                        : '';
                     const originTag = isFixa ? '🔁 Recorrência Fixa' : '📤 Saída Programada';
                     const questionText = isSaida ? 'Houve a retirada?' : 'Houve a entrada?';
                     const dateFormatted = item.next_due_date ? utils.formatDate(item.next_due_date) : '-';
@@ -282,7 +286,7 @@ window.extrato = {
                         <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.75rem 1rem; background: var(--bg-card); border: 1px solid var(--border-color); border-left: 4px solid ${valColor}; border-radius: 8px; margin-top: 0.6rem;">
                             <div>
                                 <div style="font-weight: 700; color: var(--text-primary);">
-                                    ${app.escapeHtml(item.description || '')}
+                                    ${app.escapeHtml(item.description || '')}${bankBadge}
                                     <span style="margin-left: 0.5rem; color: ${valColor};">${isSaida ? '-' : '+'}${this.formatCurrency(item.amount)}</span>
                                 </div>
                                 <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.18rem;">
@@ -349,6 +353,10 @@ window.extrato = {
         const itemsHtml = dueItems.map(item => {
             const isFixa = item.source_kind === 'fixa';
             const isSaida = item.type !== 'entrada';
+            const isBankDeposit = isSaida && Boolean(Number(item.is_bank_deposit));
+            const bankBadge = isBankDeposit
+                ? `<span style="display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0.18rem 0.5rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; margin-bottom: 0.35rem; margin-left: 0.35rem;">🏦 Depósito Bancário</span>`
+                : '';
             const badgeBg = isSaida ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)';
             const badgeColor = isSaida ? 'var(--error-color)' : 'var(--success-color)';
             const kindLabel = isFixa
@@ -369,7 +377,7 @@ window.extrato = {
                 <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-left: 4px solid ${badgeColor}; border-radius: 10px; padding: 1rem; margin-bottom: 0.85rem;">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
                         <div>
-                            <span style="display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; padding: 0.18rem 0.5rem; border-radius: 4px; background: ${badgeBg}; color: ${badgeColor}; margin-bottom: 0.35rem;">${kindLabel}</span>
+                            <span style="display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; padding: 0.18rem 0.5rem; border-radius: 4px; background: ${badgeBg}; color: ${badgeColor}; margin-bottom: 0.35rem;">${kindLabel}</span>${bankBadge}
                             <div style="font-size: 1.02rem; font-weight: 700; color: var(--text-primary);">${app.escapeHtml(item.description || '')}</div>
                         </div>
                         <div style="text-align: right;">
@@ -501,6 +509,10 @@ window.extrato = {
         } else {
             bodyHtml = list.map(item => {
                 const isSaida = item.type !== 'entrada';
+                const isBankDeposit = isSaida && Boolean(Number(item.is_bank_deposit));
+                const bankBadge = isBankDeposit
+                    ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.42rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; font-weight: 600;">🏦 Depósito Bancário</span>`
+                    : '';
                 const color = isSaida ? 'var(--error-color)' : 'var(--success-color)';
                 const nextStr = item.next_due_date ? utils.formatDate(item.next_due_date) : '-';
                 const statusHtml = item.is_due
@@ -521,7 +533,7 @@ window.extrato = {
                     <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-left: 4px solid ${color}; border-radius: 8px; padding: 0.85rem 1rem; margin-bottom: 0.65rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
                         <div style="flex: 1; min-width: 210px;">
                             <div style="font-weight: 700; color: var(--text-primary);">
-                                ${app.escapeHtml(item.description || '')}
+                                ${app.escapeHtml(item.description || '')}${bankBadge}
                                 <span style="margin-left: 0.4rem; color: ${color};">${isSaida ? '-' : '+'}${this.formatCurrency(item.amount)}</span>
                             </div>
                             <div style="font-size: 0.82rem; margin-top: 0.2rem;">${statusHtml}</div>
@@ -895,9 +907,16 @@ window.extrato = {
 
             const orderedTxs = this.sortDir === 'asc' ? [...ledger.txsChrono] : [...ledger.txsChrono].reverse();
             const filteredTxs = orderedTxs.filter(item => {
-                if (filterType !== 'todos' && item.type !== filterType) return false;
+                if (filterType === 'deposito_bancario') {
+                    if (!(item.type === 'saida' && Number(item.is_bank_deposit))) return false;
+                } else if (filterType !== 'todos' && item.type !== filterType) {
+                    return false;
+                }
                 if (searchVal) {
-                    const hay = `${item.description || ''} ${item.created_by || ''}`.toLowerCase();
+                    const bankTerms = (!item.type || item.type === 'saida') && Number(item.is_bank_deposit)
+                        ? 'deposito bancario depósito bancário'
+                        : '';
+                    const hay = `${item.description || ''} ${item.created_by || ''} ${bankTerms}`.toLowerCase();
                     if (!hay.includes(searchVal)) return false;
                 }
                 return true;
@@ -978,6 +997,11 @@ window.extrato = {
                     const val = parseFloat(item.amount) || 0;
                     const valStr = this.formatCurrency(val);
 
+                    const isBankDeposit = !isEntrada && Boolean(Number(item.is_bank_deposit));
+                    const bankTag = isBankDeposit
+                        ? ` <span style="font-size: 0.72rem; padding: 0.12rem 0.45rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; font-weight: 600;">🏦 Depósito Bancário</span>`
+                        : '';
+
                     const isFromFixed = item.recurrence_group && String(item.recurrence_group).startsWith('fixa_');
                     const fixedTag = isFromFixed
                         ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(99, 102, 241, 0.16); color: var(--primary-light); font-weight: 600;">🔁 Fixa</span>`
@@ -1006,7 +1030,7 @@ window.extrato = {
                     tr.innerHTML = `
                         <td style="text-align: center; white-space: nowrap;">${app.escapeHtml(dateStr)}</td>
                         <td style="word-break: break-word;">
-                            <div>${app.escapeHtml(item.description || '-')}${fixedTag}</div>
+                            <div>${app.escapeHtml(item.description || '-')}${bankTag}${fixedTag}</div>
                             ${authorMeta}
                         </td>
                         <td style="text-align: center; color: ${typeColor}; font-weight: bold; white-space: nowrap; font-size: 0.85rem;">${typeLabel}</td>
@@ -1025,7 +1049,7 @@ window.extrato = {
                             isFluxoSummary: false,
                             date: dateStr,
                             description: item.description || '',
-                            typeLabel: isEntrada ? 'Entrada' : 'Saida',
+                            typeLabel: isEntrada ? 'Entrada' : (isBankDeposit ? 'Saida (Deposito Bancario)' : 'Saida'),
                             signedAmount: (isEntrada ? 1 : -1) * val,
                             runningBalance: item.runningBalance ?? grandSaldoFluxo,
                             created_by: item.created_by || ''
@@ -1057,9 +1081,16 @@ window.extrato = {
             let n = 0;
             ledgers.forEach(l => {
                 l.txsChrono.forEach(tx => {
-                    if (fType !== 'todos' && tx.type !== fType) return;
+                    if (fType === 'deposito_bancario') {
+                        if (!(tx.type === 'saida' && Number(tx.is_bank_deposit))) return;
+                    } else if (fType !== 'todos' && tx.type !== fType) {
+                        return;
+                    }
                     if (sVal) {
-                        const hay = `${tx.description || ''} ${tx.created_by || ''}`.toLowerCase();
+                        const bankTerms = (!tx.type || tx.type === 'saida') && Number(tx.is_bank_deposit)
+                            ? 'deposito bancario depósito bancário'
+                            : '';
+                        const hay = `${tx.description || ''} ${tx.created_by || ''} ${bankTerms}`.toLowerCase();
                         if (!hay.includes(sVal)) return;
                     }
                     n++;
@@ -1089,10 +1120,31 @@ window.extrato = {
         const instWrap = document.getElementById('extratoInstallmentsWrapper');
         const fixedHint = document.getElementById('extratoFixedHint');
         const dateLabel = document.getElementById('extratoDateLabel');
+        const bankGroup = document.getElementById('extratoBankDepositGroup');
+        const bankCb = document.getElementById('extratoBankDepositCheckbox');
+        const descLabel = document.getElementById('extratoDescLabel');
+        const descInput = document.getElementById('extratoNewDesc');
 
         const recVal = recSel ? recSel.value : 'unica';
         const typeVal = typeSel ? typeSel.value : 'saida';
         const isEditingTx = Boolean(this.editingId);
+
+        if (bankGroup) {
+            bankGroup.style.display = typeVal === 'saida' ? 'block' : 'none';
+        }
+        if (typeVal !== 'saida' && bankCb) {
+            bankCb.checked = false;
+        }
+
+        const isBankChecked = typeVal === 'saida' && Boolean(bankCb && bankCb.checked);
+        if (descLabel) {
+            descLabel.textContent = isBankChecked ? 'Descrição (opcional)' : 'Descrição';
+        }
+        if (descInput) {
+            descInput.placeholder = isBankChecked
+                ? 'Ex: Banco / Agência / Comprovante (ou deixe em branco)...'
+                : 'Ex: Retirada mensal, Aluguel, Reposição...';
+        }
 
         if (instWrap) instWrap.style.display = (!isEditingTx && recVal === 'mensal') ? 'block' : 'none';
 
@@ -1219,6 +1271,16 @@ window.extrato = {
                         </select>
                     </div>
 
+                    <div class="input-group" id="extratoBankDepositGroup" style="margin-bottom: 1rem;">
+                        <label for="extratoBankDepositCheckbox" style="display: flex; align-items: center; gap: 0.65rem; padding: 0.7rem 0.85rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); cursor: pointer; user-select: none; margin: 0;">
+                            <input type="checkbox" id="extratoBankDepositCheckbox" onchange="extrato.onModalRecurrenceChange()" style="width: 18px; height: 18px; cursor: pointer; accent-color: var(--primary);">
+                            <div>
+                                <strong style="color: var(--text-primary); font-size: 0.92rem;">🏦 Depósito Bancário</strong>
+                                <div style="font-size: 0.76rem; color: var(--text-muted);">Marque quando a saída for referente a depósito em conta bancária.</div>
+                            </div>
+                        </label>
+                    </div>
+
                     <div class="input-group" id="extratoRecurrenceGroup" style="margin-bottom: 1rem; ${(isEditTx || isEditRec) ? 'display: none;' : ''}">
                         <label style="display: block; margin-bottom: 0.45rem; color: var(--text-secondary);">Recorrência</label>
                         <select id="extratoNewRecurrence" class="form-control" onchange="extrato.onModalRecurrenceChange()" style="${inputStyle}">
@@ -1241,7 +1303,7 @@ window.extrato = {
                     </div>
 
                     <div class="input-group" style="margin-bottom: 1rem;">
-                        <label style="display: block; margin-bottom: 0.45rem; color: var(--text-secondary);">Descrição</label>
+                        <label id="extratoDescLabel" style="display: block; margin-bottom: 0.45rem; color: var(--text-secondary);">Descrição</label>
                         <input type="text" id="extratoNewDesc" class="form-control" placeholder="Ex: Retirada mensal, Aluguel, Reposição..." style="${inputStyle}">
                     </div>
 
@@ -1261,17 +1323,20 @@ window.extrato = {
 
         if (isEditTx) {
             document.getElementById('extratoNewType').value = item.type || 'saida';
+            document.getElementById('extratoBankDepositCheckbox').checked = Boolean(Number(item.is_bank_deposit));
             document.getElementById('extratoNewDate').value = item.date || '';
             document.getElementById('extratoNewDesc').value = item.description || '';
             document.getElementById('extratoNewAmount').value = this.formatNumberBr(parseFloat(item.amount));
         } else if (isEditRec) {
             document.getElementById('extratoNewType').value = recurrenceRule.type || 'saida';
+            document.getElementById('extratoBankDepositCheckbox').checked = Boolean(Number(recurrenceRule.is_bank_deposit));
             document.getElementById('extratoNewRecurrence').value = 'fixa';
             document.getElementById('extratoNewDate').value = recurrenceRule.next_due_date || '';
             document.getElementById('extratoNewDesc').value = recurrenceRule.description || '';
             document.getElementById('extratoNewAmount').value = this.formatNumberBr(parseFloat(recurrenceRule.amount));
         } else {
             document.getElementById('extratoNewType').value = defaultRecurrence === 'fixa' ? 'saida' : 'saida';
+            document.getElementById('extratoBankDepositCheckbox').checked = false;
             document.getElementById('extratoNewRecurrence').value = defaultRecurrence || 'unica';
             const now = new Date();
             const todayMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -1292,11 +1357,13 @@ window.extrato = {
         const type = document.getElementById('extratoNewType').value;
         const date = document.getElementById('extratoNewDate').value;
         const description = document.getElementById('extratoNewDesc').value.trim();
+        const isBankDeposit = type === 'saida' && Boolean(document.getElementById('extratoBankDepositCheckbox') && document.getElementById('extratoBankDepositCheckbox').checked);
+        const finalDescription = description || (isBankDeposit ? 'Depósito Bancário' : '');
         const amountRaw = this.parseAmountValue(document.getElementById('extratoNewAmount').value);
         const recurrence = document.getElementById('extratoNewRecurrence') ? document.getElementById('extratoNewRecurrence').value : 'unica';
         const installments = document.getElementById('extratoNewInstallments') ? document.getElementById('extratoNewInstallments').value : 1;
 
-        if (!date || !description || !Number.isFinite(amountRaw) || amountRaw <= 0) {
+        if (!date || !finalDescription || !Number.isFinite(amountRaw) || amountRaw <= 0) {
             alert('Preencha data, descrição e um valor maior que zero.');
             return;
         }
@@ -1314,16 +1381,36 @@ window.extrato = {
 
             let url = '/api/extrato';
             let method = 'POST';
-            let payload = { type, date, description, amount: amountRaw, recurrence, installments };
+            let payload = {
+                type,
+                date,
+                description: finalDescription,
+                amount: amountRaw,
+                recurrence,
+                installments,
+                is_bank_deposit: isBankDeposit
+            };
 
             if (isEditTx) {
                 url = `/api/extrato/${this.editingId}`;
                 method = 'PUT';
-                payload = { type, date, description, amount: amountRaw };
+                payload = {
+                    type,
+                    date,
+                    description: finalDescription,
+                    amount: amountRaw,
+                    is_bank_deposit: isBankDeposit
+                };
             } else if (isEditRec) {
                 url = `/api/extrato/recorrencias/${this.editingRecurrenceId}`;
                 method = 'PUT';
-                payload = { type, next_due_date: date, description, amount: amountRaw };
+                payload = {
+                    type,
+                    next_due_date: date,
+                    description: finalDescription,
+                    amount: amountRaw,
+                    is_bank_deposit: isBankDeposit
+                };
             }
 
             const res = await app.apiRequest(url, {

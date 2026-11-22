@@ -122,13 +122,14 @@ router.post('/recorrencias/:id/responder', async (req, res) => {
         let createdTxId = null;
         if (decision === 'confirm') {
             const ins = await db.run(
-                'INSERT INTO extrato_financeiro (type, amount, description, date, status, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO extrato_financeiro (type, amount, description, date, status, is_bank_deposit, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     existing.type || 'saida',
                     amountVal,
                     existing.description,
                     respondedDueDate,
                     'confirmado',
+                    Number(existing.is_bank_deposit) ? 1 : 0,
                     `fixa_${existing.id}`,
                     username,
                     nowIso
@@ -178,8 +179,12 @@ router.post('/recorrencias/:id/responder', async (req, res) => {
 router.put('/recorrencias/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const { type, amount, description, next_due_date } = req.body;
+        const { type, amount, description, next_due_date, is_bank_deposit } = req.body;
         const parsedAmount = Math.round((parseFloat(amount) || 0) * 100) / 100;
+        const bankDepositFlag = (type === 'saida' && is_bank_deposit) ? 1 : 0;
+        const finalDesc = (typeof description === 'string' && description.trim())
+            ? description.trim()
+            : (bankDepositFlag ? 'Depósito Bancário' : '');
 
         if (!type || !['entrada', 'saida'].includes(type)) {
             return res.status(400).json({ error: 'Tipo inválido (deve ser entrada ou saida)' });
@@ -187,7 +192,7 @@ router.put('/recorrencias/:id', async (req, res) => {
         if (!next_due_date || typeof next_due_date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(next_due_date.trim())) {
             return res.status(400).json({ error: 'Data de próximo vencimento inválida (YYYY-MM-DD)' });
         }
-        if (!description || typeof description !== 'string' || !description.trim()) {
+        if (!finalDesc) {
             return res.status(400).json({ error: 'Descrição é obrigatória' });
         }
         if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
@@ -204,8 +209,8 @@ router.put('/recorrencias/:id', async (req, res) => {
         const updated_at = new Date().toISOString();
 
         await db.run(
-            'UPDATE extrato_recorrencias SET type = ?, amount = ?, description = ?, due_day = ?, next_due_date = ?, updated_by = ?, updated_at = ? WHERE id = ?',
-            [type, parsedAmount, description.trim(), dueDay, cleanDate, req.user.username, updated_at, id]
+            'UPDATE extrato_recorrencias SET type = ?, amount = ?, description = ?, is_bank_deposit = ?, due_day = ?, next_due_date = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+            [type, parsedAmount, finalDesc, bankDepositFlag, dueDay, cleanDate, req.user.username, updated_at, id]
         );
 
         await db.run(
@@ -216,8 +221,8 @@ router.put('/recorrencias/:id', async (req, res) => {
                 'extrato_recorrencia',
                 id,
                 JSON.stringify({
-                    before: { type: existing.type, amount: existing.amount, description: existing.description, next_due_date: existing.next_due_date },
-                    after: { type, amount: parsedAmount, description: description.trim(), next_due_date: cleanDate, due_day: dueDay }
+                    before: { type: existing.type, amount: existing.amount, description: existing.description, next_due_date: existing.next_due_date, is_bank_deposit: existing.is_bank_deposit },
+                    after: { type, amount: parsedAmount, description: finalDesc, next_due_date: cleanDate, due_day: dueDay, is_bank_deposit: bankDepositFlag }
                 })
             ]
         );
@@ -365,15 +370,20 @@ router.get('/', async (req, res) => {
 // Adicionar transação (única, parcelada mensal ou recorrência fixa)
 router.post('/', async (req, res) => {
     try {
-        const { type, amount, description, date, recurrence, installments } = req.body;
+        const { type, amount, description, date, recurrence, installments, is_bank_deposit } = req.body;
         const parsedAmount = Math.round((parseFloat(amount) || 0) * 100) / 100;
+        const bankDepositFlag = (type === 'saida' && is_bank_deposit) ? 1 : 0;
+        const finalDesc = (typeof description === 'string' && description.trim())
+            ? description.trim()
+            : (bankDepositFlag ? 'Depósito Bancário' : '');
+
         if (!type || !['entrada', 'saida'].includes(type)) {
             return res.status(400).json({ error: 'Tipo inválido (deve ser entrada ou saida)' });
         }
         if (!date || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
             return res.status(400).json({ error: 'Data inválida (formato esperado: YYYY-MM-DD)' });
         }
-        if (!description || typeof description !== 'string' || !description.trim()) {
+        if (!finalDesc) {
             return res.status(400).json({ error: 'Descrição é obrigatória' });
         }
         if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
@@ -389,8 +399,8 @@ router.post('/', async (req, res) => {
         if (recurrence === 'fixa') {
             const dueDay = Number(cleanDate.split('-')[2]) || 1;
             const ins = await db.run(
-                'INSERT INTO extrato_recorrencias (type, amount, description, due_day, next_due_date, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [type, parsedAmount, description.trim(), dueDay, cleanDate, 1, username, created_at]
+                'INSERT INTO extrato_recorrencias (type, amount, description, is_bank_deposit, due_day, next_due_date, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [type, parsedAmount, finalDesc, bankDepositFlag, dueDay, cleanDate, 1, username, created_at]
             );
 
             await db.run(
@@ -400,7 +410,7 @@ router.post('/', async (req, res) => {
                     'create',
                     'extrato_recorrencia',
                     ins.id,
-                    JSON.stringify({ type, amount: parsedAmount, description: description.trim(), due_day: dueDay, next_due_date: cleanDate })
+                    JSON.stringify({ type, amount: parsedAmount, description: finalDesc, is_bank_deposit: bankDepositFlag, due_day: dueDay, next_due_date: cleanDate })
                 ]
             );
 
@@ -427,9 +437,9 @@ router.post('/', async (req, res) => {
         const [y, m, d] = cleanDate.split('-').map(Number);
 
         for (let i = 0; i < numInstallments; i++) {
-            let currentDesc = description.trim();
+            let currentDesc = finalDesc;
             if (numInstallments > 1) {
-                currentDesc = `${description.trim()} (${i + 1}/${numInstallments})`;
+                currentDesc = `${finalDesc} (${i + 1}/${numInstallments})`;
             }
 
             let currentM = m + i;
@@ -448,8 +458,8 @@ router.post('/', async (req, res) => {
             insertedDates.push(dateStr);
 
             const ins = await db.run(
-                'INSERT INTO extrato_financeiro (type, amount, description, date, status, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [type, parsedAmount, currentDesc, dateStr, initialStatus, groupId, username, created_at]
+                'INSERT INTO extrato_financeiro (type, amount, description, date, status, is_bank_deposit, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [type, parsedAmount, currentDesc, dateStr, initialStatus, bankDepositFlag, groupId, username, created_at]
             );
             ids.push(ins.id);
         }
@@ -461,7 +471,7 @@ router.post('/', async (req, res) => {
                 'create',
                 'extrato',
                 ids[0],
-                JSON.stringify({ type, amount: parsedAmount, description: description.trim(), date: cleanDate, installments: numInstallments, status: initialStatus })
+                JSON.stringify({ type, amount: parsedAmount, description: finalDesc, is_bank_deposit: bankDepositFlag, date: cleanDate, installments: numInstallments, status: initialStatus })
             ]
         );
 
@@ -483,8 +493,12 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
     try {
         const { id } = req.params;
-        const { type, amount, description, date } = req.body;
+        const { type, amount, description, date, is_bank_deposit } = req.body;
         const parsedAmount = Math.round((parseFloat(amount) || 0) * 100) / 100;
+        const bankDepositFlag = (type === 'saida' && is_bank_deposit) ? 1 : 0;
+        const finalDesc = (typeof description === 'string' && description.trim())
+            ? description.trim()
+            : (bankDepositFlag ? 'Depósito Bancário' : '');
 
         if (!type || !['entrada', 'saida'].includes(type)) {
             return res.status(400).json({ error: 'Tipo inválido (deve ser entrada ou saida)' });
@@ -492,7 +506,7 @@ router.put('/:id', async (req, res) => {
         if (!date || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
             return res.status(400).json({ error: 'Data inválida (formato esperado: YYYY-MM-DD)' });
         }
-        if (!description || typeof description !== 'string' || !description.trim()) {
+        if (!finalDesc) {
             return res.status(400).json({ error: 'Descrição é obrigatória' });
         }
         if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
@@ -506,15 +520,14 @@ router.put('/:id', async (req, res) => {
 
         const cleanDate = date.trim();
         const updated_at = new Date().toISOString();
-        // Se era entrada confirmada e mudou para saída futura, passa para pendente; caso contrário mantém o status atual
         let nextStatus = existing.status || 'confirmado';
         if (type === 'entrada' && nextStatus === 'pendente') {
             nextStatus = 'confirmado';
         }
 
         await db.run(
-            'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, date = ?, status = ?, updated_by = ?, updated_at = ? WHERE id = ?',
-            [type, parsedAmount, description.trim(), cleanDate, nextStatus, req.user.username, updated_at, id]
+            'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, is_bank_deposit = ?, date = ?, status = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+            [type, parsedAmount, finalDesc, bankDepositFlag, cleanDate, nextStatus, req.user.username, updated_at, id]
         );
 
         await db.run(
@@ -525,8 +538,8 @@ router.put('/:id', async (req, res) => {
                 'extrato',
                 id,
                 JSON.stringify({
-                    before: { type: existing.type, amount: existing.amount, description: existing.description, date: existing.date, status: existing.status },
-                    after: { type, amount: parsedAmount, description: description.trim(), date: cleanDate, status: nextStatus }
+                    before: { type: existing.type, amount: existing.amount, description: existing.description, is_bank_deposit: existing.is_bank_deposit, date: existing.date, status: existing.status },
+                    after: { type, amount: parsedAmount, description: finalDesc, is_bank_deposit: bankDepositFlag, date: cleanDate, status: nextStatus }
                 })
             ]
         );
