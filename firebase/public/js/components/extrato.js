@@ -626,14 +626,20 @@ window.extrato = {
     async respondPendingItem(sourceKind, id, decision, expectedDueDate) {
         if (this._respondingKey) return;
 
-        if (decision === 'confirm') {
-            this.openValueConfirmModal(sourceKind, id, expectedDueDate);
-            return;
-        }
-
         const isFixa = sourceKind === 'fixa';
         const pool = isFixa ? (this.recurrences || []) : [...(this.pendingLaunches || []), ...(this.data || [])];
         const found = pool.find(r => String(r.id) === String(id));
+        const isRecurringItem = isFixa || Boolean(found && found.recurrence_group);
+
+        if (decision === 'confirm') {
+            if (isRecurringItem) {
+                this.openValueConfirmModal(sourceKind, id, expectedDueDate);
+                return;
+            }
+            await this._executeRespondPendingItem(sourceKind, id, 'confirm', expectedDueDate, null);
+            return;
+        }
+
         const desc = found ? found.description : 'este lançamento';
 
         if (decision === 'deny') {
@@ -1352,7 +1358,7 @@ window.extrato = {
                     const provAmt = parseFloat(item.provisioned_amount) || 0;
                     const saqueDiverged = isFromProvision && provAmt > 0 && Math.abs(val - provAmt) >= 0.01;
                     const saqueTrocoTag = isSaqueTroco
-                        ? ` <span style="font-size: 0.72rem; padding: 0.12rem 0.45rem; border-radius: 4px; background: rgba(16, 185, 129, 0.16); color: #34d399; font-weight: 600;">💵 Saque Troco</span>${isFromProvision ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(168, 85, 247, 0.16); color: #c084fc; font-weight: 600;">🏦 Provisionamento</span>` : ''}${saqueDiverged ? ` <span style="font-size: 0.72rem; color: var(--warning-color); font-weight: 600;">(Prov.: ${this.formatCurrency(provAmt)})</span>` : ''}`
+                        ? ` <span style="font-size: 0.72rem; padding: 0.12rem 0.45rem; border-radius: 4px; background: rgba(16, 185, 129, 0.16); color: #34d399; font-weight: 600;">💵 Saque Troco</span>${isFromProvision ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(168, 85, 247, 0.16); color: #c084fc; font-weight: 600;">🏦 Provisionamento</span>` : ''}${saqueDiverged ? ` <span style="font-size: 0.72rem; color: var(--warning-color); font-weight: 600;">(Previsto: ${this.formatCurrency(provAmt)})</span>` : ''}`
                         : '';
 
                     const isFromFixed = item.recurrence_group && String(item.recurrence_group).startsWith('fixa_');
@@ -1362,12 +1368,6 @@ window.extrato = {
                         : (isInstallmentRec
                             ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(99, 102, 241, 0.12); color: var(--primary-light); font-weight: 600;">📅 Recorrente</span>`
                             : '');
-
-                    const schedAmt = parseFloat(item.scheduled_amount) || 0;
-                    const schedDiverged = !isPending && schedAmt > 0 && Math.abs(val - schedAmt) >= 0.01;
-                    const schedDivergedTag = schedDiverged
-                        ? ` <span style="font-size: 0.72rem; color: var(--warning-color); font-weight: 600;">(Previsto: ${this.formatCurrency(schedAmt)})</span>`
-                        : '';
 
                     const authorMeta = item.created_by
                         ? `<div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.15rem;">Por: ${app.escapeHtml(item.created_by)}${item.responded_by ? ` • Confirmado por: ${app.escapeHtml(item.responded_by)}` : ''}${item.updated_by ? ` • Editado por: ${app.escapeHtml(item.updated_by)}` : ''}</div>`
@@ -1392,7 +1392,7 @@ window.extrato = {
                     tr.innerHTML = `
                         <td style="text-align: center; white-space: nowrap;">${app.escapeHtml(dateStr)}</td>
                         <td style="word-break: break-word;">
-                            <div>${app.escapeHtml(item.description || '-')}${bankTag}${saqueTrocoTag}${fixedTag}${schedDivergedTag}</div>
+                            <div>${app.escapeHtml(item.description || '-')}${bankTag}${saqueTrocoTag}${fixedTag}</div>
                             ${authorMeta}
                         </td>
                         <td style="text-align: center; color: ${typeColor}; font-weight: bold; white-space: nowrap; font-size: 0.85rem;">${typeLabel}</td>
