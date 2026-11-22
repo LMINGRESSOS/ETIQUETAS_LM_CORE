@@ -422,9 +422,227 @@ window.extrato = {
         return this.respondPendingItem('fixa', id, decision, expectedDueDate);
     },
 
+    openValueConfirmModal(sourceKind, id, expectedDueDate) {
+        const isFixa = sourceKind === 'fixa';
+        const pool = isFixa ? (this.recurrences || []) : [...(this.pendingLaunches || []), ...(this.data || [])];
+        const found = pool.find(r => String(r.id) === String(id));
+        if (!found) {
+            alert('Lançamento não encontrado para confirmação.');
+            return;
+        }
+
+        const existingModal = document.getElementById('extratoValueConfirmModal');
+        if (existingModal) existingModal.remove();
+
+        const scheduledAmount = Math.round((parseFloat(found.amount) || 0) * 100) / 100;
+        const isSaida = found.type !== 'entrada';
+        const isInstallmentRec = !isFixa && Boolean(found.recurrence_group);
+        const isBankDeposit = isSaida && Boolean(Number(found.is_bank_deposit));
+        const dueDateRaw = expectedDueDate || found.next_due_date || found.date || '';
+        const dueDateFormatted = dueDateRaw ? utils.formatDate(dueDateRaw) : '-';
+
+        this._valueConfirmContext = {
+            sourceKind,
+            id,
+            expectedDueDate: dueDateRaw,
+            item: found,
+            scheduledAmount,
+            matchChoice: scheduledAmount > 0 ? null : 'no'
+        };
+
+        const originLabel = isFixa
+            ? (isSaida ? '🔁 Recorrência Fixa • Saída' : '🔁 Recorrência Fixa • Entrada')
+            : (isInstallmentRec ? '📅 Saída Recorrente (Parcelada)' : '📤 Saída Programada');
+        const accentColor = isSaida ? 'var(--error-color)' : 'var(--success-color)';
+        const bankBadge = isBankDeposit
+            ? ` <span style="display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0.14rem 0.45rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; margin-left: 0.3rem;">🏦 Depósito Bancário</span>`
+            : '';
+        const actionNoun = isSaida ? 'retirado' : 'recebido';
+        const inputStyle = 'width: 100%; padding: 0.72rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-primary);';
+
+        const updateBaseCheckboxHtml = isFixa
+            ? `
+                <label for="extratoConfirmUpdateBaseCb" style="display: flex; align-items: center; gap: 0.55rem; margin-top: 0.65rem; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); cursor: pointer; font-size: 0.82rem; color: var(--text-secondary);">
+                    <input type="checkbox" id="extratoConfirmUpdateBaseCb" onchange="extrato.updateValueConfirmPreview()" style="width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary);">
+                    <span>Atualizar também o valor padrão desta recorrência fixa para os próximos meses</span>
+                </label>
+            `
+            : '';
+
+        const modalHtml = `
+            <div id="extratoValueConfirmModal" class="modal active" style="display: flex; position: fixed; z-index: 1065; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.7); justify-content: center; align-items: center;">
+                <div class="modal-content card" style="width: 490px; max-width: 94%; background: var(--bg-card); padding: 1.75rem; border-radius: 12px; border: 1px solid var(--border-color); position: relative; box-shadow: 0 18px 48px rgba(0,0,0,0.55);">
+                    <span class="close" onclick="extrato.closeValueConfirmModal()" style="position: absolute; right: 16px; top: 10px; font-size: 24px; cursor: pointer; color: var(--text-muted);">&times;</span>
+                    <h3 style="margin-top: 0; margin-bottom: 1rem; color: var(--text-primary);">
+                        ✅ Confirmar Valor da ${isSaida ? 'Saída' : 'Entrada'}
+                    </h3>
+
+                    <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-left: 4px solid ${accentColor}; border-radius: 8px; padding: 0.85rem 1rem; margin-bottom: 1.15rem; font-size: 0.88rem;">
+                        <div style="margin-bottom: 0.3rem;">
+                            <span style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; padding: 0.14rem 0.48rem; border-radius: 4px; background: rgba(239, 68, 68, 0.14); color: ${accentColor};">${originLabel}</span>${bankBadge}
+                        </div>
+                        <div style="font-size: 1rem; font-weight: 700; color: var(--text-primary); margin-top: 0.25rem;">
+                            ${app.escapeHtml(found.description || '-')}
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.45rem; color: var(--text-secondary);">
+                            <span>Data / Vencimento: <strong>${app.escapeHtml(dueDateFormatted)}</strong></span>
+                            <span>Valor Previsto: <strong style="color: ${accentColor}; font-size: 1rem;">${this.formatCurrency(scheduledAmount)}</strong></span>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 1rem;">
+                        <label style="display: block; font-weight: 700; color: var(--text-primary); margin-bottom: 0.55rem;">
+                            O valor ${actionNoun} condiz com o valor previsto (${this.formatCurrency(scheduledAmount)})?
+                        </label>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem;">
+                            <button type="button" id="extratoValBtnMatchYes" onclick="extrato.selectValueMatchChoice('yes')" style="padding: 0.7rem 0.75rem; border-radius: 8px; border: 2px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-weight: 600; font-size: 0.88rem; transition: all 0.15s;">
+                                ✅ Sim, condiz<br><small style="font-weight: 500; opacity: 0.85;">${this.formatCurrency(scheduledAmount)}</small>
+                            </button>
+                            <button type="button" id="extratoValBtnMatchNo" onclick="extrato.selectValueMatchChoice('no')" style="padding: 0.7rem 0.75rem; border-radius: 8px; border: 2px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-weight: 600; font-size: 0.88rem; transition: all 0.15s;">
+                                ✏️ Não, valor diferente<br><small style="font-weight: 500; opacity: 0.85;">Informar valor real</small>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="extratoConfirmCustomGroup" style="display: none; margin-bottom: 1rem;">
+                        <label style="display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-weight: 600;">Valor Efetivamente ${isSaida ? 'Retirado' : 'Recebido'} (R$)</label>
+                        <input type="text" inputmode="decimal" id="extratoConfirmCustomAmount" placeholder="0,00" autocomplete="off" oninput="extrato.formatAmountInput(this); extrato.updateValueConfirmPreview()" onblur="extrato.finalizeAmountInput(this); extrato.updateValueConfirmPreview()" style="${inputStyle}">
+                        ${updateBaseCheckboxHtml}
+                    </div>
+
+                    <div id="extratoConfirmPreviewBanner" style="display: none; margin-bottom: 1.15rem; padding: 0.75rem 0.9rem; border-radius: 8px; background: rgba(16, 185, 129, 0.12); border: 1px solid var(--success-color); font-size: 0.85rem; line-height: 1.45; color: var(--text-primary);"></div>
+
+                    <div style="display: flex; gap: 0.65rem; justify-content: flex-end;">
+                        <button type="button" class="btn btn-secondary" onclick="extrato.closeValueConfirmModal()">Cancelar</button>
+                        <button type="button" id="extratoConfirmValueSubmitBtn" class="btn btn-primary" disabled onclick="extrato.submitValueConfirmModal()">✅ Confirmar no Extrato</button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+    },
+
+    closeValueConfirmModal() {
+        const modal = document.getElementById('extratoValueConfirmModal');
+        if (modal) modal.remove();
+        this._valueConfirmContext = null;
+    },
+
+    selectValueMatchChoice(choice) {
+        if (!this._valueConfirmContext) return;
+        this._valueConfirmContext.matchChoice = choice;
+
+        const btnYes = document.getElementById('extratoValBtnMatchYes');
+        const btnNo = document.getElementById('extratoValBtnMatchNo');
+        const customGroup = document.getElementById('extratoConfirmCustomGroup');
+        const customInput = document.getElementById('extratoConfirmCustomAmount');
+
+        if (btnYes) {
+            btnYes.style.borderColor = choice === 'yes' ? 'var(--success-color)' : 'var(--border-color)';
+            btnYes.style.background = choice === 'yes' ? 'rgba(16, 185, 129, 0.16)' : 'var(--bg-secondary)';
+        }
+        if (btnNo) {
+            btnNo.style.borderColor = choice === 'no' ? 'var(--warning-color)' : 'var(--border-color)';
+            btnNo.style.background = choice === 'no' ? 'rgba(245, 158, 11, 0.16)' : 'var(--bg-secondary)';
+        }
+
+        if (customGroup) {
+            customGroup.style.display = choice === 'no' ? 'block' : 'none';
+        }
+        if (choice === 'no' && customInput) {
+            if (!customInput.value && this._valueConfirmContext.scheduledAmount > 0) {
+                customInput.value = this.formatNumberBr(this._valueConfirmContext.scheduledAmount);
+            }
+            setTimeout(() => {
+                customInput.focus();
+                if (typeof customInput.select === 'function') customInput.select();
+            }, 40);
+        }
+
+        this.updateValueConfirmPreview();
+    },
+
+    updateValueConfirmPreview() {
+        const ctx = this._valueConfirmContext;
+        const submitBtn = document.getElementById('extratoConfirmValueSubmitBtn');
+        const preview = document.getElementById('extratoConfirmPreviewBanner');
+        if (!ctx || !submitBtn) return;
+
+        let finalAmount = NaN;
+        if (ctx.matchChoice === 'yes') {
+            finalAmount = ctx.scheduledAmount;
+        } else if (ctx.matchChoice === 'no') {
+            const inp = document.getElementById('extratoConfirmCustomAmount');
+            finalAmount = this.parseAmountValue(inp ? inp.value : '');
+        }
+
+        const isValid = Number.isFinite(finalAmount) && finalAmount > 0;
+        submitBtn.disabled = !isValid;
+
+        if (preview) {
+            if (!isValid) {
+                preview.style.display = 'none';
+            } else {
+                const isSaida = ctx.item.type !== 'entrada';
+                const diff = Math.round((finalAmount - ctx.scheduledAmount) * 100) / 100;
+                const updateBaseCb = document.getElementById('extratoConfirmUpdateBaseCb');
+                const willUpdateBase = Boolean(ctx.sourceKind === 'fixa' && ctx.matchChoice === 'no' && updateBaseCb && updateBaseCb.checked && Math.abs(diff) >= 0.01);
+                const diffHtml = (ctx.scheduledAmount > 0 && Math.abs(diff) >= 0.01)
+                    ? `<div style="margin-top: 0.25rem; color: var(--warning-color); font-weight: 600;">⚠️ Diferença vs. valor previsto: ${diff > 0 ? '+' : ''}${this.formatCurrency(diff)}${willUpdateBase ? ' • O valor base dos próximos meses também será atualizado.' : ' • Apenas este ciclo usará o novo valor.'}</div>`
+                    : '';
+
+                preview.style.display = 'block';
+                preview.innerHTML = `
+                    ✅ Será efetivada a <strong>${isSaida ? 'Saída' : 'Entrada'}</strong> de <strong>"${app.escapeHtml(ctx.item.description || '')}"</strong> no valor de <strong style="color: ${isSaida ? 'var(--error-color)' : 'var(--success-color)'};">${isSaida ? '-' : '+'}${this.formatCurrency(finalAmount)}</strong>.
+                    ${diffHtml}
+                `;
+            }
+        }
+    },
+
+    async submitValueConfirmModal() {
+        const ctx = this._valueConfirmContext;
+        if (!ctx || this._respondingKey) return;
+
+        const finalAmount = ctx.matchChoice === 'yes'
+            ? ctx.scheduledAmount
+            : this.parseAmountValue(document.getElementById('extratoConfirmCustomAmount') ? document.getElementById('extratoConfirmCustomAmount').value : '');
+
+        if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+            alert('Informe um valor maior que zero para confirmar.');
+            return;
+        }
+
+        const updateBaseCb = document.getElementById('extratoConfirmUpdateBaseCb');
+        const updateBaseAmount = Boolean(ctx.sourceKind === 'fixa' && ctx.matchChoice === 'no' && updateBaseCb && updateBaseCb.checked);
+
+        const btn = document.getElementById('extratoConfirmValueSubmitBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Confirmando...';
+        }
+
+        const ok = await this._executeRespondPendingItem(ctx.sourceKind, ctx.id, 'confirm', ctx.expectedDueDate, {
+            confirmed_amount: finalAmount,
+            update_base_amount: updateBaseAmount
+        });
+
+        if (ok) {
+            this.closeValueConfirmModal();
+        } else if (btn) {
+            btn.disabled = false;
+            btn.textContent = '✅ Confirmar no Extrato';
+        }
+    },
+
     async respondPendingItem(sourceKind, id, decision, expectedDueDate) {
-        const key = `${sourceKind}_${id}`;
         if (this._respondingKey) return;
+
+        if (decision === 'confirm') {
+            this.openValueConfirmModal(sourceKind, id, expectedDueDate);
+            return;
+        }
 
         const isFixa = sourceKind === 'fixa';
         const pool = isFixa ? (this.recurrences || []) : [...(this.pendingLaunches || []), ...(this.data || [])];
@@ -438,14 +656,29 @@ window.extrato = {
             if (!confirm(msg)) return;
         }
 
+        await this._executeRespondPendingItem(sourceKind, id, decision, expectedDueDate, null);
+    },
+
+    async _executeRespondPendingItem(sourceKind, id, decision, expectedDueDate, extraOptions = null) {
+        const key = `${sourceKind}_${id}`;
+        if (this._respondingKey) return false;
+
+        const isFixa = sourceKind === 'fixa';
         this._respondingKey = key;
         try {
             const url = isFixa
                 ? `/api/extrato/recorrencias/${id}/responder`
                 : `/api/extrato/${id}/responder`;
             const body = isFixa
-                ? { decision, expected_due_date: expectedDueDate || undefined }
-                : { decision };
+                ? {
+                    decision,
+                    expected_due_date: expectedDueDate || undefined,
+                    ...(extraOptions || {})
+                }
+                : {
+                    decision,
+                    ...(extraOptions || {})
+                };
 
             const res = await app.apiRequest(url, {
                 method: 'POST',
@@ -455,7 +688,7 @@ window.extrato = {
             if (!res.ok) {
                 alert(data.error || 'Erro ao registrar resposta.');
                 await this.checkPendingRecurrences(false);
-                return;
+                return false;
             }
 
             const extratoView = document.getElementById('extratoFinanceiroView');
@@ -478,9 +711,11 @@ window.extrato = {
             if (document.getElementById('extratoRecurrencesListModal')) {
                 this.openRecurrencesModal();
             }
+            return true;
         } catch (e) {
             console.error('Erro ao responder pendência:', e);
             alert('Erro de conexão ao registrar confirmação/negativa.');
+            return false;
         } finally {
             this._respondingKey = null;
         }
@@ -1010,8 +1245,17 @@ window.extrato = {
                         : '';
 
                     const isFromFixed = item.recurrence_group && String(item.recurrence_group).startsWith('fixa_');
+                    const isInstallmentRec = item.recurrence_group && !isFromFixed;
                     const fixedTag = isFromFixed
                         ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(99, 102, 241, 0.16); color: var(--primary-light); font-weight: 600;">🔁 Fixa</span>`
+                        : (isInstallmentRec
+                            ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(99, 102, 241, 0.12); color: var(--primary-light); font-weight: 600;">📅 Recorrente</span>`
+                            : '');
+
+                    const schedAmt = parseFloat(item.scheduled_amount) || 0;
+                    const schedDiverged = !isPending && schedAmt > 0 && Math.abs(val - schedAmt) >= 0.01;
+                    const schedDivergedTag = schedDiverged
+                        ? ` <span style="font-size: 0.72rem; color: var(--warning-color); font-weight: 600;">(Previsto: ${this.formatCurrency(schedAmt)})</span>`
                         : '';
 
                     const authorMeta = item.created_by
@@ -1037,7 +1281,7 @@ window.extrato = {
                     tr.innerHTML = `
                         <td style="text-align: center; white-space: nowrap;">${app.escapeHtml(dateStr)}</td>
                         <td style="word-break: break-word;">
-                            <div>${app.escapeHtml(item.description || '-')}${bankTag}${saqueTrocoTag}${fixedTag}</div>
+                            <div>${app.escapeHtml(item.description || '-')}${bankTag}${saqueTrocoTag}${fixedTag}${schedDivergedTag}</div>
                             ${authorMeta}
                         </td>
                         <td style="text-align: center; color: ${typeColor}; font-weight: bold; white-space: nowrap; font-size: 0.85rem;">${typeLabel}</td>

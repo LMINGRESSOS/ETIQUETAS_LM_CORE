@@ -88,11 +88,11 @@ router.get('/recorrencias', async (req, res) => {
     }
 });
 
-// Responder ao vencimento de uma recorrência fixa (confirmar ou negar a retirada/entrada)
+// Responder ao vencimento de uma recorrência fixa (confirmar ou negar a retirada/entrada, com validação de valor)
 router.post('/recorrencias/:id/responder', async (req, res) => {
     try {
         const { id } = req.params;
-        const { decision, expected_due_date } = req.body;
+        const { decision, expected_due_date, confirmed_amount, update_base_amount } = req.body;
 
         if (!['confirm', 'deny'].includes(decision)) {
             return res.status(400).json({ error: 'Decisão inválida (use confirm ou deny)' });
@@ -117,31 +117,53 @@ router.post('/recorrencias/:id/responder', async (req, res) => {
         const nextDueDate = computeNextMonthDueDate(respondedDueDate, dueDay);
         const nowIso = new Date().toISOString();
         const username = req.user.username;
-        const amountVal = Math.round((parseFloat(existing.amount) || 0) * 100) / 100;
+        const scheduledAmount = Math.round((parseFloat(existing.amount) || 0) * 100) / 100;
+
+        let finalAmount = scheduledAmount;
+        if (decision === 'confirm' && confirmed_amount !== undefined && confirmed_amount !== null && String(confirmed_amount).trim() !== '') {
+            finalAmount = Math.round((parseFloat(confirmed_amount) || 0) * 100) / 100;
+            if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+                return res.status(400).json({ error: 'O valor confirmado deve ser maior que zero.' });
+            }
+        }
+
+        const didMatch = Math.abs(finalAmount - scheduledAmount) < 0.005 ? 1 : 0;
+        const shouldUpdateBase = Boolean(decision === 'confirm' && update_base_amount && !didMatch);
 
         let createdTxId = null;
         if (decision === 'confirm') {
             const ins = await db.run(
-                'INSERT INTO extrato_financeiro (type, amount, description, date, status, is_bank_deposit, recurrence_group, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO extrato_financeiro (type, amount, scheduled_amount, value_matched_scheduled, description, date, status, is_bank_deposit, recurrence_group, created_by, responded_by, responded_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     existing.type || 'saida',
-                    amountVal,
+                    finalAmount,
+                    scheduledAmount,
+                    didMatch,
                     existing.description,
                     respondedDueDate,
                     'confirmado',
                     Number(existing.is_bank_deposit) ? 1 : 0,
                     `fixa_${existing.id}`,
                     username,
+                    username,
+                    nowIso,
                     nowIso
                 ]
             );
             createdTxId = ins.id;
         }
 
-        await db.run(
-            'UPDATE extrato_recorrencias SET next_due_date = ?, last_decision = ?, last_decision_date = ?, last_decision_by = ?, updated_at = ? WHERE id = ?',
-            [nextDueDate, decision === 'confirm' ? 'confirmado' : 'negado', respondedDueDate, username, nowIso, id]
-        );
+        if (shouldUpdateBase) {
+            await db.run(
+                'UPDATE extrato_recorrencias SET amount = ?, next_due_date = ?, last_decision = ?, last_decision_date = ?, last_decision_by = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+                [finalAmount, nextDueDate, 'confirmado', respondedDueDate, username, username, nowIso, id]
+            );
+        } else {
+            await db.run(
+                'UPDATE extrato_recorrencias SET next_due_date = ?, last_decision = ?, last_decision_date = ?, last_decision_by = ?, updated_at = ? WHERE id = ?',
+                [nextDueDate, decision === 'confirm' ? 'confirmado' : 'negado', respondedDueDate, username, nowIso, id]
+            );
+        }
 
         await db.run(
             'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
@@ -153,7 +175,10 @@ router.post('/recorrencias/:id/responder', async (req, res) => {
                 JSON.stringify({
                     description: existing.description,
                     type: existing.type,
-                    amount: amountVal,
+                    scheduled_amount: scheduledAmount,
+                    confirmed_amount: decision === 'confirm' ? finalAmount : null,
+                    value_matched_scheduled: decision === 'confirm' ? Boolean(didMatch) : null,
+                    updated_base_amount: shouldUpdateBase,
                     due_date: respondedDueDate,
                     next_due_date: nextDueDate,
                     transaction_id: createdTxId
@@ -167,6 +192,7 @@ router.post('/recorrencias/:id/responder', async (req, res) => {
             responded_due_date: respondedDueDate,
             next_due_date: nextDueDate,
             transaction_id: createdTxId,
+            confirmed_amount: decision === 'confirm' ? finalAmount : null,
             still_due: nextDueDate <= today
         });
     } catch (error) {
@@ -267,11 +293,11 @@ router.delete('/recorrencias/:id', async (req, res) => {
 // LANÇAMENTOS DO EXTRATO FINANCEIRO
 // ==========================================
 
-// Responder (confirmar ou negar retirada) em saída avulsa ou parcelada pendente
+// Responder (confirmar ou negar retirada, com validação de valor) em saída avulsa ou parcelada pendente
 router.post('/:id/responder', async (req, res) => {
     try {
         const { id } = req.params;
-        const { decision } = req.body;
+        const { decision, confirmed_amount } = req.body;
 
         if (!['confirm', 'deny'].includes(decision)) {
             return res.status(400).json({ error: 'Decisão inválida (use confirm ou deny)' });
@@ -286,14 +312,31 @@ router.post('/:id/responder', async (req, res) => {
             return res.status(409).json({ error: 'Esta saída já foi confirmada ou negada anteriormente.' });
         }
 
+        const scheduledAmount = Math.round((parseFloat(existing.amount) || 0) * 100) / 100;
+        let finalAmount = scheduledAmount;
+        if (decision === 'confirm' && confirmed_amount !== undefined && confirmed_amount !== null && String(confirmed_amount).trim() !== '') {
+            finalAmount = Math.round((parseFloat(confirmed_amount) || 0) * 100) / 100;
+            if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+                return res.status(400).json({ error: 'O valor confirmado deve ser maior que zero.' });
+            }
+        }
+
+        const didMatch = Math.abs(finalAmount - scheduledAmount) < 0.005 ? 1 : 0;
         const newStatus = decision === 'confirm' ? 'confirmado' : 'negado';
         const nowIso = new Date().toISOString();
         const username = req.user.username;
 
-        await db.run(
-            'UPDATE extrato_financeiro SET status = ?, responded_by = ?, responded_at = ?, updated_at = ? WHERE id = ?',
-            [newStatus, username, nowIso, nowIso, id]
-        );
+        if (decision === 'confirm') {
+            await db.run(
+                'UPDATE extrato_financeiro SET amount = ?, scheduled_amount = ?, value_matched_scheduled = ?, status = ?, responded_by = ?, responded_at = ?, updated_at = ? WHERE id = ?',
+                [finalAmount, scheduledAmount, didMatch, newStatus, username, nowIso, nowIso, id]
+            );
+        } else {
+            await db.run(
+                'UPDATE extrato_financeiro SET status = ?, responded_by = ?, responded_at = ?, updated_at = ? WHERE id = ?',
+                [newStatus, username, nowIso, nowIso, id]
+            );
+        }
 
         await db.run(
             'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
@@ -305,14 +348,22 @@ router.post('/:id/responder', async (req, res) => {
                 JSON.stringify({
                     description: existing.description,
                     type: existing.type,
-                    amount: existing.amount,
+                    scheduled_amount: scheduledAmount,
+                    confirmed_amount: decision === 'confirm' ? finalAmount : null,
+                    value_matched_scheduled: decision === 'confirm' ? Boolean(didMatch) : null,
                     date: existing.date,
                     status: newStatus
                 })
             ]
         );
 
-        res.json({ success: true, decision, status: newStatus, id });
+        res.json({
+            success: true,
+            decision,
+            status: newStatus,
+            id,
+            confirmed_amount: decision === 'confirm' ? finalAmount : null
+        });
     } catch (error) {
         console.error('Erro ao responder saída pendente:', error);
         res.status(500).json({ error: 'Erro interno ao processar confirmação da saída' });
