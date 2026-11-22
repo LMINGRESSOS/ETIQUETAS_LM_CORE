@@ -109,8 +109,8 @@ router.get('/', async (req, res) => {
 
         if (!dateFilter) {
             [montagensRaw, desmontagensRaw] = await Promise.all([
-                db.all(`SELECT ${assemblyFields} FROM assemblies ORDER BY created_at DESC LIMIT 500`),
-                db.all(`SELECT ${disassemblyFields} FROM disassemblies ORDER BY created_at DESC LIMIT 500`)
+                db.all(`SELECT ${assemblyFields} FROM assemblies ORDER BY created_at DESC`),
+                db.all(`SELECT ${disassemblyFields} FROM disassemblies ORDER BY created_at DESC`)
             ]);
         } else if (date_type === 'evento') {
             // Buscar montagens com margem de 60 dias antes de start_date (para capturar previsões criadas antes da data do evento)
@@ -456,6 +456,10 @@ router.get('/', async (req, res) => {
             } else if (date_type === 'montagem') {
                 results = results.filter(item => item.assembly_date && inRange(toBrtDateStr(item.assembly_date)));
             }
+        } else if (date_type === 'desmontagem') {
+            results = results.filter(item => Boolean(item.disassembly_date));
+        } else if (date_type === 'montagem') {
+            results = results.filter(item => Boolean(item.assembly_date));
         }
 
         results.sort((a, b) => new Date(b.last_updated) - new Date(a.last_updated));

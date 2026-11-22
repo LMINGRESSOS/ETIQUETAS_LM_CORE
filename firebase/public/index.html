@@ -1246,13 +1246,21 @@
           <!-- Banner de Recorrências Fixas no Vencimento -->
           <div id="extratoPendingBanner" style="display: none; margin-bottom: 1.5rem;"></div>
 
-          <!-- Filtros de Mês e Busca -->
+          <!-- Filtros de Período, Mês e Busca -->
           <div class="filters" style="margin-bottom: 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;">
             <div class="input-group" style="flex: unset; width: auto;">
+              <label>Período</label>
+              <select id="extratoFilterPeriod" onchange="extrato.onPeriodModeChange()" class="form-control">
+                <option value="mes" selected>Mês Específico</option>
+                <option value="este_ano">Este Ano</option>
+                <option value="todos">Todos os Meses</option>
+              </select>
+            </div>
+            <div class="input-group" id="extratoMonthPickerGroup" style="flex: unset; width: auto; display: flex; flex-direction: column;">
               <label>Mês / Ano</label>
               <div style="display: flex; gap: 0.35rem; align-items: center;">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="extrato.shiftMonth(-1)" title="Mês anterior" style="padding: 0.55rem 0.7rem;">◀</button>
-                <input type="month" id="extratoFilterMonth" onchange="extrato.load()" class="form-control" style="width: auto;">
+                <input type="month" id="extratoFilterMonth" onchange="extrato.onMonthInputChange()" class="form-control" style="width: auto;">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="extrato.shiftMonth(1)" title="Próximo mês" style="padding: 0.55rem 0.7rem;">▶</button>
               </div>
             </div>
@@ -1280,7 +1288,7 @@
           <!-- Cards de Resumo UX -->
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1.25rem; margin-bottom: 2rem;">
             <div style="background: var(--bg-secondary); border-radius: 12px; padding: 1.25rem; border-left: 4px solid var(--primary);">
-              <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Saldo Mensal Fluxo (Herdado)</div>
+              <div id="extratoTitleFluxo" style="font-size: 0.85rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Saldo Mensal Fluxo (Herdado)</div>
               <div id="extratoSaldoFluxo" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">R$ 0,00</div>
               <div id="extratoSubFluxo" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">0 finalizado(s)</div>
             </div>
@@ -1295,7 +1303,7 @@
               <div id="extratoSubSaidas" style="font-size: 0.78rem; color: var(--text-muted); margin-top: 0.25rem;">0 lançamento(s)</div>
             </div>
             <div id="extratoCardSaldoFinal" style="background: var(--bg-tertiary); border-radius: 12px; padding: 1.25rem; color: var(--text-primary); transition: background 0.3s;">
-              <div style="font-size: 0.85rem; opacity: 0.88; font-weight: 600; text-transform: uppercase;">Saldo Final do Mês</div>
+              <div id="extratoTitleSaldoFinal" style="font-size: 0.85rem; opacity: 0.88; font-weight: 600; text-transform: uppercase;">Saldo Final do Mês</div>
               <div id="extratoSaldoFinal" style="font-size: 1.8rem; font-weight: 700;">R$ 0,00</div>
               <div id="extratoSubSaldoFinal" style="font-size: 0.78rem; opacity: 0.88; margin-top: 0.25rem;">Fluxo + Entradas − Saídas</div>
             </div>
@@ -2050,7 +2058,7 @@
   <script src="/js/components/mainDashboard.js?v=20261120_1010"></script>
   <script src="/js/components/fluxo.js?v=20261122_1128"></script>
   <script src="/js/components/fluxoData.js?v=20261120_1010"></script>
-  <script src="/js/components/extrato.js?v=20261122_1535"></script>
+  <script src="/js/components/extrato.js?v=20261122_1559"></script>
   <script src="/js/components/calculoTroco.js?v=20261120_1010"></script>
   <script src="/js/components/clientes.js?v=20261120_1010"></script>
   <script src="/js/components/b2b.js?v=20261120_1010"></script>

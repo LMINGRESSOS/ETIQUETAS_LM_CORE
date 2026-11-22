@@ -6,9 +6,10 @@ window.extrato = {
     lastRenderedRows: [],
     lastMetrics: null,
     initialized: false,
+    periodMode: 'mes', // 'mes' | 'este_ano' | 'todos'
     currentMonth: '', // YYYY-MM
     sortDir: 'desc',
-    expandedFluxo: false,
+    expandedFluxoMonths: new Set(),
     editingId: null,
     editingRecurrenceId: null,
     _loadSeq: 0,
@@ -17,6 +18,11 @@ window.extrato = {
     _alertInterval: null,
     _appWasVisible: false,
     _lastPromptAt: 0,
+
+    MONTH_NAMES: [
+        'JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO',
+        'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'
+    ],
 
     async init() {
         if (!this.initialized) {
@@ -30,7 +36,38 @@ window.extrato = {
                 monthEl.value = this.currentMonth;
             }
         }
+        this._syncPeriodControls();
         await this.load({ promptDue: true });
+    },
+
+    _syncPeriodControls() {
+        const periodSel = document.getElementById('extratoFilterPeriod');
+        if (periodSel && periodSel.value !== this.periodMode) {
+            periodSel.value = this.periodMode;
+        }
+        const monthGroup = document.getElementById('extratoMonthPickerGroup');
+        if (monthGroup) {
+            monthGroup.style.display = this.periodMode === 'mes' ? 'flex' : 'none';
+        }
+    },
+
+    onPeriodModeChange() {
+        const periodSel = document.getElementById('extratoFilterPeriod');
+        this.periodMode = (periodSel && periodSel.value) ? periodSel.value : 'mes';
+        this.expandedFluxoMonths.clear();
+        this._syncPeriodControls();
+        this.load();
+    },
+
+    onMonthInputChange() {
+        const monthEl = document.getElementById('extratoFilterMonth');
+        if (monthEl && monthEl.value) {
+            this.currentMonth = monthEl.value;
+        }
+        this.periodMode = 'mes';
+        this.expandedFluxoMonths.clear();
+        this._syncPeriodControls();
+        this.load();
     },
 
     shiftMonth(delta) {
@@ -42,9 +79,11 @@ window.extrato = {
         const target = new Date(y, (m - 1) + delta, 1);
         const nextVal = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}`;
 
+        this.periodMode = 'mes';
         this.currentMonth = nextVal;
-        this.expandedFluxo = false;
+        this.expandedFluxoMonths.clear();
         if (monthEl) monthEl.value = nextVal;
+        this._syncPeriodControls();
         this.load();
     },
 
@@ -53,39 +92,60 @@ window.extrato = {
         this.render();
     },
 
-    toggleFluxoDetails() {
-        this.expandedFluxo = !this.expandedFluxo;
+    toggleFluxoDetails(monthKey) {
+        const key = monthKey || this.currentMonth || 'default';
+        if (this.expandedFluxoMonths.has(key)) {
+            this.expandedFluxoMonths.delete(key);
+        } else {
+            this.expandedFluxoMonths.add(key);
+        }
         this.render();
     },
 
     async load(opts = {}) {
-        const monthEl = document.getElementById('extratoFilterMonth');
-        const monthVal = monthEl ? monthEl.value : this.currentMonth;
-        if (!monthVal) return;
-
-        this.currentMonth = monthVal;
-        const [yearStr, monthStr] = monthVal.split('-');
-        const year = parseInt(yearStr, 10);
-        const month = parseInt(monthStr, 10);
-
-        const paddedMonth = String(month).padStart(2, '0');
-        const lastDay = String(new Date(year, month, 0).getDate()).padStart(2, '0');
-        const startDate = `${year}-${paddedMonth}-01`;
-        const endDate = `${year}-${paddedMonth}-${lastDay}`;
-
         const dateTypeEl = document.getElementById('extratoFluxoDateType');
         const dateType = (dateTypeEl && dateTypeEl.value) ? dateTypeEl.value : 'evento';
 
+        let fluxoUrl = '';
+        let extratoUrl = '';
+
+        if (this.periodMode === 'todos') {
+            fluxoUrl = `/api/fluxo?date_type=${encodeURIComponent(dateType)}`;
+            extratoUrl = '/api/extrato';
+        } else if (this.periodMode === 'este_ano') {
+            const year = new Date().getFullYear();
+            const startDate = `${year}-01-01`;
+            const endDate = `${year}-12-31`;
+            fluxoUrl = `/api/fluxo?start_date=${startDate}&end_date=${endDate}&date_type=${encodeURIComponent(dateType)}`;
+            extratoUrl = `/api/extrato?start_date=${startDate}&end_date=${endDate}`;
+        } else {
+            const monthEl = document.getElementById('extratoFilterMonth');
+            const monthVal = (monthEl && monthEl.value) || this.currentMonth;
+            if (!monthVal) return;
+
+            this.currentMonth = monthVal;
+            const [yearStr, monthStr] = monthVal.split('-');
+            const year = parseInt(yearStr, 10);
+            const month = parseInt(monthStr, 10);
+            const paddedMonth = String(month).padStart(2, '0');
+            const lastDay = String(new Date(year, month, 0).getDate()).padStart(2, '0');
+            const startDate = `${year}-${paddedMonth}-01`;
+            const endDate = `${year}-${paddedMonth}-${lastDay}`;
+
+            fluxoUrl = `/api/fluxo?start_date=${startDate}&end_date=${endDate}&date_type=${encodeURIComponent(dateType)}`;
+            extratoUrl = `/api/extrato?start_date=${startDate}&end_date=${endDate}`;
+        }
+
         const seq = ++this._loadSeq;
         const tbody = document.getElementById('extratoTableBody');
-        if (tbody && this.data.length === 0 && this.fluxoData.length === 0) {
+        if (tbody) {
             tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding: 2rem;">Carregando extrato financeiro...</td></tr>';
         }
 
         try {
             const [fluxoRes, extratoRes, recRes] = await Promise.all([
-                app.apiRequest(`/api/fluxo?start_date=${startDate}&end_date=${endDate}&date_type=${encodeURIComponent(dateType)}`),
-                app.apiRequest(`/api/extrato?start_date=${startDate}&end_date=${endDate}`),
+                app.apiRequest(fluxoUrl),
+                app.apiRequest(extratoUrl),
                 app.apiRequest('/api/extrato/recorrencias')
             ]);
             if (seq !== this._loadSeq) return;
@@ -126,6 +186,18 @@ window.extrato = {
         return (this.recurrences || []).filter(r => r && r.is_due);
     },
 
+    _getFluxoMonthKey(item) {
+        const raw = item.last_updated || '';
+        if (!raw) return this.currentMonth || 'sem-data';
+        if (/^\d{4}-\d{2}$/.test(raw)) return raw;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw.slice(0, 7);
+        const d = new Date(raw);
+        if (!isNaN(d.getTime())) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        }
+        return String(raw).slice(0, 7) || 'sem-data';
+    },
+
     // ==========================================
     // MONITOR GLOBAL DE VENCIMENTOS (RECORRÊNCIA FIXA)
     // ==========================================
@@ -154,7 +226,6 @@ window.extrato = {
         const dueItems = this._getDueRecurrences();
         const totalFixed = (this.recurrences || []).length;
 
-        // 1. Badge no botão "Recorrências Fixas" na tela de Extrato
         const badgeEl = document.getElementById('extratoFixedCountBadge');
         if (badgeEl) {
             if (dueItems.length > 0) {
@@ -172,7 +243,6 @@ window.extrato = {
             }
         }
 
-        // 2. Banner de alerta dentro da aba Extrato Financeiro
         const bannerEl = document.getElementById('extratoPendingBanner');
         if (bannerEl) {
             if (dueItems.length === 0) {
@@ -218,7 +288,6 @@ window.extrato = {
             }
         }
 
-        // 3. Pílula flutuante global (visível em qualquer aba enquanto houver pendência não confirmada/negada)
         let pill = document.getElementById('extratoFloatingAlertPill');
         if (dueItems.length === 0) {
             if (pill) pill.remove();
@@ -337,7 +406,6 @@ window.extrato = {
                 return;
             }
 
-            // Recarregar estado completo (se a aba Extrato estiver inicializada, atualiza extrato + recorrências)
             const extratoView = document.getElementById('extratoFinanceiroView');
             const isExtratoVisible = extratoView && !extratoView.classList.contains('hidden');
 
@@ -347,7 +415,6 @@ window.extrato = {
                 await this.checkPendingRecurrences(false);
             }
 
-            // Se ainda restarem vencimentos pendentes, atualiza o modal aberto; caso contrário, fecha
             const remainingDue = this._getDueRecurrences();
             if (document.getElementById('extratoDueNotificationModal')) {
                 if (remainingDue.length > 0) {
@@ -475,7 +542,7 @@ window.extrato = {
     },
 
     // ==========================================
-    // RENDERIZAÇÃO DO EXTRATO DO MÊS
+    // RENDERIZAÇÃO DO EXTRATO (MENSAL OU TODOS OS MESES)
     // ==========================================
 
     _classifyFluxoItem(item) {
@@ -491,91 +558,225 @@ window.extrato = {
         return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
     },
 
-    render() {
-        let saldoFluxo = 0;
-        let enviadoFluxo = 0;
-        let retornoFluxo = 0;
-        let finalizedCount = 0;
-        let aguardandoCount = 0;
-        let semMontagemCount = 0;
+    _buildFluxoDetailHtml(events) {
+        if (!events || events.length === 0) {
+            return `<td colspan="6" style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">Nenhum evento encontrado no Fluxo Financeiro para este mês.</td>`;
+        }
 
-        this.fluxoData.forEach(item => {
-            const { montado, desmontado, diff, isSemMontagem, isAguardando } = this._classifyFluxoItem(item);
-            enviadoFluxo += montado;
-            retornoFluxo += desmontado;
-
+        const detailRows = events.map(ev => {
+            const { montado, desmontado, diff, isSemMontagem, isAguardando } = this._classifyFluxoItem(ev);
+            let statusBadge = '';
             if (isSemMontagem) {
-                semMontagemCount++;
+                statusBadge = `<span style="color: var(--warning-color);">⚠️ Sem Montagem (ignorado no saldo)</span>`;
             } else if (isAguardando) {
-                aguardandoCount++;
+                statusBadge = `<span style="color: var(--warning-color);">⏳ Aguardando desmontagem</span>`;
+            } else if (diff < 0) {
+                statusBadge = `<span style="color: var(--error-color); font-weight: 700;">🔴 ${this.formatCurrency(diff)}</span>`;
+            } else if (diff > 0) {
+                statusBadge = `<span style="color: #3b82f6; font-weight: 700;">🔵 +${this.formatCurrency(diff)}</span>`;
             } else {
-                finalizedCount++;
-                saldoFluxo += diff;
+                statusBadge = `<span style="color: var(--success-color); font-weight: 700;">✅ R$ 0,00</span>`;
             }
+            const dt = ev.last_updated ? utils.formatDate(ev.last_updated) : '-';
+            return `
+                <tr style="border-bottom: 1px solid var(--border-color);">
+                    <td style="padding: 0.45rem 0.6rem; font-size: 0.8rem; color: var(--text-muted); text-align: center; white-space: nowrap;">${dt}</td>
+                    <td style="padding: 0.45rem 0.6rem; font-size: 0.84rem;"><strong>${app.escapeHtml(ev.event_name || '')}</strong>${ev.client_name ? ` <span style="color: var(--text-muted); font-size: 0.76rem;">(${app.escapeHtml(ev.client_name)})</span>` : ''}</td>
+                    <td style="padding: 0.45rem 0.6rem; font-size: 0.82rem; text-align: right; color: var(--primary); white-space: nowrap;">${this.formatCurrency(montado)}</td>
+                    <td style="padding: 0.45rem 0.6rem; font-size: 0.82rem; text-align: right; color: var(--success-color); white-space: nowrap;">${this.formatCurrency(desmontado)}</td>
+                    <td style="padding: 0.45rem 0.6rem; font-size: 0.82rem; text-align: right; white-space: nowrap;">${statusBadge}</td>
+                </tr>
+            `;
+        }).join('');
+
+        return `
+            <td colspan="6" style="padding: 0.75rem 1.25rem; border-bottom: 2px solid var(--border-color);">
+                <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem;">
+                    Composição do Saldo Herdado do Fluxo (${events.length} evento(s))
+                </div>
+                <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card);">
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <thead>
+                            <tr style="background: var(--bg-tertiary); font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">
+                                <th style="padding: 0.4rem 0.6rem; text-align: center;">Data</th>
+                                <th style="padding: 0.4rem 0.6rem; text-align: left;">Evento</th>
+                                <th style="padding: 0.4rem 0.6rem; text-align: right;">Enviado</th>
+                                <th style="padding: 0.4rem 0.6rem; text-align: right;">Retorno</th>
+                                <th style="padding: 0.4rem 0.6rem; text-align: right;">Diferença</th>
+                            </tr>
+                        </thead>
+                        <tbody>${detailRows}</tbody>
+                    </table>
+                </div>
+            </td>
+        `;
+    },
+
+    render() {
+        const isMultiMonth = this.periodMode !== 'mes';
+        const singleMonthVal = (document.getElementById('extratoFilterMonth') && document.getElementById('extratoFilterMonth').value) || this.currentMonth;
+
+        // Agrupar eventos do Fluxo e lançamentos do Extrato por mês (YYYY-MM)
+        const fluxoByMonth = new Map();
+        const txByMonth = new Map();
+        const monthSet = new Set();
+
+        if (!isMultiMonth && singleMonthVal) {
+            monthSet.add(singleMonthVal);
+        }
+
+        (this.fluxoData || []).forEach(ev => {
+            const mKey = isMultiMonth ? this._getFluxoMonthKey(ev) : singleMonthVal;
+            if (!mKey) return;
+            monthSet.add(mKey);
+            if (!fluxoByMonth.has(mKey)) fluxoByMonth.set(mKey, []);
+            fluxoByMonth.get(mKey).push(ev);
         });
 
-        saldoFluxo = Math.round(saldoFluxo * 100) / 100;
-        enviadoFluxo = Math.round(enviadoFluxo * 100) / 100;
-        retornoFluxo = Math.round(retornoFluxo * 100) / 100;
-
-        // Calcular métricas e saldo acumulado cronológico sobre todos os lançamentos do mês
-        const chronological = [...this.data].sort((a, b) => {
-            const da = String(a.date || '');
-            const dbStr = String(b.date || '');
-            if (da !== dbStr) return da.localeCompare(dbStr);
-            const ca = String(a.created_at || '');
-            const cb = String(b.created_at || '');
-            if (ca !== cb) return ca.localeCompare(cb);
-            return String(a.id || '').localeCompare(String(b.id || ''));
+        (this.data || []).forEach(tx => {
+            const mKey = isMultiMonth ? (String(tx.date || '').slice(0, 7) || 'sem-data') : singleMonthVal;
+            if (!mKey) return;
+            monthSet.add(mKey);
+            if (!txByMonth.has(mKey)) txByMonth.set(mKey, []);
+            txByMonth.get(mKey).push(tx);
         });
 
-        const runningMap = new Map();
-        let runningBalance = saldoFluxo;
+        const chronologicalMonths = Array.from(monthSet).sort((a, b) => a.localeCompare(b));
+
+        // Caminhar em ordem cronológica (mais antigo -> mais recente) para calcular Saldo Acumulado contínuo exato
+        let runningBalance = 0;
+        let grandSaldoFluxo = 0;
+        let grandEnviadoFluxo = 0;
+        let grandRetornoFluxo = 0;
+        let grandFinalizedCount = 0;
+        let grandAguardandoCount = 0;
+        let grandSemMontagemCount = 0;
         let totalEntradas = 0;
         let totalSaidas = 0;
         let countEntradas = 0;
         let countSaidas = 0;
 
-        chronological.forEach(item => {
-            const val = Math.round((parseFloat(item.amount) || 0) * 100) / 100;
-            if (item.type === 'entrada') {
-                totalEntradas += val;
-                countEntradas++;
-                runningBalance = Math.round((runningBalance + val) * 100) / 100;
-            } else {
-                totalSaidas += val;
-                countSaidas++;
-                runningBalance = Math.round((runningBalance - val) * 100) / 100;
-            }
-            runningMap.set(item.id, runningBalance);
+        const monthLedgers = [];
+
+        chronologicalMonths.forEach(mKey => {
+            const events = fluxoByMonth.get(mKey) || [];
+            let mSaldoFluxo = 0;
+            let mEnviado = 0;
+            let mRetorno = 0;
+            let mFinalized = 0;
+            let mAguardando = 0;
+            let mSemMontagem = 0;
+
+            events.forEach(ev => {
+                const { montado, desmontado, diff, isSemMontagem, isAguardando } = this._classifyFluxoItem(ev);
+                mEnviado += montado;
+                mRetorno += desmontado;
+                if (isSemMontagem) {
+                    mSemMontagem++;
+                } else if (isAguardando) {
+                    mAguardando++;
+                } else {
+                    mFinalized++;
+                    mSaldoFluxo += diff;
+                }
+            });
+
+            mSaldoFluxo = Math.round(mSaldoFluxo * 100) / 100;
+            mEnviado = Math.round(mEnviado * 100) / 100;
+            mRetorno = Math.round(mRetorno * 100) / 100;
+
+            grandSaldoFluxo += mSaldoFluxo;
+            grandEnviadoFluxo += mEnviado;
+            grandRetornoFluxo += mRetorno;
+            grandFinalizedCount += mFinalized;
+            grandAguardandoCount += mAguardando;
+            grandSemMontagemCount += mSemMontagem;
+
+            runningBalance = Math.round((runningBalance + mSaldoFluxo) * 100) / 100;
+            const fluxoRunBal = runningBalance;
+
+            const txsChrono = [...(txByMonth.get(mKey) || [])].sort((a, b) => {
+                const da = String(a.date || '');
+                const dbStr = String(b.date || '');
+                if (da !== dbStr) return da.localeCompare(dbStr);
+                const ca = String(a.created_at || '');
+                const cb = String(b.created_at || '');
+                if (ca !== cb) return ca.localeCompare(cb);
+                return String(a.id || '').localeCompare(String(b.id || ''));
+            });
+
+            const txsWithRunning = txsChrono.map(tx => {
+                const val = Math.round((parseFloat(tx.amount) || 0) * 100) / 100;
+                if (tx.type === 'entrada') {
+                    totalEntradas += val;
+                    countEntradas++;
+                    runningBalance = Math.round((runningBalance + val) * 100) / 100;
+                } else {
+                    totalSaidas += val;
+                    countSaidas++;
+                    runningBalance = Math.round((runningBalance - val) * 100) / 100;
+                }
+                return { ...tx, runningBalance };
+            });
+
+            monthLedgers.push({
+                monthKey: mKey,
+                events,
+                mSaldoFluxo,
+                mEnviado,
+                mRetorno,
+                mFinalized,
+                mAguardando,
+                mSemMontagem,
+                fluxoRunBal,
+                txsChrono: txsWithRunning
+            });
         });
 
+        grandSaldoFluxo = Math.round(grandSaldoFluxo * 100) / 100;
+        grandEnviadoFluxo = Math.round(grandEnviadoFluxo * 100) / 100;
+        grandRetornoFluxo = Math.round(grandRetornoFluxo * 100) / 100;
         totalEntradas = Math.round(totalEntradas * 100) / 100;
         totalSaidas = Math.round(totalSaidas * 100) / 100;
-        const saldoFinal = Math.round((saldoFluxo + totalEntradas - totalSaidas) * 100) / 100;
+        const saldoFinal = Math.round((grandSaldoFluxo + totalEntradas - totalSaidas) * 100) / 100;
 
         this.lastMetrics = {
-            saldoFluxo,
-            enviadoFluxo,
-            retornoFluxo,
+            saldoFluxo: grandSaldoFluxo,
+            enviadoFluxo: grandEnviadoFluxo,
+            retornoFluxo: grandRetornoFluxo,
             totalEntradas,
             totalSaidas,
             saldoFinal,
-            finalizedCount,
-            aguardandoCount
+            finalizedCount: grandFinalizedCount,
+            aguardandoCount: grandAguardandoCount
         };
 
-        // Atualizar Cards KPI
+        // Atualizar títulos e valores dos Cards KPI
+        const titleFluxo = document.getElementById('extratoTitleFluxo');
+        if (titleFluxo) {
+            titleFluxo.textContent = isMultiMonth
+                ? (this.periodMode === 'este_ano' ? 'Saldo Fluxo no Ano (Herdado)' : 'Saldo Geral Fluxo (Todos os Meses)')
+                : 'Saldo Mensal Fluxo (Herdado)';
+        }
+        const titleSaldoFinal = document.getElementById('extratoTitleSaldoFinal');
+        if (titleSaldoFinal) {
+            titleSaldoFinal.textContent = isMultiMonth
+                ? (this.periodMode === 'este_ano' ? 'Saldo Final do Ano' : 'Saldo Geral Acumulado')
+                : 'Saldo Final do Mês';
+        }
+
         const elSaldoFluxo = document.getElementById('extratoSaldoFluxo');
         if (elSaldoFluxo) {
-            elSaldoFluxo.textContent = (saldoFluxo > 0 ? '+' : '') + this.formatCurrency(saldoFluxo);
-            elSaldoFluxo.style.color = saldoFluxo < 0 ? 'var(--error-color)' : (saldoFluxo > 0 ? '#3b82f6' : 'var(--primary)');
+            elSaldoFluxo.textContent = (grandSaldoFluxo > 0 ? '+' : '') + this.formatCurrency(grandSaldoFluxo);
+            elSaldoFluxo.style.color = grandSaldoFluxo < 0 ? 'var(--error-color)' : (grandSaldoFluxo > 0 ? '#3b82f6' : 'var(--primary)');
         }
         const subFluxo = document.getElementById('extratoSubFluxo');
         if (subFluxo) {
-            const parts = [`${finalizedCount} finalizado(s)`];
-            if (aguardandoCount > 0) parts.push(`${aguardandoCount} aguardando`);
-            if (semMontagemCount > 0) parts.push(`${semMontagemCount} s/ montagem`);
+            const parts = [];
+            if (isMultiMonth) parts.push(`${monthLedgers.length} mês(es)`);
+            parts.push(`${grandFinalizedCount} finalizado(s)`);
+            if (grandAguardandoCount > 0) parts.push(`${grandAguardandoCount} aguardando`);
+            if (grandSemMontagemCount > 0) parts.push(`${grandSemMontagemCount} s/ montagem`);
             subFluxo.textContent = parts.join(' • ');
         }
 
@@ -621,164 +822,169 @@ window.extrato = {
         if (!tbody) return;
         tbody.innerHTML = '';
 
-        // Linha mestre do Fluxo Financeiro do mês (clicável para expandir detalhes)
-        const monthVal = (document.getElementById('extratoFilterMonth') && document.getElementById('extratoFilterMonth').value) || this.currentMonth;
-        const [yearStr, monthStr] = (monthVal || '').split('-');
-        const monthNames = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
-        const monthName = monthNames[(parseInt(monthStr, 10) || 1) - 1] || '';
-
-        const trFluxo = document.createElement('tr');
-        trFluxo.style.backgroundColor = 'rgba(99, 102, 241, 0.08)';
-        trFluxo.style.cursor = 'pointer';
-        trFluxo.title = 'Clique para expandir ou recolher os eventos do Fluxo deste mês';
-        trFluxo.onclick = () => this.toggleFluxoDetails();
-
-        const fluxoDiffColor = saldoFluxo > 0 ? '#3b82f6' : (saldoFluxo < 0 ? 'var(--error-color)' : 'var(--success-color)');
-        const chevron = this.expandedFluxo ? '▼' : '▶';
-
-        trFluxo.innerHTML = `
-            <td style="text-align: center; font-weight: bold; color: var(--primary-light); white-space: nowrap;">${chevron} ${app.escapeHtml(monthStr || '')}/${app.escapeHtml(yearStr || '')}</td>
-            <td style="font-weight: bold; font-size: 0.93rem;">
-                MÊS ${monthName}
-                <span style="margin: 0 8px; color: var(--text-muted);">|</span>
-                <span style="color: var(--primary);">ENVIADO: ${this.formatCurrency(enviadoFluxo)}</span>
-                <span style="margin: 0 8px; color: var(--text-muted);">|</span>
-                <span style="color: var(--success-color);">RETORNO: ${this.formatCurrency(retornoFluxo)}</span>
-                <div style="font-size: 0.76rem; font-weight: 500; color: var(--text-muted); margin-top: 0.2rem;">
-                    ${this.fluxoData.length} evento(s) no período (${finalizedCount} finalizado(s)${aguardandoCount > 0 ? `, ${aguardandoCount} aguardando` : ''}${semMontagemCount > 0 ? `, ${semMontagemCount} sem montagem` : ''}) — clique para ${this.expandedFluxo ? 'ocultar' : 'detalhar'}
-                </div>
-            </td>
-            <td style="text-align: center; font-weight: bold; color: var(--primary-light);">FLUXO</td>
-            <td style="text-align: right; font-weight: bold; white-space: nowrap; color: ${fluxoDiffColor};">${saldoFluxo > 0 ? '+' : ''}${this.formatCurrency(saldoFluxo)}</td>
-            <td style="text-align: right; font-weight: 600; white-space: nowrap; color: var(--text-secondary);">${saldoFluxo > 0 ? '+' : ''}${this.formatCurrency(saldoFluxo)}</td>
-            <td style="text-align: center; color: var(--text-muted); font-size: 0.8rem;">Base</td>
-        `;
-        tbody.appendChild(trFluxo);
-
-        // Detalhamento expansível dos eventos do Fluxo
-        if (this.expandedFluxo) {
-            const trDetails = document.createElement('tr');
-            trDetails.style.backgroundColor = 'var(--bg-secondary)';
-            if (this.fluxoData.length === 0) {
-                trDetails.innerHTML = `<td colspan="6" style="padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">Nenhum evento encontrado no Fluxo Financeiro para este mês.</td>`;
-            } else {
-                const detailRows = this.fluxoData.map(ev => {
-                    const { montado, desmontado, diff, isSemMontagem, isAguardando } = this._classifyFluxoItem(ev);
-                    let statusBadge = '';
-                    if (isSemMontagem) {
-                        statusBadge = `<span style="color: var(--warning-color);">⚠️ Sem Montagem (ignorado no saldo)</span>`;
-                    } else if (isAguardando) {
-                        statusBadge = `<span style="color: var(--warning-color);">⏳ Aguardando desmontagem</span>`;
-                    } else if (diff < 0) {
-                        statusBadge = `<span style="color: var(--error-color); font-weight: 700;">🔴 ${this.formatCurrency(diff)}</span>`;
-                    } else if (diff > 0) {
-                        statusBadge = `<span style="color: #3b82f6; font-weight: 700;">🔵 +${this.formatCurrency(diff)}</span>`;
-                    } else {
-                        statusBadge = `<span style="color: var(--success-color); font-weight: 700;">✅ R$ 0,00</span>`;
-                    }
-                    const dt = ev.last_updated ? utils.formatDate(ev.last_updated) : '-';
-                    return `
-                        <tr style="border-bottom: 1px solid var(--border-color);">
-                            <td style="padding: 0.45rem 0.6rem; font-size: 0.8rem; color: var(--text-muted); text-align: center; white-space: nowrap;">${dt}</td>
-                            <td style="padding: 0.45rem 0.6rem; font-size: 0.84rem;"><strong>${app.escapeHtml(ev.event_name || '')}</strong>${ev.client_name ? ` <span style="color: var(--text-muted); font-size: 0.76rem;">(${app.escapeHtml(ev.client_name)})</span>` : ''}</td>
-                            <td style="padding: 0.45rem 0.6rem; font-size: 0.82rem; text-align: right; color: var(--primary); white-space: nowrap;">${this.formatCurrency(montado)}</td>
-                            <td style="padding: 0.45rem 0.6rem; font-size: 0.82rem; text-align: right; color: var(--success-color); white-space: nowrap;">${this.formatCurrency(desmontado)}</td>
-                            <td style="padding: 0.45rem 0.6rem; font-size: 0.82rem; text-align: right; white-space: nowrap;">${statusBadge}</td>
-                        </tr>
-                    `;
-                }).join('');
-
-                trDetails.innerHTML = `
-                    <td colspan="6" style="padding: 0.75rem 1.25rem; border-bottom: 2px solid var(--border-color);">
-                        <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem;">
-                            Composição do Saldo Herdado do Fluxo (${this.fluxoData.length} eventos)
-                        </div>
-                        <div style="max-height: 280px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card);">
-                            <table style="width: 100%; border-collapse: collapse;">
-                                <thead>
-                                    <tr style="background: var(--bg-tertiary); font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">
-                                        <th style="padding: 0.4rem 0.6rem; text-align: center;">Data</th>
-                                        <th style="padding: 0.4rem 0.6rem; text-align: left;">Evento</th>
-                                        <th style="padding: 0.4rem 0.6rem; text-align: right;">Enviado</th>
-                                        <th style="padding: 0.4rem 0.6rem; text-align: right;">Retorno</th>
-                                        <th style="padding: 0.4rem 0.6rem; text-align: right;">Diferença</th>
-                                    </tr>
-                                </thead>
-                                <tbody>${detailRows}</tbody>
-                            </table>
-                        </div>
-                    </td>
-                `;
-            }
-            tbody.appendChild(trDetails);
-        }
-
-        // Aplicar filtros locais (Tipo e Busca) para exibição da lista
         const filterType = (document.getElementById('extratoFilterType') && document.getElementById('extratoFilterType').value) || 'todos';
         const searchVal = (document.getElementById('extratoFilterSearch') && document.getElementById('extratoFilterSearch').value || '').toLowerCase().trim();
+        const hasTxFilter = filterType !== 'todos' || searchVal !== '';
 
-        const orderedList = this.sortDir === 'asc' ? [...chronological] : [...chronological].reverse();
-        const filteredList = orderedList.filter(item => {
-            if (filterType !== 'todos' && item.type !== filterType) return false;
-            if (searchVal) {
-                const hay = `${item.description || ''} ${item.created_by || ''}`.toLowerCase();
-                if (!hay.includes(searchVal)) return false;
-            }
-            return true;
+        const orderedLedgers = this.sortDir === 'asc' ? [...monthLedgers] : [...monthLedgers].reverse();
+        const csvExportRows = [];
+        let renderedAnyRow = false;
+
+        orderedLedgers.forEach(ledger => {
+            const [yearStr, monthStr] = (ledger.monthKey || '').split('-');
+            const monthName = this.MONTH_NAMES[(parseInt(monthStr, 10) || 1) - 1] || ledger.monthKey;
+
+            const orderedTxs = this.sortDir === 'asc' ? [...ledger.txsChrono] : [...ledger.txsChrono].reverse();
+            const filteredTxs = orderedTxs.filter(item => {
+                if (filterType !== 'todos' && item.type !== filterType) return false;
+                if (searchVal) {
+                    const hay = `${item.description || ''} ${item.created_by || ''}`.toLowerCase();
+                    if (!hay.includes(searchVal)) return false;
+                }
+                return true;
+            });
+
+            // Em modo Todos os Meses com filtro ativo de tipo/busca, ocultar meses sem lançamentos correspondentes
+            const showFluxoRow = !isMultiMonth || !hasTxFilter;
+
+            const renderFluxoRowForMonth = () => {
+                if (!showFluxoRow) return;
+                renderedAnyRow = true;
+
+                const isExpanded = this.expandedFluxoMonths.has(ledger.monthKey);
+                const chevron = isExpanded ? '▼' : '▶';
+                const fluxoDiffColor = ledger.mSaldoFluxo > 0 ? '#3b82f6' : (ledger.mSaldoFluxo < 0 ? 'var(--error-color)' : 'var(--success-color)');
+                const runColor = ledger.fluxoRunBal > 0 ? 'var(--success-color)' : (ledger.fluxoRunBal < 0 ? 'var(--error-color)' : 'var(--text-secondary)');
+
+                const trFluxo = document.createElement('tr');
+                trFluxo.style.backgroundColor = 'rgba(99, 102, 241, 0.09)';
+                trFluxo.style.cursor = 'pointer';
+                trFluxo.title = `Clique para expandir ou recolher os eventos do Fluxo de ${monthName}/${yearStr || ''}`;
+                trFluxo.onclick = () => this.toggleFluxoDetails(ledger.monthKey);
+
+                trFluxo.innerHTML = `
+                    <td style="text-align: center; font-weight: bold; color: var(--primary-light); white-space: nowrap;">${chevron} ${app.escapeHtml(monthStr || '')}/${app.escapeHtml(yearStr || '')}</td>
+                    <td style="font-weight: bold; font-size: 0.93rem;">
+                        MÊS ${app.escapeHtml(monthName)}${isMultiMonth && yearStr ? ` / ${app.escapeHtml(yearStr)}` : ''}
+                        <span style="margin: 0 8px; color: var(--text-muted);">|</span>
+                        <span style="color: var(--primary);">ENVIADO: ${this.formatCurrency(ledger.mEnviado)}</span>
+                        <span style="margin: 0 8px; color: var(--text-muted);">|</span>
+                        <span style="color: var(--success-color);">RETORNO: ${this.formatCurrency(ledger.mRetorno)}</span>
+                        <div style="font-size: 0.76rem; font-weight: 500; color: var(--text-muted); margin-top: 0.2rem;">
+                            ${ledger.events.length} evento(s) no mês (${ledger.mFinalized} finalizado(s)${ledger.mAguardando > 0 ? `, ${ledger.mAguardando} aguardando` : ''}${ledger.mSemMontagem > 0 ? `, ${ledger.mSemMontagem} sem montagem` : ''}) — clique para ${isExpanded ? 'ocultar' : 'detalhar'}
+                        </div>
+                    </td>
+                    <td style="text-align: center; font-weight: bold; color: var(--primary-light);">FLUXO</td>
+                    <td style="text-align: right; font-weight: bold; white-space: nowrap; color: ${fluxoDiffColor};">${ledger.mSaldoFluxo > 0 ? '+' : ''}${this.formatCurrency(ledger.mSaldoFluxo)}</td>
+                    <td style="text-align: right; font-weight: 600; white-space: nowrap; color: ${runColor};">${ledger.fluxoRunBal > 0 ? '+' : ''}${this.formatCurrency(ledger.fluxoRunBal)}</td>
+                    <td style="text-align: center; color: var(--text-muted); font-size: 0.8rem;">Mensal</td>
+                `;
+                tbody.appendChild(trFluxo);
+
+                csvExportRows.push({
+                    isFluxoSummary: true,
+                    date: `${monthStr || ''}/${yearStr || ''}`,
+                    description: `MÊS ${monthName}/${yearStr || ''} - FLUXO (Enviado: ${this.formatCurrency(ledger.mEnviado)} | Retorno: ${this.formatCurrency(ledger.mRetorno)})`,
+                    typeLabel: 'FLUXO',
+                    signedAmount: ledger.mSaldoFluxo,
+                    runningBalance: ledger.fluxoRunBal,
+                    created_by: 'Sistema'
+                });
+
+                if (isExpanded) {
+                    const trDetails = document.createElement('tr');
+                    trDetails.style.backgroundColor = 'var(--bg-secondary)';
+                    trDetails.innerHTML = this._buildFluxoDetailHtml(ledger.events);
+                    tbody.appendChild(trDetails);
+                }
+            };
+
+            const renderTransactionsForMonth = () => {
+                filteredTxs.forEach(item => {
+                    renderedAnyRow = true;
+                    const tr = document.createElement('tr');
+                    const isEntrada = item.type === 'entrada';
+                    const typeColor = isEntrada ? 'var(--success-color)' : 'var(--error-color)';
+                    const typeLabel = isEntrada ? 'Entrada 🔼' : 'Saída 🔽';
+
+                    const dateStr = item.date ? utils.formatDate(item.date) : '-';
+                    const val = parseFloat(item.amount) || 0;
+                    const valStr = this.formatCurrency(val);
+                    const runBal = item.runningBalance ?? grandSaldoFluxo;
+                    const runColor = runBal > 0 ? 'var(--success-color)' : (runBal < 0 ? 'var(--error-color)' : 'var(--text-secondary)');
+
+                    const isFromFixed = item.recurrence_group && String(item.recurrence_group).startsWith('fixa_');
+                    const fixedTag = isFromFixed
+                        ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(99, 102, 241, 0.16); color: var(--primary-light); font-weight: 600;">🔁 Fixa</span>`
+                        : '';
+
+                    const authorMeta = item.created_by
+                        ? `<div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.15rem;">Por: ${app.escapeHtml(item.created_by)}${item.updated_by ? ` • Editado por: ${app.escapeHtml(item.updated_by)}` : ''}</div>`
+                        : '';
+
+                    tr.innerHTML = `
+                        <td style="text-align: center; white-space: nowrap;">${app.escapeHtml(dateStr)}</td>
+                        <td style="word-break: break-word;">
+                            <div>${app.escapeHtml(item.description || '-')}${fixedTag}</div>
+                            ${authorMeta}
+                        </td>
+                        <td style="text-align: center; color: ${typeColor}; font-weight: bold; white-space: nowrap;">${typeLabel}</td>
+                        <td style="text-align: right; font-weight: bold; color: ${typeColor}; white-space: nowrap;">${isEntrada ? '+' : '-'}${valStr}</td>
+                        <td style="text-align: right; font-weight: 600; color: ${runColor}; white-space: nowrap;">${runBal > 0 ? '+' : ''}${this.formatCurrency(runBal)}</td>
+                        <td style="text-align: center; white-space: nowrap;">
+                            <button class="btn btn-sm btn-secondary" style="margin-right: 0.35rem;" onclick="extrato.openEditModal('${app.escapeHtml(item.id)}')" title="Editar lançamento">✏️</button>
+                            <button class="btn btn-sm" style="background: var(--error-color); color: white;" onclick="extrato.delete('${app.escapeHtml(item.id)}')" title="Excluir lançamento">🗑️</button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+
+                    csvExportRows.push({
+                        isFluxoSummary: false,
+                        date: dateStr,
+                        description: item.description || '',
+                        typeLabel: isEntrada ? 'Entrada' : 'Saida',
+                        signedAmount: (isEntrada ? 1 : -1) * val,
+                        runningBalance: runBal,
+                        created_by: item.created_by || ''
+                    });
+                });
+            };
+
+            // Em modo mês único ou ordem crescente, o cabeçalho FLUXO do mês vem antes dos lançamentos daquele mês;
+            // em Todos os Meses também fica no topo do bloco mensal para agrupar claramente cada mês
+            renderFluxoRowForMonth();
+            renderTransactionsForMonth();
         });
 
-        this.lastRenderedRows = filteredList.map(item => ({
-            ...item,
-            runningBalance: runningMap.get(item.id) ?? saldoFluxo
-        }));
+        this.lastRenderedRows = csvExportRows;
 
-        if (filteredList.length === 0) {
+        if (!isMultiMonth && filteredTxsCount(orderedLedgers, filterType, searchVal) === 0) {
             const trEmpty = document.createElement('tr');
             const emptyMsg = this.data.length === 0
                 ? 'Nenhum lançamento avulso registrado neste mês.'
                 : 'Nenhum lançamento corresponde aos filtros selecionados.';
             trEmpty.innerHTML = `<td colspan="6" class="text-center text-muted" style="padding: 1.5rem;">${emptyMsg}</td>`;
             tbody.appendChild(trEmpty);
-            return;
+        } else if (isMultiMonth && !renderedAnyRow) {
+            const trEmpty = document.createElement('tr');
+            trEmpty.innerHTML = `<td colspan="6" class="text-center text-muted" style="padding: 1.5rem;">Nenhuma movimentação ou lançamento encontrado para os filtros selecionados.</td>`;
+            tbody.appendChild(trEmpty);
         }
 
-        filteredList.forEach(item => {
-            const tr = document.createElement('tr');
-            const isEntrada = item.type === 'entrada';
-            const typeColor = isEntrada ? 'var(--success-color)' : 'var(--error-color)';
-            const typeLabel = isEntrada ? 'Entrada 🔼' : 'Saída 🔽';
-
-            const dateStr = item.date ? utils.formatDate(item.date) : '-';
-            const val = parseFloat(item.amount) || 0;
-            const valStr = this.formatCurrency(val);
-            const runBal = runningMap.get(item.id) ?? saldoFluxo;
-            const runColor = runBal > 0 ? 'var(--success-color)' : (runBal < 0 ? 'var(--error-color)' : 'var(--text-secondary)');
-
-            const isFromFixed = item.recurrence_group && String(item.recurrence_group).startsWith('fixa_');
-            const fixedTag = isFromFixed
-                ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(99, 102, 241, 0.16); color: var(--primary-light); font-weight: 600;">🔁 Fixa</span>`
-                : '';
-
-            const authorMeta = item.created_by
-                ? `<div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.15rem;">Por: ${app.escapeHtml(item.created_by)}${item.updated_by ? ` • Editado por: ${app.escapeHtml(item.updated_by)}` : ''}</div>`
-                : '';
-
-            tr.innerHTML = `
-                <td style="text-align: center; white-space: nowrap;">${app.escapeHtml(dateStr)}</td>
-                <td style="word-break: break-word;">
-                    <div>${app.escapeHtml(item.description || '-')}${fixedTag}</div>
-                    ${authorMeta}
-                </td>
-                <td style="text-align: center; color: ${typeColor}; font-weight: bold; white-space: nowrap;">${typeLabel}</td>
-                <td style="text-align: right; font-weight: bold; color: ${typeColor}; white-space: nowrap;">${isEntrada ? '+' : '-'}${valStr}</td>
-                <td style="text-align: right; font-weight: 600; color: ${runColor}; white-space: nowrap;">${runBal > 0 ? '+' : ''}${this.formatCurrency(runBal)}</td>
-                <td style="text-align: center; white-space: nowrap;">
-                    <button class="btn btn-sm btn-secondary" style="margin-right: 0.35rem;" onclick="extrato.openEditModal('${app.escapeHtml(item.id)}')" title="Editar lançamento">✏️</button>
-                    <button class="btn btn-sm" style="background: var(--error-color); color: white;" onclick="extrato.delete('${app.escapeHtml(item.id)}')" title="Excluir lançamento">🗑️</button>
-                </td>
-            `;
-            tbody.appendChild(tr);
-        });
+        function filteredTxsCount(ledgers, fType, sVal) {
+            let n = 0;
+            ledgers.forEach(l => {
+                l.txsChrono.forEach(tx => {
+                    if (fType !== 'todos' && tx.type !== fType) return;
+                    if (sVal) {
+                        const hay = `${tx.description || ''} ${tx.created_by || ''}`.toLowerCase();
+                        if (!hay.includes(sVal)) return;
+                    }
+                    n++;
+                });
+            });
+            return n;
+        }
     },
 
     // ==========================================
@@ -907,11 +1113,13 @@ window.extrato = {
             document.getElementById('extratoNewRecurrence').value = defaultRecurrence || 'unica';
             const now = new Date();
             const todayMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-            const selectedMonth = (document.getElementById('extratoFilterMonth') && document.getElementById('extratoFilterMonth').value) || this.currentMonth || todayMonth;
-            const defaultDate = selectedMonth === todayMonth
-                ? `${todayMonth}-${String(now.getDate()).padStart(2, '0')}`
-                : `${selectedMonth}-01`;
-            document.getElementById('extratoNewDate').value = defaultDate;
+            const todayStr = `${todayMonth}-${String(now.getDate()).padStart(2, '0')}`;
+            if (this.periodMode !== 'mes') {
+                document.getElementById('extratoNewDate').value = todayStr;
+            } else {
+                const selectedMonth = (document.getElementById('extratoFilterMonth') && document.getElementById('extratoFilterMonth').value) || this.currentMonth || todayMonth;
+                document.getElementById('extratoNewDate').value = selectedMonth === todayMonth ? todayStr : `${selectedMonth}-01`;
+            }
         }
 
         this.onModalRecurrenceChange();
@@ -968,7 +1176,6 @@ window.extrato = {
                 this.editingId = null;
                 this.editingRecurrenceId = null;
 
-                // Se já estiver vencida hoje/antes, abre imediatamente a pergunta de confirmação/negativa
                 await this.load({ promptDue: Boolean(respData.is_due_now || isEditRec) });
             } else {
                 const err = await res.json();
@@ -1007,40 +1214,34 @@ window.extrato = {
     },
 
     exportCsv() {
-        const monthVal = (document.getElementById('extratoFilterMonth') && document.getElementById('extratoFilterMonth').value) || this.currentMonth || 'mes';
+        const periodTag = this.periodMode === 'todos'
+            ? 'todos_os_meses'
+            : (this.periodMode === 'este_ano'
+                ? String(new Date().getFullYear())
+                : ((document.getElementById('extratoFilterMonth') && document.getElementById('extratoFilterMonth').value) || this.currentMonth || 'mes'));
+
         const metrics = this.lastMetrics || { saldoFluxo: 0, enviadoFluxo: 0, retornoFluxo: 0, totalEntradas: 0, totalSaidas: 0, saldoFinal: 0 };
         const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
         const fmtNum = (n) => (Number(n) || 0).toFixed(2).replace('.', ',');
 
         const lines = [
-            ['Data', 'Descricao', 'Tipo', 'Valor (R$)', 'Saldo Acumulado (R$)', 'Autor'].join(';'),
-            [
-                escCsv(monthVal),
-                escCsv(`SALDO HERDADO FLUXO (Enviado: R$ ${fmtNum(metrics.enviadoFluxo)} | Retorno: R$ ${fmtNum(metrics.retornoFluxo)})`),
-                escCsv('FLUXO'),
-                fmtNum(metrics.saldoFluxo),
-                fmtNum(metrics.saldoFluxo),
-                escCsv('Sistema')
-            ].join(';')
+            ['Data / Mes', 'Descricao', 'Tipo', 'Valor (R$)', 'Saldo Acumulado (R$)', 'Autor'].join(';')
         ];
 
-        (this.lastRenderedRows || []).forEach(item => {
-            const isEntrada = item.type === 'entrada';
-            const signedVal = (isEntrada ? 1 : -1) * (parseFloat(item.amount) || 0);
-            const dateStr = item.date ? utils.formatDate(item.date) : '';
+        (this.lastRenderedRows || []).forEach(row => {
             lines.push([
-                escCsv(dateStr),
-                escCsv(item.description || ''),
-                escCsv(isEntrada ? 'Entrada' : 'Saida'),
-                fmtNum(signedVal),
-                fmtNum(item.runningBalance),
-                escCsv(item.created_by || '')
+                escCsv(row.date || ''),
+                escCsv(row.description || ''),
+                escCsv(row.typeLabel || ''),
+                fmtNum(row.signedAmount),
+                fmtNum(row.runningBalance),
+                escCsv(row.created_by || '')
             ].join(';'));
         });
 
         lines.push([
-            escCsv(monthVal),
-            escCsv(`RESUMO FINAL (Entradas: R$ ${fmtNum(metrics.totalEntradas)} | Saidas: R$ ${fmtNum(metrics.totalSaidas)})`),
+            escCsv(periodTag),
+            escCsv(`RESUMO CONSOLIDADO (Fluxo: R$ ${fmtNum(metrics.saldoFluxo)} | Entradas: R$ ${fmtNum(metrics.totalEntradas)} | Saidas: R$ ${fmtNum(metrics.totalSaidas)})`),
             escCsv('SALDO FINAL'),
             fmtNum(metrics.saldoFinal),
             fmtNum(metrics.saldoFinal),
@@ -1052,7 +1253,7 @@ window.extrato = {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `extrato_financeiro_${monthVal}.csv`;
+        a.download = `extrato_financeiro_${periodTag}.csv`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -1066,13 +1267,11 @@ window.extrato = {
 
             if (isVisible && !this._appWasVisible) {
                 this._appWasVisible = true;
-                // Verificar vencimentos de recorrências fixas logo após login / abertura do sistema
                 setTimeout(() => {
                     if (this._appWasVisible) this.checkPendingRecurrences(true);
                 }, 2600);
 
                 if (this._alertInterval) clearInterval(this._alertInterval);
-                // Re-notificar a cada 10 minutos enquanto houver recorrência vencida sem confirmar ou negar
                 this._alertInterval = setInterval(() => {
                     if (document.hidden || !this._appWasVisible) return;
                     const modalAlreadyOpen = Boolean(document.getElementById('extratoDueNotificationModal'));
@@ -1099,7 +1298,6 @@ window.extrato = {
 
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden && this._appWasVisible) {
-                // Se o usuário voltou para a aba após mais de 10 minutos e há itens pendentes, relembra
                 const elapsed = Date.now() - (this._lastPromptAt || 0);
                 if (elapsed >= 10 * 60 * 1000 && !document.getElementById('extratoDueNotificationModal')) {
                     this.checkPendingRecurrences(true);
