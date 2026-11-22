@@ -1002,6 +1002,13 @@ window.extrato = {
                         ? ` <span style="font-size: 0.72rem; padding: 0.12rem 0.45rem; border-radius: 4px; background: rgba(59, 130, 246, 0.16); color: #60a5fa; font-weight: 600;">🏦 Depósito Bancário</span>`
                         : '';
 
+                    const isSaqueTroco = isEntrada && Boolean(item.provision_id);
+                    const provAmt = parseFloat(item.provisioned_amount) || 0;
+                    const saqueDiverged = isSaqueTroco && provAmt > 0 && Math.abs(val - provAmt) >= 0.01;
+                    const saqueTrocoTag = isSaqueTroco
+                        ? ` <span style="font-size: 0.72rem; padding: 0.12rem 0.45rem; border-radius: 4px; background: rgba(168, 85, 247, 0.16); color: #c084fc; font-weight: 600;">🏦 Provisionamento</span>${saqueDiverged ? ` <span style="font-size: 0.72rem; color: var(--warning-color); font-weight: 600;">(Prov.: ${this.formatCurrency(provAmt)})</span>` : ''}`
+                        : '';
+
                     const isFromFixed = item.recurrence_group && String(item.recurrence_group).startsWith('fixa_');
                     const fixedTag = isFromFixed
                         ? ` <span style="font-size: 0.7rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: rgba(99, 102, 241, 0.16); color: var(--primary-light); font-weight: 600;">🔁 Fixa</span>`
@@ -1030,7 +1037,7 @@ window.extrato = {
                     tr.innerHTML = `
                         <td style="text-align: center; white-space: nowrap;">${app.escapeHtml(dateStr)}</td>
                         <td style="word-break: break-word;">
-                            <div>${app.escapeHtml(item.description || '-')}${bankTag}${fixedTag}</div>
+                            <div>${app.escapeHtml(item.description || '-')}${bankTag}${saqueTrocoTag}${fixedTag}</div>
                             ${authorMeta}
                         </td>
                         <td style="text-align: center; color: ${typeColor}; font-weight: bold; white-space: nowrap; font-size: 0.85rem;">${typeLabel}</td>

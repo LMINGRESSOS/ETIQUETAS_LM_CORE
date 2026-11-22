@@ -334,6 +334,16 @@ Grato pela atenção`;
                 withdrawalDow = new Date(p.withdrawal_date + 'T00:00:00').toLocaleDateString('pt-BR', { weekday: 'short' });
             }
 
+            const provVal = parseFloat(p.total_value) || 0;
+            const withdrawnVal = parseFloat(p.withdrawn_value) || 0;
+            let valueBadgeHtml = '';
+            if (p.status === 'sacado' && withdrawnVal > 0) {
+                const diverged = p.value_matched_provision === false && provVal > 0 && Math.abs(withdrawnVal - provVal) >= 0.01;
+                valueBadgeHtml = `<div style="margin-top: 0.2rem; font-size: 0.78rem; color: var(--success-color); font-weight: 600;">💰 Saque Troco: ${this.formatCurrency(withdrawnVal)}${diverged ? ` <span style="color: var(--warning-color); font-weight: 500;">(Prov.: ${this.formatCurrency(provVal)})</span>` : ''}</div>`;
+            } else if (provVal > 0) {
+                valueBadgeHtml = `<div style="margin-top: 0.2rem; font-size: 0.78rem; color: var(--text-muted);">Provisionado: <strong>${this.formatCurrency(provVal)}</strong></div>`;
+            }
+
             html += `
                 <tr id="calendario-entry-${p.id}" style="border-left: 4px solid ${statusColor};">
                     <td style="text-align: center; white-space: nowrap;">
@@ -345,6 +355,7 @@ Grato pela atenção`;
                     </td>
                     <td>
                         <strong>${app.escapeHtml(p.description || '-')}</strong>
+                        ${valueBadgeHtml}
                         ${p.notes ? `<br><small class="text-muted">${app.escapeHtml(p.notes)}</small>` : ''}
                     </td>
                     <td style="text-align: center;">
@@ -370,7 +381,7 @@ Grato pela atenção`;
         if (p.status === 'pendente') {
             html += `<button class="btn btn-info" style="padding: 0.2rem 0.5rem; font-size: 0.8rem;" onclick="calendario.updateStatus('${p.id}', 'provisionado')" title="Marcar como Provisionado">📋 Provisionar</button> `;
         } else if (p.status === 'provisionado') {
-            html += `<button class="btn btn-success" style="padding: 0.2rem 0.5rem; font-size: 0.8rem;" onclick="calendario.updateStatus('${p.id}', 'sacado')" title="Marcar como Sacado">✅ Sacar</button> `;
+            html += `<button class="btn btn-success" style="padding: 0.2rem 0.5rem; font-size: 0.8rem;" onclick="calendario.openSaqueConfirmModal('${p.id}')" title="Confirmar Saque e lançar Saque Troco">✅ Sacar</button> `;
         }
 
         // Editar
@@ -705,7 +716,398 @@ Grato pela atenção`;
         }
     },
 
+    formatNumberBr(num) {
+        const n = Number(num);
+        if (!Number.isFinite(n) || n <= 0) return '';
+        return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    },
+
+    parseAmountValue(str) {
+        if (str === null || str === undefined) return NaN;
+        const raw = String(str).trim();
+        if (!raw) return NaN;
+        const cleaned = raw.replace(/[^\d.,]/g, '');
+        if (!cleaned) return NaN;
+        if (cleaned.includes(',')) {
+            return parseFloat(cleaned.replace(/\./g, '').replace(',', '.'));
+        }
+        return parseFloat(cleaned.replace(/\./g, ''));
+    },
+
+    formatAmountInput(el) {
+        if (!el) return;
+        const prevVal = el.value;
+        const cursor = el.selectionStart != null ? el.selectionStart : prevVal.length;
+
+        let sigBeforeCursor = 0;
+        for (let i = 0; i < cursor; i++) {
+            if (/[\d,]/.test(prevVal[i])) sigBeforeCursor++;
+        }
+
+        const raw = prevVal.replace(/[^\d,]/g, '');
+        const commaIdx = raw.indexOf(',');
+        let intPart = commaIdx >= 0 ? raw.slice(0, commaIdx) : raw;
+        const decPart = commaIdx >= 0 ? raw.slice(commaIdx + 1).replace(/,/g, '').slice(0, 2) : null;
+
+        intPart = intPart.replace(/^0+(?=\d)/, '');
+        if (intPart === '' && decPart !== null) {
+            intPart = '0';
+        }
+
+        const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        const nextVal = decPart !== null ? `${formattedInt},${decPart}` : formattedInt;
+
+        el.value = nextVal;
+
+        if (typeof el.setSelectionRange === 'function') {
+            let newPos = 0;
+            let seenSig = 0;
+            while (newPos < nextVal.length && seenSig < sigBeforeCursor) {
+                if (/[\d,]/.test(nextVal[newPos])) seenSig++;
+                newPos++;
+            }
+            el.setSelectionRange(newPos, newPos);
+        }
+    },
+
+    finalizeAmountInput(el) {
+        if (!el || !el.value.trim()) return;
+        const parsed = this.parseAmountValue(el.value);
+        if (Number.isFinite(parsed) && parsed > 0) {
+            el.value = this.formatNumberBr(parsed);
+        }
+    },
+
+    openSaqueConfirmModal(id) {
+        const p = (this.data || []).find(d => String(d.id) === String(id))
+            || (this._alertProvisionsMap && this._alertProvisionsMap[id]);
+        if (!p) {
+            utils.showToast('Provisão não encontrada', 'error');
+            return;
+        }
+
+        const existing = document.getElementById('calendarioSaqueConfirmModal');
+        if (existing) existing.remove();
+
+        const provVal = Math.round((parseFloat(p.total_value) || 0) * 100) / 100;
+        this._saqueConfirmTarget = p;
+        this._saqueDoneChoice = null;
+        this._saqueMatchChoice = provVal > 0 ? null : 'no';
+
+        const todayStr = this._localDateStr(new Date());
+        const defaultDate = (p.withdrawal_date && /^\d{4}-\d{2}-\d{2}$/.test(p.withdrawal_date))
+            ? p.withdrawal_date
+            : todayStr;
+        const dateProvStr = p.date ? this.formatDate(p.date) : '-';
+        const dateSaqueStr = p.withdrawal_date ? this.formatDate(p.withdrawal_date) : 'Não definida';
+        const inputStyle = 'width: 100%; padding: 0.72rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-primary);';
+
+        const step2MatchQuestionHtml = provVal > 0
+            ? `
+                <div style="margin-bottom: 1rem;">
+                    <label style="display: block; font-weight: 700; color: var(--text-primary); margin-bottom: 0.5rem;">
+                        2. O valor sacado condiz com o provisionado (${this.formatCurrency(provVal)})?
+                    </label>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem;">
+                        <button type="button" id="calSaqueBtnMatchYes" onclick="calendario.selectSaqueMatch('yes')" style="padding: 0.7rem 0.75rem; border-radius: 8px; border: 2px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-weight: 600; font-size: 0.88rem; transition: all 0.15s;">
+                            ✅ Sim, condiz<br><small style="font-weight: 500; opacity: 0.85;">${this.formatCurrency(provVal)}</small>
+                        </button>
+                        <button type="button" id="calSaqueBtnMatchNo" onclick="calendario.selectSaqueMatch('no')" style="padding: 0.7rem 0.75rem; border-radius: 8px; border: 2px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-weight: 600; font-size: 0.88rem; transition: all 0.15s;">
+                            ✏️ Não, valor diferente<br><small style="font-weight: 500; opacity: 0.85;">Informar valor sacado</small>
+                        </button>
+                    </div>
+                </div>
+            `
+            : `
+                <div style="margin-bottom: 0.9rem; padding: 0.7rem 0.85rem; border-radius: 8px; background: rgba(245, 158, 11, 0.12); border: 1px solid var(--warning-color); color: var(--warning-color); font-size: 0.84rem; line-height: 1.4;">
+                    ⚠️ Esta provisão está com valor provisionado de <strong>R$ 0,00</strong> (sem itens detalhados). Informe abaixo o valor efetivamente sacado para lançar o <strong>Saque Troco</strong>:
+                </div>
+            `;
+
+        const modalHtml = `
+            <div id="calendarioSaqueConfirmModal" class="modal active" style="display: flex; position: fixed; z-index: 1050; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.68); justify-content: center; align-items: center;">
+                <div class="modal-content card" style="width: 500px; max-width: 94%; background: var(--bg-card); padding: 1.75rem; border-radius: 12px; border: 1px solid var(--border-color); position: relative;">
+                    <span class="close" onclick="calendario.closeSaqueConfirmModal()" style="position: absolute; right: 16px; top: 10px; font-size: 24px; cursor: pointer; color: var(--text-muted);">&times;</span>
+                    <h3 style="margin-top: 0; margin-bottom: 1rem; color: var(--text-primary); display: flex; align-items: center; gap: 0.5rem;">
+                        🏦 Confirmar Saque do Provisionamento
+                    </h3>
+
+                    <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-left: 4px solid #9b59b6; border-radius: 8px; padding: 0.85rem 1rem; margin-bottom: 1.15rem; font-size: 0.88rem;">
+                        <div style="display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                            <span>📋 Provisionamento: <strong>${app.escapeHtml(dateProvStr)}</strong></span>
+                            <span>🏦 Saque Previsto: <strong>${app.escapeHtml(dateSaqueStr)}</strong></span>
+                        </div>
+                        ${p.description ? `<div style="margin-top: 0.35rem; color: var(--text-secondary);">Descrição: <strong>${app.escapeHtml(p.description)}</strong></div>` : ''}
+                        <div style="margin-top: 0.45rem; font-size: 0.96rem;">
+                            Valor Provisionado: <strong style="color: var(--primary); font-size: 1.05rem;">${this.formatCurrency(provVal)}</strong>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 1rem;">
+                        <label style="display: block; font-weight: 700; color: var(--text-primary); margin-bottom: 0.5rem;">
+                            1. O saque foi realizado?
+                        </label>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem;">
+                            <button type="button" id="calSaqueBtnDoneYes" onclick="calendario.selectSaqueDone('yes')" style="padding: 0.7rem 0.75rem; border-radius: 8px; border: 2px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-weight: 600; font-size: 0.88rem; transition: all 0.15s;">
+                                ✅ Sim, foi realizado
+                            </button>
+                            <button type="button" id="calSaqueBtnDoneNo" onclick="calendario.selectSaqueDone('no')" style="padding: 0.7rem 0.75rem; border-radius: 8px; border: 2px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-weight: 600; font-size: 0.88rem; transition: all 0.15s;">
+                                ❌ Não foi realizado
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="calSaqueDeniedNote" style="display: none; margin-bottom: 1rem; padding: 0.75rem 0.9rem; border-radius: 8px; background: rgba(239, 68, 68, 0.12); border: 1px solid var(--error-color); color: var(--text-primary); font-size: 0.85rem;">
+                        A provisão permanecerá aguardando saque e <strong>nenhuma entrada</strong> será lançada no Extrato Financeiro.
+                    </div>
+
+                    <div id="calSaqueStep2Container" style="display: none;">
+                        ${step2MatchQuestionHtml}
+
+                        <div id="calSaqueCustomValueGroup" style="display: ${provVal > 0 ? 'none' : 'block'}; margin-bottom: 1rem;">
+                            <label style="display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-weight: 600;">Valor Efetivamente Sacado (R$)</label>
+                            <input type="text" inputmode="decimal" id="calSaqueCustomAmount" placeholder="0,00" autocomplete="off" oninput="calendario.formatAmountInput(this); calendario.updateSaquePreview()" onblur="calendario.finalizeAmountInput(this); calendario.updateSaquePreview()" style="${inputStyle}">
+                        </div>
+
+                        <div style="margin-bottom: 1rem;">
+                            <label style="display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-weight: 600;">Data do Saque (Entrada no Extrato)</label>
+                            <input type="date" id="calSaqueActualDate" value="${app.escapeHtml(defaultDate)}" onchange="calendario.updateSaquePreview()" style="${inputStyle}">
+                        </div>
+
+                        <div id="calSaquePreviewBanner" style="display: none; margin-bottom: 1.15rem; padding: 0.75rem 0.9rem; border-radius: 8px; background: rgba(16, 185, 129, 0.12); border: 1px solid var(--success-color); font-size: 0.85rem; line-height: 1.45; color: var(--text-primary);"></div>
+                    </div>
+
+                    <div style="display: flex; gap: 0.65rem; justify-content: flex-end; margin-top: 1.2rem;">
+                        <button type="button" class="btn btn-secondary" onclick="calendario.closeSaqueConfirmModal()">Cancelar</button>
+                        <button type="button" id="calSaqueSubmitBtn" class="btn btn-primary" disabled onclick="calendario.submitSaqueConfirm()">Confirmar</button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+    },
+
+    closeSaqueConfirmModal() {
+        const modal = document.getElementById('calendarioSaqueConfirmModal');
+        if (modal) modal.remove();
+        this._saqueConfirmTarget = null;
+        this._saqueDoneChoice = null;
+        this._saqueMatchChoice = null;
+    },
+
+    selectSaqueDone(choice) {
+        this._saqueDoneChoice = choice;
+        const btnYes = document.getElementById('calSaqueBtnDoneYes');
+        const btnNo = document.getElementById('calSaqueBtnDoneNo');
+        const step2 = document.getElementById('calSaqueStep2Container');
+        const deniedNote = document.getElementById('calSaqueDeniedNote');
+
+        if (btnYes) {
+            btnYes.style.borderColor = choice === 'yes' ? 'var(--success-color)' : 'var(--border-color)';
+            btnYes.style.background = choice === 'yes' ? 'rgba(16, 185, 129, 0.16)' : 'var(--bg-secondary)';
+        }
+        if (btnNo) {
+            btnNo.style.borderColor = choice === 'no' ? 'var(--error-color)' : 'var(--border-color)';
+            btnNo.style.background = choice === 'no' ? 'rgba(239, 68, 68, 0.16)' : 'var(--bg-secondary)';
+        }
+
+        if (choice === 'yes') {
+            if (deniedNote) deniedNote.style.display = 'none';
+            if (step2) step2.style.display = 'block';
+            const p = this._saqueConfirmTarget;
+            const provVal = p ? (parseFloat(p.total_value) || 0) : 0;
+            if (provVal <= 0) {
+                const inp = document.getElementById('calSaqueCustomAmount');
+                if (inp) setTimeout(() => inp.focus(), 40);
+            }
+        } else {
+            if (step2) step2.style.display = 'none';
+            if (deniedNote) deniedNote.style.display = 'block';
+        }
+
+        this.updateSaquePreview();
+    },
+
+    selectSaqueMatch(choice) {
+        this._saqueMatchChoice = choice;
+        const btnYes = document.getElementById('calSaqueBtnMatchYes');
+        const btnNo = document.getElementById('calSaqueBtnMatchNo');
+        const customGroup = document.getElementById('calSaqueCustomValueGroup');
+        const customInput = document.getElementById('calSaqueCustomAmount');
+
+        if (btnYes) {
+            btnYes.style.borderColor = choice === 'yes' ? 'var(--success-color)' : 'var(--border-color)';
+            btnYes.style.background = choice === 'yes' ? 'rgba(16, 185, 129, 0.16)' : 'var(--bg-secondary)';
+        }
+        if (btnNo) {
+            btnNo.style.borderColor = choice === 'no' ? 'var(--warning-color)' : 'var(--border-color)';
+            btnNo.style.background = choice === 'no' ? 'rgba(245, 158, 11, 0.16)' : 'var(--bg-secondary)';
+        }
+
+        if (customGroup) {
+            customGroup.style.display = choice === 'no' ? 'block' : 'none';
+        }
+        if (choice === 'no' && customInput) {
+            if (!customInput.value && this._saqueConfirmTarget && (parseFloat(this._saqueConfirmTarget.total_value) || 0) > 0) {
+                customInput.value = this.formatNumberBr(parseFloat(this._saqueConfirmTarget.total_value));
+            }
+            setTimeout(() => {
+                customInput.focus();
+                if (typeof customInput.select === 'function') customInput.select();
+            }, 40);
+        }
+
+        this.updateSaquePreview();
+    },
+
+    updateSaquePreview() {
+        const submitBtn = document.getElementById('calSaqueSubmitBtn');
+        const preview = document.getElementById('calSaquePreviewBanner');
+        const p = this._saqueConfirmTarget;
+        if (!submitBtn || !p) return;
+
+        if (this._saqueDoneChoice === 'no') {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Manter Aguardando Saque';
+            submitBtn.style.background = 'var(--bg-tertiary)';
+            submitBtn.style.color = 'var(--text-primary)';
+            if (preview) preview.style.display = 'none';
+            return;
+        }
+
+        submitBtn.style.background = '';
+        submitBtn.style.color = '';
+
+        if (this._saqueDoneChoice !== 'yes') {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Confirmar';
+            if (preview) preview.style.display = 'none';
+            return;
+        }
+
+        const provVal = Math.round((parseFloat(p.total_value) || 0) * 100) / 100;
+        const dateVal = document.getElementById('calSaqueActualDate') ? document.getElementById('calSaqueActualDate').value : '';
+        let finalAmount = NaN;
+
+        if (this._saqueMatchChoice === 'yes' && provVal > 0) {
+            finalAmount = provVal;
+        } else if (this._saqueMatchChoice === 'no') {
+            const customVal = document.getElementById('calSaqueCustomAmount') ? document.getElementById('calSaqueCustomAmount').value : '';
+            finalAmount = this.parseAmountValue(customVal);
+        }
+
+        const isValid = Boolean(dateVal && Number.isFinite(finalAmount) && finalAmount > 0);
+        submitBtn.disabled = !isValid;
+        submitBtn.textContent = '✅ Confirmar Saque e Lançar Entrada';
+
+        if (preview) {
+            if (!isValid) {
+                preview.style.display = 'none';
+            } else {
+                const descLabel = p.description ? `Saque Troco - ${p.description}` : 'Saque Troco';
+                const diff = Math.round((finalAmount - provVal) * 100) / 100;
+                const diffHtml = (provVal > 0 && Math.abs(diff) >= 0.01)
+                    ? `<div style="margin-top: 0.25rem; color: var(--warning-color); font-weight: 600;">⚠️ Diferença vs. provisionado: ${diff > 0 ? '+' : ''}${this.formatCurrency(diff)}</div>`
+                    : '';
+                preview.style.display = 'block';
+                preview.innerHTML = `
+                    📈 Será lançada automaticamente uma <strong>Entrada</strong> no Extrato Financeiro como <strong>"${app.escapeHtml(descLabel)}"</strong> em <strong>${app.escapeHtml(this.formatDate(dateVal))}</strong> no valor de <strong style="color: var(--success-color);">${this.formatCurrency(finalAmount)}</strong>.
+                    ${diffHtml}
+                `;
+            }
+        }
+    },
+
+    async submitSaqueConfirm() {
+        if (this._submittingSaque) return;
+        const p = this._saqueConfirmTarget;
+        if (!p) return;
+
+        if (this._saqueDoneChoice === 'no') {
+            this.closeSaqueConfirmModal();
+            utils.showToast('Saque não realizado — nenhuma entrada foi lançada no Extrato Financeiro.', 'info');
+            return;
+        }
+
+        const provVal = Math.round((parseFloat(p.total_value) || 0) * 100) / 100;
+        const dateVal = document.getElementById('calSaqueActualDate') ? document.getElementById('calSaqueActualDate').value : '';
+        const matchesProvisioned = this._saqueMatchChoice === 'yes' && provVal > 0;
+        const amountVal = matchesProvisioned
+            ? provVal
+            : this.parseAmountValue(document.getElementById('calSaqueCustomAmount') ? document.getElementById('calSaqueCustomAmount').value : '');
+
+        if (!dateVal || !Number.isFinite(amountVal) || amountVal <= 0) {
+            utils.showToast('Informe uma data válida e um valor sacado maior que zero.', 'error');
+            return;
+        }
+
+        const submitBtn = document.getElementById('calSaqueSubmitBtn');
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Lançando Saque Troco...';
+        }
+
+        this._submittingSaque = true;
+        try {
+            const response = await app.apiRequest(`/api/calendario/${p.id}/status`, {
+                method: 'PUT',
+                body: JSON.stringify({
+                    status: 'sacado',
+                    withdrawal_confirmed: true,
+                    matches_provisioned: matchesProvisioned,
+                    withdrawn_amount: amountVal,
+                    withdrawal_date: dateVal
+                })
+            });
+
+            if (response.ok) {
+                this.closeSaqueConfirmModal();
+                const alertModal = document.getElementById('calendarioAlertModal');
+                if (alertModal) alertModal.classList.remove('active');
+
+                if (typeof app.clearApiCache === 'function') app.clearApiCache();
+                utils.showToast(`Saque confirmado! Entrada "Saque Troco" (${this.formatCurrency(amountVal)}) lançada no Extrato Financeiro.`, 'success');
+
+                await this.loadData();
+                if (typeof extrato !== 'undefined' && extrato.initialized) {
+                    const extView = document.getElementById('extratoFinanceiroView');
+                    if (extView && !extView.classList.contains('hidden')) {
+                        extrato.load({ promptDue: false });
+                    }
+                }
+            } else {
+                const err = await response.json();
+                utils.showToast(err.error || 'Erro ao confirmar saque', 'error');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '✅ Confirmar Saque e Lançar Entrada';
+                }
+            }
+        } catch (error) {
+            console.error('Erro ao confirmar saque:', error);
+            utils.showToast('Erro de conexão ao confirmar saque', 'error');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '✅ Confirmar Saque e Lançar Entrada';
+            }
+        } finally {
+            this._submittingSaque = false;
+        }
+    },
+
     async updateStatus(id, newStatus) {
+        if (newStatus === 'sacado') {
+            this.openSaqueConfirmModal(id);
+            return;
+        }
+
+        const entry = (this.data || []).find(d => String(d.id) === String(id));
+        if (entry && entry.status === 'sacado' && newStatus !== 'sacado') {
+            const ok = confirm('Deseja voltar o status de Sacado? A entrada "Saque Troco" vinculada no Extrato Financeiro também será estornada/removida.');
+            if (!ok) return;
+        }
+
         try {
             const response = await app.apiRequest(`/api/calendario/${id}/status`, {
                 method: 'PUT',
@@ -713,9 +1115,16 @@ Grato pela atenção`;
             });
 
             if (response.ok) {
+                if (typeof app.clearApiCache === 'function') app.clearApiCache();
                 const statusLabels = { pendente: 'Pendente', provisionado: 'Provisionado', sacado: 'Sacado' };
                 utils.showToast(`Status atualizado para ${statusLabels[newStatus]}`, 'success');
                 this.loadData();
+                if (typeof extrato !== 'undefined' && extrato.initialized) {
+                    const extView = document.getElementById('extratoFinanceiroView');
+                    if (extView && !extView.classList.contains('hidden')) {
+                        extrato.load({ promptDue: false });
+                    }
+                }
             } else {
                 const err = await response.json();
                 utils.showToast(err.error || 'Erro ao atualizar status', 'error');
@@ -1202,8 +1611,10 @@ Grato pela atenção`;
 
             // Filtrar apenas provisões que não estão concluídas (sacado)
             const alerts = [];
+            this._alertProvisionsMap = {};
 
             allData.forEach(p => {
+                this._alertProvisionsMap[p.id] = p;
                 if (p.status === 'sacado') return;
 
                 // Alerta de provisionamento (pendentes: atrasados + próximos 7 dias)
@@ -1262,13 +1673,18 @@ Grato pela atenção`;
             else if (a.daysLeft === 1) daysText = '<strong style="color: var(--error-color);">AMANHÃ!</strong>';
             else daysText = `em <strong>${a.daysLeft} dias</strong>`;
 
+            const quickActionBtn = a.type === 'saque'
+                ? `<button type="button" class="btn btn-success btn-sm" style="padding: 0.25rem 0.6rem; font-size: 0.78rem; white-space: nowrap;" onclick="calendario.openSaqueConfirmModal('${a.id}')">✅ Confirmar Saque</button>`
+                : '';
+
             html += `
                 <div style="padding: 0.75rem; margin-bottom: 0.5rem; border-left: 4px solid ${color}; border-radius: 6px; background: var(--bg-surface); ${urgentStyle}">
-                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
                         <div>
                             <span style="font-size: 1.1rem;">${icon}</span>
                             <strong style="color: ${color};">${typeLabel}</strong> — ${a.date} (${daysText})
                         </div>
+                        ${quickActionBtn}
                     </div>
                     ${a.description ? `<div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">${app.escapeHtml(a.description)}</div>` : ''}
                 </div>

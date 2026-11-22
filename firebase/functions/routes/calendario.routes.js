@@ -39,6 +39,11 @@ function calcTotalValue(items) {
     }, 0);
 }
 
+function getTodayBrtStr() {
+    const brt = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    return brt.toISOString().slice(0, 10);
+}
+
 // GET /api/calendario - Listar provisões com filtros
 router.get('/', async (req, res) => {
     try {
@@ -180,12 +185,18 @@ router.put('/:id', async (req, res) => {
     }
 });
 
-// PUT /api/calendario/:id/status - Atualizar status
+// PUT /api/calendario/:id/status - Atualizar status (ao confirmar saque, lança Entrada "Saque Troco" no Extrato Financeiro)
 router.put('/:id/status', async (req, res) => {
     try {
         const db = dbInstance.db;
         const { id } = req.params;
-        const { status } = req.body;
+        const {
+            status,
+            withdrawal_confirmed,
+            matches_provisioned,
+            withdrawn_amount,
+            withdrawal_date
+        } = req.body;
 
         const validStatuses = ['pendente', 'provisionado', 'sacado'];
         if (!validStatuses.includes(status)) {
@@ -198,19 +209,161 @@ router.put('/:id/status', async (req, res) => {
             return res.status(404).json({ error: 'Provisão não encontrada' });
         }
 
+        const currentData = doc.data();
+        const nowIso = new Date().toISOString();
+        const username = (req.user && req.user.username) || 'sistema';
+
         const updateData = {
             status,
-            updated_at: new Date().toISOString()
+            updated_at: nowIso
         };
 
+        let extratoTxId = currentData.extrato_tx_id || null;
+        let removedExtratoTxId = null;
+
         if (status === 'provisionado') {
-            updateData.provisioned_at = new Date().toISOString();
-        } else if (status === 'sacado') {
-            updateData.withdrawn_at = new Date().toISOString();
+            updateData.provisioned_at = nowIso;
+        }
+
+        // Se estava "sacado" e voltou para "provisionado" ou "pendente", estornar/remover a entrada vinculada no Extrato Financeiro
+        if (currentData.status === 'sacado' && status !== 'sacado') {
+            let linkedRows = [];
+            try {
+                linkedRows = await dbInstance.all('SELECT * FROM extrato_financeiro WHERE provision_id = ?', [id]);
+            } catch (e) {
+                linkedRows = [];
+            }
+            if ((!linkedRows || linkedRows.length === 0) && currentData.extrato_tx_id != null) {
+                const byId = await dbInstance.get('SELECT * FROM extrato_financeiro WHERE id = ?', [currentData.extrato_tx_id]).catch(() => null);
+                if (byId) linkedRows = [byId];
+            }
+            for (const row of (linkedRows || [])) {
+                await dbInstance.run('DELETE FROM extrato_financeiro WHERE id = ?', [row.id]);
+                removedExtratoTxId = row.id;
+            }
+            updateData.withdrawn_at = null;
+            updateData.withdrawn_by = null;
+            updateData.withdrawn_value = null;
+            updateData.value_matched_provision = null;
+            updateData.extrato_tx_id = null;
+            extratoTxId = null;
+        }
+
+        if (status === 'sacado') {
+            if (withdrawal_confirmed === false) {
+                return res.status(400).json({ error: 'Confirmação de saque recusada pelo usuário.' });
+            }
+
+            let parsedItems = currentData.items;
+            if (typeof parsedItems === 'string') {
+                try { parsedItems = JSON.parse(parsedItems); } catch (e) { parsedItems = []; }
+            }
+            const provisionedValue = Math.round(((typeof currentData.total_value === 'number' && currentData.total_value > 0)
+                ? currentData.total_value
+                : calcTotalValue(parsedItems)) * 100) / 100;
+
+            let finalAmount = NaN;
+            if (withdrawn_amount !== undefined && withdrawn_amount !== null && String(withdrawn_amount).trim() !== '') {
+                finalAmount = Math.round((parseFloat(withdrawn_amount) || 0) * 100) / 100;
+            } else if (matches_provisioned && provisionedValue > 0) {
+                finalAmount = provisionedValue;
+            }
+
+            if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+                return res.status(400).json({
+                    error: 'Informe um valor sacado maior que zero para lançar a entrada de Saque Troco no Extrato Financeiro.'
+                });
+            }
+
+            const candidateDate = (typeof withdrawal_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(withdrawal_date.trim()))
+                ? withdrawal_date.trim()
+                : ((typeof currentData.withdrawal_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(currentData.withdrawal_date.trim()))
+                    ? currentData.withdrawal_date.trim()
+                    : getTodayBrtStr());
+
+            const provDesc = String(currentData.description || '').trim();
+            const txDescription = provDesc ? `Saque Troco - ${provDesc}` : 'Saque Troco';
+            const didMatch = provisionedValue > 0
+                ? Math.abs(finalAmount - provisionedValue) < 0.005
+                : Boolean(matches_provisioned);
+
+            // Evitar duplicidade caso já exista lançamento vinculado a esta provisão
+            let existingTx = null;
+            try {
+                const byProv = await dbInstance.all('SELECT * FROM extrato_financeiro WHERE provision_id = ?', [id]);
+                if (Array.isArray(byProv) && byProv.length > 0) existingTx = byProv[0];
+            } catch (e) {
+                existingTx = null;
+            }
+            if (!existingTx && currentData.extrato_tx_id != null) {
+                existingTx = await dbInstance.get('SELECT * FROM extrato_financeiro WHERE id = ?', [currentData.extrato_tx_id]).catch(() => null);
+            }
+
+            if (existingTx) {
+                await dbInstance.run(
+                    'UPDATE extrato_financeiro SET type = ?, amount = ?, description = ?, date = ?, status = ?, is_bank_deposit = ?, provisioned_amount = ?, value_matched_provision = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+                    ['entrada', finalAmount, txDescription, candidateDate, 'confirmado', 0, provisionedValue, didMatch ? 1 : 0, username, nowIso, existingTx.id]
+                );
+                extratoTxId = existingTx.id;
+            } else {
+                const ins = await dbInstance.run(
+                    'INSERT INTO extrato_financeiro (type, amount, description, date, status, is_bank_deposit, provision_id, provisioned_amount, value_matched_provision, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    ['entrada', finalAmount, txDescription, candidateDate, 'confirmado', 0, id, provisionedValue, didMatch ? 1 : 0, username, nowIso]
+                );
+                extratoTxId = ins.id;
+            }
+
+            updateData.withdrawn_at = nowIso;
+            updateData.withdrawn_by = username;
+            updateData.withdrawn_value = finalAmount;
+            updateData.value_matched_provision = didMatch;
+            updateData.withdrawal_date = candidateDate;
+            updateData.extrato_tx_id = extratoTxId;
+
+            if (req.user && req.user.id) {
+                await dbInstance.run(
+                    'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                    [
+                        req.user.id,
+                        'confirm_saque',
+                        'calendario_provisao',
+                        id,
+                        JSON.stringify({
+                            withdrawal_date: candidateDate,
+                            provisioned_value: provisionedValue,
+                            withdrawn_value: finalAmount,
+                            value_matched_provision: didMatch,
+                            extrato_tx_id: extratoTxId,
+                            extrato_description: txDescription
+                        })
+                    ]
+                ).catch(err => console.error('Erro ao gravar audit_log de saque troco:', err));
+            }
+        } else if (removedExtratoTxId != null && req.user && req.user.id) {
+            await dbInstance.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                [
+                    req.user.id,
+                    'revert_saque',
+                    'calendario_provisao',
+                    id,
+                    JSON.stringify({
+                        previous_status: currentData.status,
+                        new_status: status,
+                        removed_extrato_tx_id: removedExtratoTxId
+                    })
+                ]
+            ).catch(err => console.error('Erro ao gravar audit_log de estorno de saque:', err));
         }
 
         await docRef.update(updateData);
-        res.json({ id, ...doc.data(), ...updateData });
+        res.json({
+            id,
+            ...currentData,
+            ...updateData,
+            extrato_tx_id: extratoTxId,
+            removed_extrato_tx_id: removedExtratoTxId
+        });
     } catch (error) {
         console.error('Erro ao atualizar status:', error);
         res.status(500).json({ error: 'Erro ao atualizar status' });
