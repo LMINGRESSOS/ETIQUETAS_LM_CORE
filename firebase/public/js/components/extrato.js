@@ -107,35 +107,16 @@ window.extrato = {
         const dateTypeEl = document.getElementById('extratoFluxoDateType');
         const dateType = (dateTypeEl && dateTypeEl.value) ? dateTypeEl.value : 'evento';
 
-        let fluxoUrl = '';
-        let extratoUrl = '';
-
-        if (this.periodMode === 'todos') {
-            fluxoUrl = `/api/fluxo?date_type=${encodeURIComponent(dateType)}`;
-            extratoUrl = '/api/extrato';
-        } else if (this.periodMode === 'este_ano') {
-            const year = new Date().getFullYear();
-            const startDate = `${year}-01-01`;
-            const endDate = `${year}-12-31`;
-            fluxoUrl = `/api/fluxo?start_date=${startDate}&end_date=${endDate}&date_type=${encodeURIComponent(dateType)}`;
-            extratoUrl = `/api/extrato?start_date=${startDate}&end_date=${endDate}`;
-        } else {
+        if (this.periodMode === 'mes') {
             const monthEl = document.getElementById('extratoFilterMonth');
             const monthVal = (monthEl && monthEl.value) || this.currentMonth;
             if (!monthVal) return;
-
             this.currentMonth = monthVal;
-            const [yearStr, monthStr] = monthVal.split('-');
-            const year = parseInt(yearStr, 10);
-            const month = parseInt(monthStr, 10);
-            const paddedMonth = String(month).padStart(2, '0');
-            const lastDay = String(new Date(year, month, 0).getDate()).padStart(2, '0');
-            const startDate = `${year}-${paddedMonth}-01`;
-            const endDate = `${year}-${paddedMonth}-${lastDay}`;
-
-            fluxoUrl = `/api/fluxo?start_date=${startDate}&end_date=${endDate}&date_type=${encodeURIComponent(dateType)}`;
-            extratoUrl = `/api/extrato?start_date=${startDate}&end_date=${endDate}`;
         }
+
+        // Sempre buscar todo o histórico de Fluxo e Extrato para herdar com precisão o saldo acumulado dos meses anteriores
+        const fluxoUrl = `/api/fluxo?date_type=${encodeURIComponent(dateType)}`;
+        const extratoUrl = '/api/extrato';
 
         const seq = ++this._loadSeq;
         const tbody = document.getElementById('extratoTableBody');
@@ -210,7 +191,7 @@ window.extrato = {
         if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw.slice(0, 7);
         const d = new Date(raw);
         if (!isNaN(d.getTime())) {
-            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+            return new Date(d.getTime() - 3 * 60 * 60 * 1000).toISOString().slice(0, 7);
         }
         return String(raw).slice(0, 7) || 'sem-data';
     },
@@ -512,7 +493,7 @@ window.extrato = {
 
                     <div id="extratoConfirmCustomGroup" style="display: none; margin-bottom: 1rem;">
                         <label style="display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-weight: 600;">Valor Efetivamente ${isSaida ? 'Retirado' : 'Recebido'} (R$)</label>
-                        <input type="text" inputmode="decimal" id="extratoConfirmCustomAmount" placeholder="0,00" autocomplete="off" oninput="extrato.formatAmountInput(this); extrato.updateValueConfirmPreview()" onblur="extrato.finalizeAmountInput(this); extrato.updateValueConfirmPreview()" style="${inputStyle}">
+                        <input type="text" inputmode="decimal" id="extratoConfirmCustomAmount" placeholder="0,00" autocomplete="off" onfocus="extrato.focusAmountInput(this)" oninput="event.stopPropagation(); extrato.formatAmountInput(this, event); extrato.updateValueConfirmPreview()" onblur="extrato.finalizeAmountInput(this); extrato.updateValueConfirmPreview()" style="${inputStyle}">
                         ${updateBaseCheckboxHtml}
                     </div>
 
@@ -920,6 +901,17 @@ window.extrato = {
             return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
         })();
 
+        let visibleStartMonth = null;
+        let visibleEndMonth = null;
+        if (this.periodMode === 'este_ano') {
+            const yr = String(new Date().getFullYear());
+            visibleStartMonth = `${yr}-01`;
+            visibleEndMonth = `${yr}-12`;
+        } else if (this.periodMode === 'mes' && singleMonthVal) {
+            visibleStartMonth = singleMonthVal;
+            visibleEndMonth = singleMonthVal;
+        }
+
         const fluxoByMonth = new Map();
         const txByMonth = new Map();
         const monthSet = new Set();
@@ -929,8 +921,8 @@ window.extrato = {
         }
 
         (this.fluxoData || []).forEach(ev => {
-            const mKey = isMultiMonth ? this._getFluxoMonthKey(ev) : singleMonthVal;
-            if (!mKey) return;
+            const mKey = this._getFluxoMonthKey(ev);
+            if (!mKey || mKey === 'sem-data') return;
             monthSet.add(mKey);
             if (!fluxoByMonth.has(mKey)) fluxoByMonth.set(mKey, []);
             fluxoByMonth.get(mKey).push(ev);
@@ -938,7 +930,7 @@ window.extrato = {
 
         (this.data || []).forEach(tx => {
             if (tx.status === 'negado') return;
-            const mKey = isMultiMonth ? (String(tx.date || '').slice(0, 7) || 'sem-data') : singleMonthVal;
+            const mKey = String(tx.date || '').slice(0, 7);
             if (!mKey) return;
             monthSet.add(mKey);
             if (!txByMonth.has(mKey)) txByMonth.set(mKey, []);
@@ -948,6 +940,10 @@ window.extrato = {
         const chronologicalMonths = Array.from(monthSet).sort((a, b) => a.localeCompare(b));
 
         let runningBalance = 0;
+        let saldoAnterior = 0;
+        let hasPriorHistory = false;
+        let lastPriorMonthKey = '';
+
         let grandSaldoFluxo = 0;
         let grandEnviadoFluxo = 0;
         let grandRetornoFluxo = 0;
@@ -962,7 +958,11 @@ window.extrato = {
 
         const monthLedgers = [];
 
-        chronologicalMonths.forEach(mKey => {
+        for (const mKey of chronologicalMonths) {
+            if (visibleEndMonth && mKey > visibleEndMonth) {
+                break;
+            }
+
             const events = fluxoByMonth.get(mKey) || [];
             let mSaldoFluxo = 0;
             let mEnviado = 0;
@@ -989,16 +989,6 @@ window.extrato = {
             mEnviado = Math.round(mEnviado * 100) / 100;
             mRetorno = Math.round(mRetorno * 100) / 100;
 
-            grandSaldoFluxo += mSaldoFluxo;
-            grandEnviadoFluxo += mEnviado;
-            grandRetornoFluxo += mRetorno;
-            grandFinalizedCount += mFinalized;
-            grandAguardandoCount += mAguardando;
-            grandSemMontagemCount += mSemMontagem;
-
-            runningBalance = Math.round((runningBalance + mSaldoFluxo) * 100) / 100;
-            const fluxoRunBal = runningBalance;
-
             const txsChrono = [...(txByMonth.get(mKey) || [])].sort((a, b) => {
                 const da = String(a.date || '');
                 const dbStr = String(b.date || '');
@@ -1008,6 +998,38 @@ window.extrato = {
                 if (ca !== cb) return ca.localeCompare(cb);
                 return String(a.id || '').localeCompare(String(b.id || ''));
             });
+
+            // Meses anteriores ao período selecionado: acumulam no Saldo Anterior herdado
+            if (visibleStartMonth && mKey < visibleStartMonth) {
+                runningBalance = Math.round((runningBalance + mSaldoFluxo) * 100) / 100;
+                txsChrono.forEach(tx => {
+                    if (tx.status === 'pendente') return;
+                    const val = Math.round((parseFloat(tx.amount) || 0) * 100) / 100;
+                    if (tx.type === 'entrada') {
+                        runningBalance = Math.round((runningBalance + val) * 100) / 100;
+                    } else {
+                        runningBalance = Math.round((runningBalance - val) * 100) / 100;
+                    }
+                });
+                saldoAnterior = runningBalance;
+                hasPriorHistory = true;
+                lastPriorMonthKey = mKey;
+                continue;
+            }
+
+            if (monthLedgers.length === 0) {
+                saldoAnterior = runningBalance;
+            }
+
+            grandSaldoFluxo += mSaldoFluxo;
+            grandEnviadoFluxo += mEnviado;
+            grandRetornoFluxo += mRetorno;
+            grandFinalizedCount += mFinalized;
+            grandAguardandoCount += mAguardando;
+            grandSemMontagemCount += mSemMontagem;
+
+            runningBalance = Math.round((runningBalance + mSaldoFluxo) * 100) / 100;
+            const fluxoRunBal = runningBalance;
 
             const txsWithRunning = txsChrono.map(tx => {
                 const val = Math.round((parseFloat(tx.amount) || 0) * 100) / 100;
@@ -1042,38 +1064,69 @@ window.extrato = {
                 fluxoRunBal,
                 txsChrono: txsWithRunning
             });
-        });
+        }
 
+        saldoAnterior = Math.round(saldoAnterior * 100) / 100;
         grandSaldoFluxo = Math.round(grandSaldoFluxo * 100) / 100;
         grandEnviadoFluxo = Math.round(grandEnviadoFluxo * 100) / 100;
         grandRetornoFluxo = Math.round(grandRetornoFluxo * 100) / 100;
         totalEntradas = Math.round(totalEntradas * 100) / 100;
         totalSaidas = Math.round(totalSaidas * 100) / 100;
-        const saldoFinal = Math.round((grandSaldoFluxo + totalEntradas - totalSaidas) * 100) / 100;
+        const variacaoPeriodo = Math.round((grandSaldoFluxo + totalEntradas - totalSaidas) * 100) / 100;
+        const saldoFinal = Math.round((saldoAnterior + variacaoPeriodo) * 100) / 100;
 
         this.lastMetrics = {
+            saldoAnterior,
+            hasPriorHistory,
             saldoFluxo: grandSaldoFluxo,
             enviadoFluxo: grandEnviadoFluxo,
             retornoFluxo: grandRetornoFluxo,
             totalEntradas,
             totalSaidas,
+            variacaoPeriodo,
             saldoFinal,
             finalizedCount: grandFinalizedCount,
             aguardandoCount: grandAguardandoCount
         };
 
+        // Card de Saldo Anterior Herdado (visível quando não está em "Todos os Meses")
+        const cardSaldoAnt = document.getElementById('extratoCardSaldoAnterior');
+        if (cardSaldoAnt) {
+            cardSaldoAnt.style.display = this.periodMode === 'todos' ? 'none' : 'block';
+        }
+        const titleSaldoAnt = document.getElementById('extratoTitleSaldoAnterior');
+        if (titleSaldoAnt) {
+            titleSaldoAnt.textContent = this.periodMode === 'este_ano'
+                ? 'Saldo Ano Anterior (Herdado)'
+                : 'Saldo Mês Anterior (Herdado)';
+        }
+        const elSaldoAnt = document.getElementById('extratoSaldoAnterior');
+        if (elSaldoAnt) {
+            elSaldoAnt.textContent = (saldoAnterior > 0 ? '+' : '') + this.formatCurrency(saldoAnterior);
+            elSaldoAnt.style.color = saldoAnterior > 0 ? 'var(--success-color)' : (saldoAnterior < 0 ? 'var(--error-color)' : 'var(--text-primary)');
+        }
+        const subSaldoAnt = document.getElementById('extratoSubSaldoAnterior');
+        if (subSaldoAnt) {
+            if (hasPriorHistory && lastPriorMonthKey) {
+                const [py, pm] = lastPriorMonthKey.split('-');
+                subSaldoAnt.textContent = `Acumulado até ${pm}/${py}`;
+            } else {
+                subSaldoAnt.textContent = 'Sem movimentação anterior';
+            }
+        }
+
         // Atualizar títulos e valores dos Cards KPI
         const titleFluxo = document.getElementById('extratoTitleFluxo');
         if (titleFluxo) {
             titleFluxo.textContent = isMultiMonth
-                ? (this.periodMode === 'este_ano' ? 'Saldo Fluxo no Ano (Herdado)' : 'Saldo Geral Fluxo (Todos os Meses)')
-                : 'Saldo Mensal Fluxo (Herdado)';
+                ? (this.periodMode === 'este_ano' ? 'Saldo Fluxo no Ano' : 'Saldo Geral Fluxo (Todos os Meses)')
+                : 'Saldo Mensal Fluxo';
         }
         const titleSaldoFinal = document.getElementById('extratoTitleSaldoFinal');
         if (titleSaldoFinal) {
             titleSaldoFinal.textContent = isMultiMonth
                 ? (this.periodMode === 'este_ano' ? 'Saldo Final do Ano' : 'Saldo Geral Acumulado')
-                : 'Saldo Final do Mês';
+                : 'Saldo Final Acumulado';
         }
 
         const elSaldoFluxo = document.getElementById('extratoSaldoFluxo');
@@ -1111,7 +1164,9 @@ window.extrato = {
         }
         const subSaldoFinal = document.getElementById('extratoSubSaldoFinal');
         if (subSaldoFinal) {
-            subSaldoFinal.textContent = 'Fluxo + Entradas − Saídas confirmadas';
+            subSaldoFinal.textContent = this.periodMode === 'todos'
+                ? 'Fluxo + Entradas − Saídas confirmadas'
+                : `No período: ${variacaoPeriodo > 0 ? '+' : ''}${this.formatCurrency(variacaoPeriodo)}`;
         }
 
         const cardSaldo = document.getElementById('extratoCardSaldoFinal');
@@ -1144,6 +1199,48 @@ window.extrato = {
         const orderedLedgers = this.sortDir === 'asc' ? [...monthLedgers] : [...monthLedgers].reverse();
         const csvExportRows = [];
         let renderedAnyRow = false;
+
+        const renderSaldoAnteriorRow = () => {
+            if (this.periodMode === 'todos' || hasTxFilter || !hasPriorHistory) return;
+            renderedAnyRow = true;
+
+            const [py, pm] = (lastPriorMonthKey || '').split('-');
+            const priorRefLabel = pm && py ? `Até ${pm}/${py}` : 'Anterior';
+            const antColor = saldoAnterior > 0
+                ? 'var(--success-color)'
+                : (saldoAnterior < 0 ? 'var(--error-color)' : 'var(--text-secondary)');
+
+            const trAnt = document.createElement('tr');
+            trAnt.style.backgroundColor = 'rgba(148, 163, 184, 0.12)';
+            trAnt.innerHTML = `
+                <td style="text-align: center; font-weight: 700; color: var(--text-secondary); white-space: nowrap;">⏮️ ${app.escapeHtml(priorRefLabel)}</td>
+                <td style="font-weight: 700; font-size: 0.9rem; color: var(--text-primary);">
+                    SALDO ANTERIOR HERDADO
+                    <div style="font-size: 0.75rem; font-weight: 500; color: var(--text-muted); margin-top: 0.12rem;">
+                        Saldo acumulado vindo dos meses anteriores ao período selecionado
+                    </div>
+                </td>
+                <td style="text-align: center; font-weight: 700; color: var(--text-secondary); font-size: 0.8rem;">SALDO INICIAL</td>
+                <td style="text-align: right; font-weight: 700; white-space: nowrap; color: ${antColor};">${saldoAnterior > 0 ? '+' : ''}${this.formatCurrency(saldoAnterior)}</td>
+                <td style="text-align: right; font-weight: 700; white-space: nowrap; color: ${antColor};">${saldoAnterior > 0 ? '+' : ''}${this.formatCurrency(saldoAnterior)}</td>
+                <td style="text-align: center; color: var(--text-muted); font-size: 0.8rem;">Herdado</td>
+            `;
+            tbody.appendChild(trAnt);
+
+            csvExportRows.push({
+                isFluxoSummary: true,
+                date: priorRefLabel,
+                description: 'SALDO ANTERIOR HERDADO',
+                typeLabel: 'SALDO INICIAL',
+                signedAmount: saldoAnterior,
+                runningBalance: saldoAnterior,
+                created_by: 'Sistema'
+            });
+        };
+
+        if (this.sortDir === 'asc') {
+            renderSaldoAnteriorRow();
+        }
 
         orderedLedgers.forEach(ledger => {
             const [yearStr, monthStr] = (ledger.monthKey || '').split('-');
@@ -1325,15 +1422,25 @@ window.extrato = {
                 });
             };
 
-            renderFluxoRowForMonth();
-            renderTransactionsForMonth();
+            if (this.sortDir === 'asc') {
+                renderFluxoRowForMonth();
+                renderTransactionsForMonth();
+            } else {
+                renderTransactionsForMonth();
+                renderFluxoRowForMonth();
+            }
         });
+
+        if (this.sortDir !== 'asc') {
+            renderSaldoAnteriorRow();
+        }
 
         this.lastRenderedRows = csvExportRows;
 
         if (!isMultiMonth && filteredTxsCount(orderedLedgers, filterType, searchVal) === 0) {
             const trEmpty = document.createElement('tr');
-            const emptyMsg = this.data.length === 0
+            const monthHasAnyTx = orderedLedgers.some(l => l.txsChrono && l.txsChrono.length > 0);
+            const emptyMsg = !monthHasAnyTx
                 ? 'Nenhum lançamento avulso registrado neste mês.'
                 : 'Nenhum lançamento corresponde aos filtros selecionados.';
             trEmpty.innerHTML = `<td colspan="6" class="text-center text-muted" style="padding: 1.5rem;">${emptyMsg}</td>`;
@@ -1484,30 +1591,75 @@ window.extrato = {
         return parseFloat(cleaned.replace(/\./g, ''));
     },
 
-    formatAmountInput(el) {
-        if (!el) return;
-        const prevVal = el.value;
-        const cursor = el.selectionStart != null ? el.selectionStart : prevVal.length;
+    focusAmountInput(el) {
+        if (!el || !el.value) return;
+        if (/,00$/.test(el.value)) {
+            el.value = el.value.slice(0, -3);
+        }
+        el._lastAmtVal = el.value;
+    },
 
-        let sigBeforeCursor = 0;
-        for (let i = 0; i < cursor; i++) {
-            if (/[\d,]/.test(prevVal[i])) sigBeforeCursor++;
+    formatAmountInput(el, ev) {
+        if (!el) return;
+        const prevFormatted = el._lastAmtVal != null ? el._lastAmtVal : '';
+        let val = el.value || '';
+        const cursor = typeof el.selectionStart === 'number' ? el.selectionStart : val.length;
+
+        const deltaLen = val.length - prevFormatted.length;
+        const prevDotCount = prevFormatted.split('.').length - 1;
+        const curDotCount = val.split('.').length - 1;
+        const isPaste = Boolean(ev && (ev.inputType === 'insertFromPaste' || ev.inputType === 'insertFromDrop'));
+        const userJustTypedDotOrComma = !isPaste
+            && cursor > 0
+            && (val[cursor - 1] === ',' || (val[cursor - 1] === '.' && (curDotCount > prevDotCount || val === '.' || (ev && ev.data === '.'))));
+
+        let activeCommaOriginalIdx = -1;
+        if (userJustTypedDotOrComma) {
+            val = val.slice(0, cursor - 1) + ',' + val.slice(cursor);
+            activeCommaOriginalIdx = cursor - 1;
+        } else if (!val.includes(',') && /^\s*\d+\.\d{1,2}\s*$/.test(val)) {
+            const dotIdx = val.lastIndexOf('.');
+            val = val.slice(0, dotIdx) + ',' + val.slice(dotIdx + 1);
+            activeCommaOriginalIdx = dotIdx;
+        } else if (val.indexOf(',') !== val.lastIndexOf(',')) {
+            activeCommaOriginalIdx = (cursor > 0 && val[cursor - 1] === ',')
+                ? (cursor - 1)
+                : val.indexOf(',');
+        } else {
+            activeCommaOriginalIdx = val.indexOf(',');
         }
 
-        const raw = prevVal.replace(/[^\d,]/g, '');
-        const commaIdx = raw.indexOf(',');
-        let intPart = commaIdx >= 0 ? raw.slice(0, commaIdx) : raw;
-        const decPart = commaIdx >= 0 ? raw.slice(commaIdx + 1).replace(/,/g, '').slice(0, 2) : null;
+        let cleaned = '';
+        let sigBeforeCursor = 0;
+        for (let i = 0; i < val.length; i++) {
+            const ch = val[i];
+            const keep = (ch >= '0' && ch <= '9') || (ch === ',' && i === activeCommaOriginalIdx);
+            if (keep) {
+                cleaned += ch;
+                if (i < cursor) sigBeforeCursor++;
+            }
+        }
 
-        intPart = intPart.replace(/^0+(?=\d)/, '');
+        const commaIdx = cleaned.indexOf(',');
+        let intPart = commaIdx >= 0 ? cleaned.slice(0, commaIdx) : cleaned;
+        const decPart = commaIdx >= 0 ? cleaned.slice(commaIdx + 1, commaIdx + 3) : null;
+
+        const trimmedInt = intPart.replace(/^0+(?=\d)/, '');
+        const strippedZeros = intPart.length - trimmedInt.length;
+        if (strippedZeros > 0) {
+            intPart = trimmedInt;
+            sigBeforeCursor = Math.max(0, sigBeforeCursor - strippedZeros);
+        }
         if (intPart === '' && decPart !== null) {
             intPart = '0';
+            sigBeforeCursor += 1;
         }
 
         const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         const nextVal = decPart !== null ? `${formattedInt},${decPart}` : formattedInt;
 
         el.value = nextVal;
+        el._lastAmtVal = nextVal;
 
         if (typeof el.setSelectionRange === 'function') {
             let newPos = 0;
@@ -1525,6 +1677,7 @@ window.extrato = {
         const parsed = this.parseAmountValue(el.value);
         if (Number.isFinite(parsed) && parsed > 0) {
             el.value = this.formatNumberBr(parsed);
+            el._lastAmtVal = el.value;
         }
     },
 
@@ -1604,7 +1757,7 @@ window.extrato = {
 
                     <div class="input-group" style="margin-bottom: 1.5rem;">
                         <label style="display: block; margin-bottom: 0.45rem; color: var(--text-secondary);">Valor (R$)</label>
-                        <input type="text" inputmode="decimal" id="extratoNewAmount" class="form-control" placeholder="0,00" autocomplete="off" oninput="extrato.formatAmountInput(this)" onblur="extrato.finalizeAmountInput(this)" style="${inputStyle}">
+                        <input type="text" inputmode="decimal" id="extratoNewAmount" class="form-control" placeholder="0,00" autocomplete="off" onfocus="extrato.focusAmountInput(this)" oninput="event.stopPropagation(); extrato.formatAmountInput(this, event)" onblur="extrato.finalizeAmountInput(this)" style="${inputStyle}">
                     </div>
 
                     <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
@@ -1622,7 +1775,9 @@ window.extrato = {
             document.getElementById('extratoSaqueTrocoCheckbox').checked = Boolean(Number(item.is_saque_troco)) || Boolean(item.provision_id);
             document.getElementById('extratoNewDate').value = item.date || '';
             document.getElementById('extratoNewDesc').value = item.description || '';
-            document.getElementById('extratoNewAmount').value = this.formatNumberBr(parseFloat(item.amount));
+            const amtEl = document.getElementById('extratoNewAmount');
+            amtEl.value = this.formatNumberBr(parseFloat(item.amount));
+            amtEl._lastAmtVal = amtEl.value;
         } else if (isEditRec) {
             document.getElementById('extratoNewType').value = recurrenceRule.type || 'saida';
             document.getElementById('extratoBankDepositCheckbox').checked = Boolean(Number(recurrenceRule.is_bank_deposit));
@@ -1630,7 +1785,9 @@ window.extrato = {
             document.getElementById('extratoNewRecurrence').value = 'fixa';
             document.getElementById('extratoNewDate').value = recurrenceRule.next_due_date || '';
             document.getElementById('extratoNewDesc').value = recurrenceRule.description || '';
-            document.getElementById('extratoNewAmount').value = this.formatNumberBr(parseFloat(recurrenceRule.amount));
+            const amtEl = document.getElementById('extratoNewAmount');
+            amtEl.value = this.formatNumberBr(parseFloat(recurrenceRule.amount));
+            amtEl._lastAmtVal = amtEl.value;
         } else {
             document.getElementById('extratoNewType').value = defaultRecurrence === 'fixa' ? 'saida' : 'saida';
             document.getElementById('extratoBankDepositCheckbox').checked = false;
@@ -1771,7 +1928,7 @@ window.extrato = {
                 ? String(new Date().getFullYear())
                 : ((document.getElementById('extratoFilterMonth') && document.getElementById('extratoFilterMonth').value) || this.currentMonth || 'mes'));
 
-        const metrics = this.lastMetrics || { saldoFluxo: 0, enviadoFluxo: 0, retornoFluxo: 0, totalEntradas: 0, totalSaidas: 0, saldoFinal: 0 };
+        const metrics = this.lastMetrics || { saldoAnterior: 0, saldoFluxo: 0, enviadoFluxo: 0, retornoFluxo: 0, totalEntradas: 0, totalSaidas: 0, saldoFinal: 0 };
         const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
         const fmtNum = (n) => (Number(n) || 0).toFixed(2).replace('.', ',');
 
@@ -1792,7 +1949,7 @@ window.extrato = {
 
         lines.push([
             escCsv(periodTag),
-            escCsv(`RESUMO CONSOLIDADO (Fluxo: R$ ${fmtNum(metrics.saldoFluxo)} | Entradas: R$ ${fmtNum(metrics.totalEntradas)} | Saidas: R$ ${fmtNum(metrics.totalSaidas)})`),
+            escCsv(`RESUMO CONSOLIDADO (Saldo Anterior: R$ ${fmtNum(metrics.saldoAnterior)} | Fluxo: R$ ${fmtNum(metrics.saldoFluxo)} | Entradas: R$ ${fmtNum(metrics.totalEntradas)} | Saidas: R$ ${fmtNum(metrics.totalSaidas)})`),
             escCsv('SALDO FINAL'),
             fmtNum(metrics.saldoFinal),
             fmtNum(metrics.saldoFinal),

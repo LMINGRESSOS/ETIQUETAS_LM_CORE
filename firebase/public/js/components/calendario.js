@@ -734,30 +734,74 @@ Grato pela atenção`;
         return parseFloat(cleaned.replace(/\./g, ''));
     },
 
-    formatAmountInput(el) {
-        if (!el) return;
-        const prevVal = el.value;
-        const cursor = el.selectionStart != null ? el.selectionStart : prevVal.length;
+    focusAmountInput(el) {
+        if (!el || !el.value) return;
+        if (/,00$/.test(el.value)) {
+            el.value = el.value.slice(0, -3);
+        }
+        el._lastAmtVal = el.value;
+    },
 
-        let sigBeforeCursor = 0;
-        for (let i = 0; i < cursor; i++) {
-            if (/[\d,]/.test(prevVal[i])) sigBeforeCursor++;
+    formatAmountInput(el, ev) {
+        if (!el) return;
+        const prevFormatted = el._lastAmtVal != null ? el._lastAmtVal : '';
+        let val = el.value || '';
+        const cursor = typeof el.selectionStart === 'number' ? el.selectionStart : val.length;
+
+        const prevDotCount = prevFormatted.split('.').length - 1;
+        const curDotCount = val.split('.').length - 1;
+        const isPaste = Boolean(ev && (ev.inputType === 'insertFromPaste' || ev.inputType === 'insertFromDrop'));
+        const userJustTypedDotOrComma = !isPaste
+            && cursor > 0
+            && (val[cursor - 1] === ',' || (val[cursor - 1] === '.' && (curDotCount > prevDotCount || val === '.' || (ev && ev.data === '.'))));
+
+        let activeCommaOriginalIdx = -1;
+        if (userJustTypedDotOrComma) {
+            val = val.slice(0, cursor - 1) + ',' + val.slice(cursor);
+            activeCommaOriginalIdx = cursor - 1;
+        } else if (!val.includes(',') && /^\s*\d+\.\d{1,2}\s*$/.test(val)) {
+            const dotIdx = val.lastIndexOf('.');
+            val = val.slice(0, dotIdx) + ',' + val.slice(dotIdx + 1);
+            activeCommaOriginalIdx = dotIdx;
+        } else if (val.indexOf(',') !== val.lastIndexOf(',')) {
+            activeCommaOriginalIdx = (cursor > 0 && val[cursor - 1] === ',')
+                ? (cursor - 1)
+                : val.indexOf(',');
+        } else {
+            activeCommaOriginalIdx = val.indexOf(',');
         }
 
-        const raw = prevVal.replace(/[^\d,]/g, '');
-        const commaIdx = raw.indexOf(',');
-        let intPart = commaIdx >= 0 ? raw.slice(0, commaIdx) : raw;
-        const decPart = commaIdx >= 0 ? raw.slice(commaIdx + 1).replace(/,/g, '').slice(0, 2) : null;
+        let cleaned = '';
+        let sigBeforeCursor = 0;
+        for (let i = 0; i < val.length; i++) {
+            const ch = val[i];
+            const keep = (ch >= '0' && ch <= '9') || (ch === ',' && i === activeCommaOriginalIdx);
+            if (keep) {
+                cleaned += ch;
+                if (i < cursor) sigBeforeCursor++;
+            }
+        }
 
-        intPart = intPart.replace(/^0+(?=\d)/, '');
+        const commaIdx = cleaned.indexOf(',');
+        let intPart = commaIdx >= 0 ? cleaned.slice(0, commaIdx) : cleaned;
+        const decPart = commaIdx >= 0 ? cleaned.slice(commaIdx + 1, commaIdx + 3) : null;
+
+        const trimmedInt = intPart.replace(/^0+(?=\d)/, '');
+        const strippedZeros = intPart.length - trimmedInt.length;
+        if (strippedZeros > 0) {
+            intPart = trimmedInt;
+            sigBeforeCursor = Math.max(0, sigBeforeCursor - strippedZeros);
+        }
         if (intPart === '' && decPart !== null) {
             intPart = '0';
+            sigBeforeCursor += 1;
         }
 
         const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         const nextVal = decPart !== null ? `${formattedInt},${decPart}` : formattedInt;
 
         el.value = nextVal;
+        el._lastAmtVal = nextVal;
 
         if (typeof el.setSelectionRange === 'function') {
             let newPos = 0;
@@ -775,6 +819,7 @@ Grato pela atenção`;
         const parsed = this.parseAmountValue(el.value);
         if (Number.isFinite(parsed) && parsed > 0) {
             el.value = this.formatNumberBr(parsed);
+            el._lastAmtVal = el.value;
         }
     },
 
@@ -866,7 +911,7 @@ Grato pela atenção`;
 
                         <div id="calSaqueCustomValueGroup" style="display: ${provVal > 0 ? 'none' : 'block'}; margin-bottom: 1rem;">
                             <label style="display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-weight: 600;">Valor Efetivamente Sacado (R$)</label>
-                            <input type="text" inputmode="decimal" id="calSaqueCustomAmount" placeholder="0,00" autocomplete="off" oninput="calendario.formatAmountInput(this); calendario.updateSaquePreview()" onblur="calendario.finalizeAmountInput(this); calendario.updateSaquePreview()" style="${inputStyle}">
+                            <input type="text" inputmode="decimal" id="calSaqueCustomAmount" placeholder="0,00" autocomplete="off" onfocus="calendario.focusAmountInput(this)" oninput="event.stopPropagation(); calendario.formatAmountInput(this, event); calendario.updateSaquePreview()" onblur="calendario.finalizeAmountInput(this); calendario.updateSaquePreview()" style="${inputStyle}">
                         </div>
 
                         <div style="margin-bottom: 1rem;">
