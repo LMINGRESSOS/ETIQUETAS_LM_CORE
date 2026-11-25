@@ -121,6 +121,7 @@ function normalizeNameText(str) {
 
 // Equivalência validada entre nomes completos na Logística e nomes cadastrados no Core
 const VERIFIED_MANAGER_ALIASES = {
+    'allisson lucas brandao lima': 'lucas lima',
     'arthur ignacio de matos': 'arthur ignacio',
     'bruno endrigo coelho lacerda': 'bruno endrigo',
     'caio eduardo ramaldes coelho': 'caio',
@@ -131,11 +132,14 @@ const VERIFIED_MANAGER_ALIASES = {
     'daniele aparecida nicolau de miranda': 'daniele',
     'davi victor miranda marcelino': 'davi',
     'diego de souza silva': 'diego',
+    'diego henrique silva cordeiro': 'diego cordeiro',
     'emanuel oliveira dias': 'emanuel dias',
     'gustavo filipe coelho': 'gustavo',
     'hugo geraldo de magalhaes': 'hugo',
+    'isabela maria leite martimiano': 'isabela',
     'italo lemos pulier monteiro': 'italo lemos',
     'joao pedro de oliveira gomes': 'joao p.',
+    'joao vitor fonseca goncalves da silva': 'joao vitor',
     'jorge henrique resende vieira': 'jorge',
     'jorge henrique r vieira': 'jorge',
     'jose policarpo martins junior': 'jose',
@@ -144,7 +148,10 @@ const VERIFIED_MANAGER_ALIASES = {
     'layne talita de oliveira marques': 'layne',
     'lucas da silva gouvea': 'lucas gouvea',
     'lucas laureano da silva': 'lucas laureano',
+    'lucas martins nogueira': 'lucas nogueira',
+    'maria luisa rodrigues de sa': 'maria luisa sa',
     'maria luiza de souza ferreira': 'maria luiza',
+    'natalia maria de oliveira reis': 'natalia reis',
     'nathally diessy ambrosio ferreira': 'nathally',
     'otavio augusto fernandes da silva': 'otavio',
     'ramon oliveira braga': 'ramon braga',
@@ -155,20 +162,12 @@ const VERIFIED_MANAGER_ALIASES = {
     'valter ciro nicolau neto': 'valter',
     'warlen correia': 'warlen',
     'washington roberto carvalho da silva': 'washington',
+    'werison igor lopes': 'igor',
     'wiltom luiz de andrade oliveira': 'wiltom'
 };
 
-// Homônimos ou nomes pendentes de aprovação explícita (evita falso-positivo por primeiro nome)
-const PENDING_APPROVAL_NAMES = new Set([
-    'allisson lucas brandao lima',
-    'werison igor lopes',
-    'diego henrique silva cordeiro',
-    'maria luisa rodrigues de sa',
-    'lucas martins nogueira',
-    'joao vitor fonseca goncalves da silva',
-    'isabela maria leite martimiano',
-    'natalia maria de oliveira reis'
-]);
+// Homônimos ou nomes pendentes de aprovação explícita (todos os 42 históricos já aprovados)
+const PENDING_APPROVAL_NAMES = new Set([]);
 
 function resolveManagersForEvent(rawManagerStr, coreManagers) {
     if (!rawManagerStr || !Array.isArray(coreManagers) || coreManagers.length === 0) {
