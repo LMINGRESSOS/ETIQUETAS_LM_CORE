@@ -473,6 +473,9 @@ const app = {
                 calculoTrocoModule.init();
                 window.calculoTrocoInitialized = true;
             }
+            if (typeof calculoTrocoModule.onTabOpen === 'function') {
+                calculoTrocoModule.onTabOpen();
+            }
         } else if (viewName === 'clientes') {
             if (!window.clientesInitialized) {
                 clientesModule.init();

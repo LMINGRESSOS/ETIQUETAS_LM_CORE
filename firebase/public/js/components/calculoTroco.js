@@ -1,5 +1,9 @@
 const calculoTrocoModule = {
   _selectedPartnerAverage: null,
+  _selectedLogisticaEvent: null,
+  _logisticaEvents: [],
+  _logisticaCycle: 'wed_tue',
+  _logisticaOffset: 0,
   // Constants from spreadsheet column K
   vars: {
     K6: 200,
@@ -45,7 +49,26 @@ const calculoTrocoModule = {
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start;">
         <!-- Inputs -->
         <div style="background: var(--bg-card); padding: 1rem; border: 1px solid var(--border-color); border-radius: 8px;">
-          <h3 style="margin: 0 0 0.8rem 0; font-size: 0.95rem; color: var(--text-color);">Parâmetros do Evento</h3>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.8rem; flex-wrap: wrap;">
+            <h3 style="margin: 0; font-size: 0.95rem; color: var(--text-color);">Parâmetros do Evento</h3>
+            <button type="button" onclick="calculoTrocoModule.openLogisticaModal()" style="padding: 0.35rem 0.7rem; background: #2563eb; color: #fff; border: none; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem;">
+              📅 Eventos da Semana (Logística)
+            </button>
+          </div>
+
+          <div id="ct-logisticaSelectedBanner" style="display: none; margin-bottom: 0.8rem; padding: 0.65rem 0.75rem; background: rgba(37, 99, 235, 0.1); border: 1px solid rgba(37, 99, 235, 0.35); border-left: 4px solid #2563eb; border-radius: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
+              <div style="min-width: 0; flex: 1;">
+                <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #2563eb; letter-spacing: 0.03em;">Evento Importado da Logística</div>
+                <div id="ct-logisticaBannerName" style="font-size: 0.9rem; font-weight: 700; color: var(--text-color); margin-top: 2px; word-break: break-word;"></div>
+                <div id="ct-logisticaBannerMeta" style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 3px;"></div>
+              </div>
+              <div style="display: flex; gap: 0.35rem; flex-shrink: 0;">
+                <button type="button" onclick="calculoTrocoModule.openLogisticaModal()" style="padding: 0.25rem 0.5rem; background: var(--bg-card); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 4px; font-size: 0.75rem; font-weight: 600; cursor: pointer;" title="Selecionar outro evento da semana">Trocar</button>
+                <button type="button" onclick="calculoTrocoModule.clearLogisticaSelection()" style="padding: 0.25rem 0.45rem; background: transparent; color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 4px; font-size: 0.75rem; cursor: pointer;" title="Desvincular evento">&times;</button>
+              </div>
+            </div>
+          </div>
           
           <div style="margin-bottom: 0.8rem;">
             <div class="input-group" style="margin-bottom: 0; position: relative;">
@@ -217,13 +240,53 @@ const calculoTrocoModule = {
         </div>
       </div>
       
+      <!-- Modal Eventos da Semana (Logística) -->
+      <div id="ct-logisticaModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.65); z-index:9999; justify-content:center; align-items:center; padding: 1rem; box-sizing: border-box;">
+        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.25rem; width: 680px; max-width: 100%; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.45);">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem;">
+            <div>
+              <h3 style="margin: 0; font-size: 1.05rem; color: var(--text-color);">📅 Eventos Previstos da Semana (Logística)</h3>
+              <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: var(--text-secondary);">Selecione o evento para preencher automaticamente nome, troco e quantidades de caixas.</p>
+            </div>
+            <button type="button" onclick="calculoTrocoModule.closeLogisticaModal()" style="background: transparent; border: none; color: var(--text-secondary); font-size: 1.35rem; line-height: 1; cursor: pointer; padding: 0.1rem 0.35rem;" title="Fechar">&times;</button>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.55rem 0.7rem; background: var(--bg-secondary, rgba(0,0,0,0.12)); border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 0.65rem;">
+            <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+              <button type="button" class="no-cooldown" onclick="calculoTrocoModule.navigateLogisticaWeek(-1)" style="padding: 0.3rem 0.6rem; background: var(--bg-card); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">◀ Anterior</button>
+              <button type="button" class="no-cooldown" id="ct-logisticaTodayBtn" onclick="calculoTrocoModule.navigateLogisticaWeek(0, true)" style="padding: 0.3rem 0.65rem; background: #2563eb; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">Semana Atual</button>
+              <button type="button" class="no-cooldown" onclick="calculoTrocoModule.navigateLogisticaWeek(1)" style="padding: 0.3rem 0.6rem; background: var(--bg-card); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">Próxima ▶</button>
+              <span id="ct-logisticaRangeLabel" style="font-size: 0.82rem; font-weight: 700; color: var(--text-color); margin-left: 0.25rem;"></span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.4rem;">
+              <select id="ct-logisticaCycleSelect" onchange="calculoTrocoModule.changeLogisticaCycle(this.value)" style="padding: 0.3rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-color); font-size: 0.78rem;">
+                <option value="wed_tue">Qua a Ter (Operacional)</option>
+                <option value="mon_sun">Seg a Dom (Civil)</option>
+              </select>
+              <button type="button" class="no-cooldown" onclick="calculoTrocoModule.loadLogisticaEvents(true)" style="padding: 0.3rem 0.55rem; background: var(--bg-card); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.8rem; cursor: pointer;" title="Atualizar lista da Logística">🔄</button>
+            </div>
+          </div>
+
+          <div style="margin-bottom: 0.65rem;">
+            <input type="text" id="ct-logisticaSearchInput" oninput="calculoTrocoModule.renderLogisticaEventsList()" placeholder="Buscar evento, parceiro ou gerente..." autocomplete="off" style="width: 100%; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-size: 0.85rem; box-sizing: border-box;">
+          </div>
+
+          <div id="ct-logisticaListContainer" style="flex: 1; min-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; padding-right: 0.2rem;">
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.85rem; padding-top: 0.65rem; border-top: 1px solid var(--border-color);">
+            <button type="button" onclick="calculoTrocoModule.closeLogisticaModal()" style="padding: 0.45rem 1rem; background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer;">Preencher Manualmente / Fechar</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Modal Criar Montagem -->
       <div id="ct-criarModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
         <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
           <h3 style="margin: 0 0 1rem 0;">Criar Montagem</h3>
           <div class="input-group">
             <label>Nome do Evento</label>
-            <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="40">
+            <input type="text" id="ct-modalEventName" placeholder="Ex: Show do Roberto Carlos" autocomplete="off" maxlength="100">
           </div>
           <div class="input-group" style="margin-top: 0.5rem;">
             <label>Data do Evento (Opcional)</label>
@@ -908,13 +971,26 @@ const calculoTrocoModule = {
       alert('Preencha os parâmetros primeiro para gerar valores de troco.');
       return;
     }
-    document.getElementById('ct-modalEventName').value = '';
+    const prefilledName = this._selectedLogisticaEvent?.eventName || '';
+    document.getElementById('ct-modalEventName').value = prefilledName;
     
     let targetDate = new Date();
+    const prefilledIso = this._selectedLogisticaEvent?.eventDate || '';
+    const isoParts = prefilledIso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (document.getElementById('ct-modalEventDay')) {
-        document.getElementById('ct-modalEventDay').value = '';
-        document.getElementById('ct-modalEventMonth').value = String(targetDate.getMonth() + 1).padStart(2, '0');
-        document.getElementById('ct-modalEventYear').value = targetDate.getFullYear();
+        if (isoParts) {
+            const py = parseInt(isoParts[1], 10);
+            const pm = parseInt(isoParts[2], 10);
+            const pd = parseInt(isoParts[3], 10);
+            targetDate = new Date(py, pm - 1, pd);
+            document.getElementById('ct-modalEventDay').value = String(pd).padStart(2, '0');
+            document.getElementById('ct-modalEventMonth').value = String(pm).padStart(2, '0');
+            document.getElementById('ct-modalEventYear').value = py;
+        } else {
+            document.getElementById('ct-modalEventDay').value = '';
+            document.getElementById('ct-modalEventMonth').value = String(targetDate.getMonth() + 1).padStart(2, '0');
+            document.getElementById('ct-modalEventYear').value = targetDate.getFullYear();
+        }
     }
     
     // Clear and render manager selector with available managers
@@ -1047,6 +1123,239 @@ const calculoTrocoModule = {
   closeCreateModal() {
     const modal = document.getElementById('ct-criarModal');
     if (modal) modal.style.display = 'none';
+  },
+
+  onTabOpen() {
+    // Ao entrar na aba de criar troco, abre o modal com os eventos previstos da semana caso nenhum cálculo esteja em andamento
+    if (!this._selectedLogisticaEvent && (!this._lastTotalTroco || this._lastTotalTroco <= 0)) {
+      this.openLogisticaModal();
+    }
+  },
+
+  openLogisticaModal() {
+    const modal = document.getElementById('ct-logisticaModal');
+    if (!modal) return;
+    modal.style.display = 'flex';
+    const searchInput = document.getElementById('ct-logisticaSearchInput');
+    if (searchInput) searchInput.value = '';
+    const cycleSelect = document.getElementById('ct-logisticaCycleSelect');
+    if (cycleSelect) cycleSelect.value = this._logisticaCycle || 'wed_tue';
+    this.loadLogisticaEvents(false);
+  },
+
+  closeLogisticaModal() {
+    const modal = document.getElementById('ct-logisticaModal');
+    if (modal) modal.style.display = 'none';
+  },
+
+  navigateLogisticaWeek(delta, resetToZero = false) {
+    if (resetToZero) {
+      this._logisticaOffset = 0;
+    } else {
+      this._logisticaOffset = (this._logisticaOffset || 0) + delta;
+    }
+    this.loadLogisticaEvents(false);
+  },
+
+  changeLogisticaCycle(cycle) {
+    this._logisticaCycle = cycle === 'mon_sun' ? 'mon_sun' : 'wed_tue';
+    this._logisticaOffset = 0;
+    this.loadLogisticaEvents(false);
+  },
+
+  async loadLogisticaEvents(forceRefresh = false) {
+    const listEl = document.getElementById('ct-logisticaListContainer');
+    const rangeEl = document.getElementById('ct-logisticaRangeLabel');
+    const todayBtn = document.getElementById('ct-logisticaTodayBtn');
+    if (todayBtn) {
+      todayBtn.style.opacity = this._logisticaOffset === 0 ? '1' : '0.8';
+      todayBtn.textContent = this._logisticaOffset === 0 ? 'Semana Atual' : 'Voltar p/ Atual';
+    }
+    if (listEl) {
+      listEl.innerHTML = '<div style="padding: 2rem; text-align: center; color: var(--text-secondary); font-size: 0.9rem;">⏳ Carregando eventos previstos da semana na Logística...</div>';
+    }
+
+    try {
+      const params = new URLSearchParams({
+        cycle: this._logisticaCycle || 'wed_tue',
+        offset: String(this._logisticaOffset || 0)
+      });
+      if (forceRefresh) params.set('refresh', 'true');
+
+      const res = await app.apiRequest('/api/logistica/eventos-semana?' + params.toString());
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Falha ao consultar sistema de Logística.');
+      }
+
+      this._logisticaEvents = Array.isArray(data.events) ? data.events : [];
+      if (rangeEl) {
+        rangeEl.textContent = `${data.startDateBr || ''} a ${data.endDateBr || ''} (${this._logisticaEvents.length})`;
+      }
+      this.renderLogisticaEventsList();
+    } catch (err) {
+      console.error('Erro ao buscar eventos da Logística:', err);
+      if (listEl) {
+        listEl.innerHTML = `
+          <div style="padding: 1.5rem; text-align: center; color: #ef4444; background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.3); border-radius: 8px; font-size: 0.85rem;">
+            <strong>Erro ao carregar eventos da Logística:</strong><br>${this._esc(err.message || 'Erro de conexão')}
+            <div style="margin-top: 0.75rem;">
+              <button type="button" onclick="calculoTrocoModule.loadLogisticaEvents(true)" style="padding: 0.35rem 0.8rem; background: #2563eb; color: #fff; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">Tentar Novamente</button>
+            </div>
+          </div>`;
+      }
+    }
+  },
+
+  renderLogisticaEventsList() {
+    const listEl = document.getElementById('ct-logisticaListContainer');
+    if (!listEl) return;
+
+    const searchRaw = (document.getElementById('ct-logisticaSearchInput')?.value || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    const items = (this._logisticaEvents || []).filter(ev => {
+      if (!searchRaw) return true;
+      const hay = `${ev.eventName || ''} ${ev.clientName || ''} ${ev.managerName || ''} ${ev.eventDateBr || ''}`
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      return hay.includes(searchRaw);
+    });
+
+    if (items.length === 0) {
+      listEl.innerHTML = `
+        <div style="padding: 2rem 1rem; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border-color); border-radius: 8px;">
+          <div style="font-size: 0.92rem; font-weight: 600; margin-bottom: 0.35rem;">Nenhum evento encontrado neste período.</div>
+          <div style="font-size: 0.8rem; margin-bottom: 0.85rem;">Use os botões abaixo para consultar a semana anterior ou próxima semana.</div>
+          <div style="display: flex; justify-content: center; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" onclick="calculoTrocoModule.navigateLogisticaWeek(-1)" style="padding: 0.35rem 0.75rem; background: var(--bg-card); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">◀ Ver Semana Anterior</button>
+            <button type="button" onclick="calculoTrocoModule.navigateLogisticaWeek(1)" style="padding: 0.35rem 0.75rem; background: var(--bg-card); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">Ver Próxima Semana ▶</button>
+          </div>
+        </div>`;
+      return;
+    }
+
+    listEl.innerHTML = items.map(ev => {
+      const hasTroco = (ev.trocoQty || 0) > 0;
+      const b = ev.breakdown || {};
+      const duoParts = [];
+      if (b.caixaFixo > 0) duoParts.push(`Fixo: ${b.caixaFixo}`);
+      if (b.caixaMovel > 0) duoParts.push(`Móvel: ${b.caixaMovel}`);
+      if (b.gerenteDuoCaixaFixo > 0) duoParts.push(`Ger.DUO Cx: ${b.gerenteDuoCaixaFixo}`);
+      const duoDetail = duoParts.length > 0 ? ` (${duoParts.join(' + ')})` : '';
+
+      return `
+        <div data-event-id="${this._esc(ev.id)}" onclick="calculoTrocoModule.selectLogisticaEvent(this.getAttribute('data-event-id'))"
+             style="padding: 0.7rem 0.85rem; background: var(--bg-color); border: 1px solid var(--border-color); border-left: 4px solid ${hasTroco ? '#00b050' : '#9ca3af'}; border-radius: 8px; cursor: pointer; transition: background 0.15s, transform 0.1s; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;"
+             onmouseenter="this.style.background='var(--bg-hover, rgba(37,99,235,0.08))'"
+             onmouseleave="this.style.background='var(--bg-color)'">
+          <div style="flex: 1; min-width: 220px;">
+            <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+              <span style="font-size: 0.9rem; font-weight: 700; color: var(--text-color);">${this._esc(ev.eventName)}</span>
+              ${ev.alreadyCreated ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(234,179,8,0.18); color: #ca8a04; border: 1px solid rgba(234,179,8,0.4);">✓ Já criado no Core</span>' : ''}
+            </div>
+            <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
+              <span>📅 <strong>${this._esc(ev.weekday ? ev.weekday + ', ' : '')}${this._esc(ev.eventDateBr)}</strong></span>
+              ${ev.clientName ? `<span>🏢 ${this._esc(ev.clientName)}</span>` : ''}
+              ${ev.managerName ? `<span>👤 ${this._esc(ev.managerName)}</span>` : ''}
+            </div>
+            <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.4rem; font-size: 0.75rem;">
+              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 700; background: ${hasTroco ? 'rgba(0,176,80,0.15)' : 'rgba(156,163,175,0.15)'}; color: ${hasTroco ? '#00b050' : 'var(--text-secondary)'};">
+                Troco: ${ev.trocoQty}
+              </span>
+              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(59,130,246,0.12); color: #3b82f6;">
+                Caixas DUO: ${ev.caixasDuo}${this._esc(duoDetail)}
+              </span>
+              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(236,72,153,0.12); color: #db2777;">
+                TAB: ${ev.caixasKilo}
+              </span>
+              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(16,185,129,0.12); color: #059669;">
+                Bilheteria: ${ev.bilheteria}
+              </span>
+            </div>
+          </div>
+          <button type="button" style="padding: 0.4rem 0.8rem; background: #00b050; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; flex-shrink: 0;">
+            Selecionar
+          </button>
+        </div>
+      `;
+    }).join('');
+  },
+
+  selectLogisticaEvent(eventId) {
+    const ev = (this._logisticaEvents || []).find(x => String(x.id) === String(eventId));
+    if (!ev) return;
+
+    this._selectedLogisticaEvent = ev;
+    this._manualOverrides = {};
+
+    // Preencher os campos equivalentes do Core:
+    // Caixas duo = caixa fixo + caixa movel + gerente duo caixa fixo (limitado à linha troco)
+    // Caixas KILO (TAB) = caixa lm tab
+    // Qtd. Bilheteria = bilheteria
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val;
+    };
+
+    if (!this.getStr('ct-b3').trim()) {
+      setVal('ct-b3', 'Médio');
+    }
+    setVal('ct-b4', ev.caixasDuo || 0);
+    setVal('ct-b5', ev.caixasKilo || 0);
+    setVal('ct-b6', ev.bilheteria || 0);
+    setVal('ct-b7', 0);
+    setVal('ct-b8', 0);
+    setVal('ct-b9', 0);
+    document.querySelectorAll('.ct-chk-b8, .ct-chk-b9').forEach(chk => { chk.checked = false; });
+
+    // Vincular parceiro automaticamente caso exista equivalência na base B2B do Core
+    if (ev.clientName && Array.isArray(this._clientsList) && this._clientsList.length > 0) {
+      const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const targetNorm = norm(ev.clientName);
+      const matchedClient = this._clientsList.find(c => norm(c.name) === targetNorm);
+      if (matchedClient) {
+        this._selectPartner(matchedClient.name, true);
+      } else {
+        setVal('ct-partnerInput', '');
+        this.onPartnerChange(true);
+      }
+    } else {
+      setVal('ct-partnerInput', '');
+      this.onPartnerChange(true);
+    }
+
+    this._updateLogisticaBanner();
+    this.calculate();
+    this.closeLogisticaModal();
+
+    if (typeof app.showToast === 'function') {
+      app.showToast(`Evento "${ev.eventName}" importado da Logística!`);
+    }
+  },
+
+  clearLogisticaSelection() {
+    this._selectedLogisticaEvent = null;
+    this._updateLogisticaBanner();
+  },
+
+  _updateLogisticaBanner() {
+    const banner = document.getElementById('ct-logisticaSelectedBanner');
+    if (!banner) return;
+    const ev = this._selectedLogisticaEvent;
+    if (!ev) {
+      banner.style.display = 'none';
+      return;
+    }
+    const nameEl = document.getElementById('ct-logisticaBannerName');
+    const metaEl = document.getElementById('ct-logisticaBannerMeta');
+    if (nameEl) {
+      nameEl.textContent = `${ev.eventName}${ev.eventDateBr ? ' (' + ev.eventDateBr + ')' : ''}`;
+    }
+    if (metaEl) {
+      metaEl.textContent = `Linha Troco: ${ev.trocoQty} • Caixas DUO: ${ev.caixasDuo} • TAB: ${ev.caixasKilo} • Bilheteria: ${ev.bilheteria}`;
+    }
+    banner.style.display = 'block';
   },
 
   async openCloneModal() {
@@ -1198,6 +1507,7 @@ const calculoTrocoModule = {
       }
 
       document.getElementById('ct-clonarModal').style.display = 'none';
+      this.clearLogisticaSelection();
       
       // Auto open Create Modal to let user give it a new name
       this.openCreateModal();
@@ -1349,7 +1659,8 @@ const calculoTrocoModule = {
           if (el) el.value = val;
         }
 
-        // Limpar parceiro e desmarcar checkboxes
+        // Limpar vínculo de evento da Logística, parceiro e desmarcar checkboxes
+        this.clearLogisticaSelection();
         const partnerInput = document.getElementById('ct-partnerInput');
         if (partnerInput) partnerInput.value = '';
         this._selectedPartnerAverage = null;

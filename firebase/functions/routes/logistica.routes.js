@@ -1,0 +1,384 @@
+const express = require('express');
+const router = express.Router();
+const admin = require('firebase-admin');
+const authService = require('../auth');
+const db = require('../database');
+
+router.use(authService.authMiddleware.bind(authService));
+
+const LOGISTICA_PROJECT_ID = 'logistica-lm-ingressos';
+const CACHE_TTL_MS = 20 * 1000; // 20s cache em memória para resposta rápida
+let costTablesCache = { data: null, fetchedAt: 0 };
+
+function getLogisticaFirestore() {
+    const existing = admin.apps.find(a => a && a.name === 'logistica');
+    const logisticaApp = existing || admin.initializeApp({ projectId: LOGISTICA_PROJECT_ID }, 'logistica');
+    return logisticaApp.firestore();
+}
+
+// Converte string de data ("YYYY-MM-DD" ou "DD/MM/YYYY") em objeto Date local (meio-dia)
+function parseEventDate(raw) {
+    if (!raw) return null;
+    const str = String(raw).trim();
+    const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (isoMatch) {
+        const y = parseInt(isoMatch[1], 10);
+        const m = parseInt(isoMatch[2], 10);
+        const d = parseInt(isoMatch[3], 10);
+        const dt = new Date(y, m - 1, d, 12, 0, 0, 0);
+        if (!isNaN(dt.getTime())) return dt;
+    }
+    const brMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+    if (brMatch) {
+        const d = parseInt(brMatch[1], 10);
+        const m = parseInt(brMatch[2], 10);
+        let y = parseInt(brMatch[3], 10);
+        if (y < 100) y += 2000;
+        const dt = new Date(y, m - 1, d, 12, 0, 0, 0);
+        if (!isNaN(dt.getTime())) return dt;
+    }
+    const fallback = new Date(str);
+    if (isNaN(fallback.getTime())) return null;
+    fallback.setHours(12, 0, 0, 0);
+    return fallback;
+}
+
+function toIsoDate(dt) {
+    if (!dt || isNaN(dt.getTime())) return '';
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function toBrDate(dt) {
+    if (!dt || isNaN(dt.getTime())) return '';
+    const d = String(dt.getDate()).padStart(2, '0');
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const y = dt.getFullYear();
+    return `${d}/${m}/${y}`;
+}
+
+// Obtém a data "hoje" no fuso de Brasília (America/Sao_Paulo) para evitar virada UTC à noite
+function getBrazilToday() {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(new Date());
+    const y = parseInt(parts.find(p => p.type === 'year')?.value || '2026', 10);
+    const m = parseInt(parts.find(p => p.type === 'month')?.value || '1', 10);
+    const d = parseInt(parts.find(p => p.type === 'day')?.value || '1', 10);
+    return new Date(y, m - 1, d, 12, 0, 0, 0);
+}
+
+// Calcula início do ciclo semanal (padrão Logística: Quarta=3 a Terça, 7 dias)
+function getCycleRange(cycle = 'wed_tue', offset = 0, customStart = '', customEnd = '') {
+    if (cycle === 'custom' && customStart && customEnd) {
+        const d1 = parseEventDate(customStart) || getBrazilToday();
+        const d2 = parseEventDate(customEnd) || d1;
+        const start = new Date(Math.min(d1.getTime(), d2.getTime()));
+        const end = new Date(Math.max(d1.getTime(), d2.getTime()));
+        start.setHours(0, 0, 0, 0);
+        end.setHours(23, 59, 59, 999);
+        return { startDate: start, endDate: end };
+    }
+
+    const startDay = cycle === 'mon_sun' ? 1 : 3; // 3 = Quarta-feira (padrão Eventos da Semana)
+    const today = getBrazilToday();
+    today.setHours(0, 0, 0, 0);
+    const dow = today.getDay();
+    const diffToStart = dow >= startDay ? (startDay - dow) : (startDay - dow - 7);
+
+    const start = new Date(today);
+    start.setDate(today.getDate() + diffToStart + (offset * 7));
+    start.setHours(0, 0, 0, 0);
+
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    end.setHours(23, 59, 59, 999);
+
+    return { startDate: start, endDate: end };
+}
+
+function normalizeKey(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]/g, '');
+}
+
+function timestampString(doc) {
+    const val = doc.updatedAt || doc.dateSaved || doc.createdAt || '';
+    if (val && typeof val.toDate === 'function') {
+        return val.toDate().toISOString();
+    }
+    return String(val || '');
+}
+
+// Calcula equivalência exata entre Tabela de Custos (Logística) e Cálculo de Troco (Core)
+function mapCostTableToCore(doc) {
+    const servicos = Array.isArray(doc.servicos) ? doc.servicos : [];
+    const trocoRow = servicos.find(s => s && (s.id === 5 || String(s.name || '').toUpperCase().includes('TROCO')));
+    const trocoQty = (trocoRow && !trocoRow.isHidden) ? (Number(trocoRow.qty) || 0) : 0;
+
+    const ev = doc.evento || {};
+    const normUp = (v) => String(v || '').toUpperCase().trim();
+
+    let caixaFixo = 0;
+    let caixaMovel = 0;
+    let gerenteDuoCaixaFixo = 0;
+    let caixaLmTab = 0;
+    let bilheteria = 0;
+    let estacionamento = 0;
+
+    // 1. Gerente DUO (ex.: "GERENTE DUO CAIXA FIXO", "GERENTE DUO | CAIXA", "GERENTE GERAL CAIXA FIXO")
+    const gDuoQty = Number(ev.gerenteDuo) || 0;
+    const gDuoLbl = normUp(ev.gerenteDuoLabel !== undefined ? ev.gerenteDuoLabel : 'GERENTE DUO');
+    let gDuoCountedAsCaixa = false;
+    if (gDuoQty > 0 && (gDuoLbl.includes('CAIXA') || gDuoLbl.includes('ATUANDO'))) {
+        gDuoCountedAsCaixa = true;
+        if (gDuoLbl.includes('TAB')) {
+            caixaLmTab += gDuoQty;
+        } else {
+            gerenteDuoCaixaFixo += gDuoQty;
+        }
+    }
+
+    // 2. Gerente PASS (caso renomeado para operar caixa)
+    const gPassQty = Number(ev.gerentePass) || 0;
+    const gPassLbl = normUp(ev.gerentePassLabel !== undefined ? ev.gerentePassLabel : 'GERENTE PASS');
+    if (gPassQty > 0 && gPassLbl.includes('CAIXA')) {
+        if (gPassLbl.includes('TAB')) caixaLmTab += gPassQty;
+        else gerenteDuoCaixaFixo += gPassQty;
+    }
+
+    // 3. Caixa Fixo
+    const cfQty = Number(ev.caixaFixo) || 0;
+    const cfLbl = normUp(ev.caixaFixoLabel !== undefined ? ev.caixaFixoLabel : 'CAIXA FIXO');
+    if (cfQty > 0 && !cfLbl.includes('SOMENTE PIX') && !cfLbl.includes('SEM TROCO')) {
+        if (cfLbl.includes('TAB')) caixaLmTab += cfQty;
+        else if (cfLbl.includes('BILHETERIA') || cfLbl.includes('BILHETEIRO')) bilheteria += cfQty;
+        else if (cfLbl.includes('ESTACIONAMENTO')) estacionamento += cfQty;
+        else caixaFixo += cfQty;
+    }
+
+    // 4. Caixa Móvel
+    const cmQty = Number(ev.caixaMovel) || 0;
+    const cmLbl = normUp(ev.caixaMovelLabel !== undefined ? ev.caixaMovelLabel : 'CAIXA MÓVEL');
+    if (cmQty > 0 && !cmLbl.includes('SOMENTE PIX') && !cmLbl.includes('SEM TROCO')) {
+        if (cmLbl.includes('TAB')) caixaLmTab += cmQty;
+        else if (cmLbl.includes('BILHETERIA') || cmLbl.includes('BILHETEIRO')) bilheteria += cmQty;
+        else if (cmLbl.includes('ESTACIONAMENTO')) estacionamento += cmQty;
+        else caixaMovel += cmQty;
+    }
+
+    // 5. Bilheteria
+    const biQty = Number(ev.bilheteria) || 0;
+    const biLbl = normUp(ev.bilheteriaLabel !== undefined ? ev.bilheteriaLabel : 'BILHETERIA');
+    if (biQty > 0 && !biLbl.includes('SOMENTE PIX') && !biLbl.includes('SEM TROCO')) {
+        if (biLbl.includes('TAB')) caixaLmTab += biQty;
+        else if (biLbl.includes('ESTACIONAMENTO') && !biLbl.includes('BILHETERIA')) estacionamento += biQty;
+        else bilheteria += biQty;
+    }
+
+    // 6. Campo direto ev.tab (se existir)
+    if (Number(ev.tab) > 0) {
+        caixaLmTab += Number(ev.tab) || 0;
+    }
+
+    // 7. Funções customizadas (ex.: "CAIXA LM | TAB", "CAIXA MÓVEL LOCAL", "CAIXA FIXO LOCAL", "BILHETERIA LOCAL")
+    const customRoles = Array.isArray(ev.customRoles)
+        ? ev.customRoles
+        : (ev.customRoles && typeof ev.customRoles === 'object')
+            ? Object.entries(ev.customRoles).map(([k, v]) => ({
+                id: v?.id || k,
+                label: v?.label || k,
+                qty: Number(v?.qty !== undefined ? v.qty : v) || 0
+            }))
+            : [];
+
+    let hasTabRole = caixaLmTab > 0;
+    for (const r of customRoles) {
+        if (!r) continue;
+        const lbl = normUp(r.label || '');
+        const q = Number(r.qty) || 0;
+        if (q <= 0 || lbl.includes('SOMENTE PIX') || lbl.includes('SEM TROCO')) continue;
+
+        if (lbl.includes('TAB')) {
+            caixaLmTab += q;
+            hasTabRole = true;
+        } else if (lbl.includes('BILHETERIA') || lbl.includes('BILHETEIRO')) {
+            bilheteria += q;
+        } else if (lbl.includes('ESTACIONAMENTO')) {
+            estacionamento += q;
+        } else if (lbl.includes('GERENTE') && lbl.includes('CAIXA')) {
+            gerenteDuoCaixaFixo += q;
+        } else if (lbl.includes('CAIXA')) {
+            if (lbl.includes('FIXO')) caixaFixo += q;
+            else caixaMovel += q;
+        }
+    }
+
+    // Fallback: MÁQUINA LM | TAB nos serviços caso não haja linha TAB explícita nos cargos
+    if (!hasTabRole) {
+        const tabServ = servicos.find(s => s && !s.isHidden && normUp(s.name).includes('TAB'));
+        if (tabServ && Number(tabServ.qty) > 0) {
+            caixaLmTab += Number(tabServ.qty) || 0;
+        }
+    }
+
+    // Equivalência para os campos do Core respeitando a linha TROCO:
+    // - A linha TROCO determina a quantidade de troco que teremos (soma caixa fixo/móvel + caixa tab)
+    // - Caixas duo = caixa fixo + caixa movel + gerente duo caixa fixo
+    // - Caixas KILO (TAB) = caixa lm tab
+    // - Qtd. Bilheteria = bilheteria
+    let caixasDuo = caixaFixo + caixaMovel + gerenteDuoCaixaFixo;
+    let caixasKilo = caixaLmTab;
+    let qtdBilheteria = bilheteria;
+
+    if (trocoQty <= 0) {
+        caixasDuo = 0;
+        caixasKilo = 0;
+        qtdBilheteria = 0;
+    } else {
+        // Se o Gerente DUO vai operar caixa (contabilizado na linha TROCO) sem label renomeado
+        const sumAllPositions = caixasDuo + caixasKilo + qtdBilheteria + estacionamento;
+        if (!gDuoCountedAsCaixa && gDuoQty > 0 && trocoQty > sumAllPositions) {
+            const extraMgrCaixa = Math.min(gDuoQty, trocoQty - sumAllPositions);
+            gerenteDuoCaixaFixo += extraMgrCaixa;
+            caixasDuo += extraMgrCaixa;
+        }
+
+        // Se houver mais operadores de caixa do que trocos na linha TROCO (ex.: caixas somente Pix/Cartão),
+        // limita a soma (Caixas DUO + Caixas TAB) à quantidade da linha TROCO
+        if (caixasDuo + caixasKilo > trocoQty) {
+            caixasKilo = Math.min(caixasKilo, trocoQty);
+            caixasDuo = Math.max(0, trocoQty - caixasKilo);
+        } else if (caixasDuo === 0 && caixasKilo === 0 && qtdBilheteria > trocoQty) {
+            qtdBilheteria = trocoQty;
+        }
+    }
+
+    const dtObj = parseEventDate(doc.eventDate);
+    const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+    return {
+        id: String(doc.id || doc._docId || ''),
+        baseEventId: doc.baseEventId ? String(doc.baseEventId) : null,
+        eventName: String(doc.eventName || '').trim(),
+        eventDate: dtObj ? toIsoDate(dtObj) : String(doc.eventDate || '').trim(),
+        eventDateBr: dtObj ? toBrDate(dtObj) : String(doc.eventDate || '').trim(),
+        weekday: dtObj ? weekdays[dtObj.getDay()] : '',
+        clientName: String(doc.clientName || doc.producerName || '').trim(),
+        managerName: String(doc.managerName || '').trim(),
+        isCostTableSent: !!doc.isCostTableSent,
+        isTrocoOk: !!doc.isTrocoOk,
+        trocoQty,
+        caixasDuo,
+        caixasKilo,
+        bilheteria: qtdBilheteria,
+        breakdown: {
+            caixaFixo,
+            caixaMovel,
+            gerenteDuoCaixaFixo,
+            caixaLmTab,
+            bilheteria
+        }
+    };
+}
+
+async function fetchAllCostTables(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && costTablesCache.data && (now - costTablesCache.fetchedAt < CACHE_TTL_MS)) {
+        return costTablesCache.data;
+    }
+
+    const logisticaDb = getLogisticaFirestore();
+    const snapshot = await logisticaDb.collection('costTables').get();
+    const items = snapshot.docs.map(d => ({ _docId: d.id, id: d.id, ...d.data() }));
+    costTablesCache = { data: items, fetchedAt: now };
+    return items;
+}
+
+// GET /api/logistica/eventos-semana
+router.get('/eventos-semana', async (req, res) => {
+    try {
+        const cycle = req.query.cycle === 'mon_sun' ? 'mon_sun' : (req.query.cycle === 'custom' ? 'custom' : 'wed_tue');
+        const offset = parseInt(req.query.offset || '0', 10) || 0;
+        const forceRefresh = req.query.refresh === 'true';
+
+        const { startDate, endDate } = getCycleRange(cycle, offset, req.query.start, req.query.end);
+
+        const [allTables, existingAssemblies] = await Promise.all([
+            fetchAllCostTables(forceRefresh),
+            db.all('SELECT id, event_name, status, event_parameters, created_at FROM assemblies').catch(() => [])
+        ]);
+
+        // Filtrar pelo período da semana e deduplicar exatamente como Eventos da Semana (Logística)
+        const dedupMap = new Map();
+        for (const item of allTables) {
+            if (!item || !item.eventDate || !item.eventName) continue;
+            if (item.is_mock_unsent || String(item.id || '').startsWith('unsent_')) continue;
+
+            const dt = parseEventDate(item.eventDate);
+            if (!dt || dt < startDate || dt > endDate) continue;
+
+            const baseKey = item.baseEventId && !String(item.baseEventId).startsWith('pending_')
+                ? `base_${item.baseEventId}`
+                : null;
+            const normName = normalizeKey(item.eventName);
+            const dateIso = toIsoDate(dt);
+            const key = baseKey || (normName && dateIso ? `nd_${normName}__${dateIso}` : `id_${item.id}`);
+
+            const prev = dedupMap.get(key);
+            if (!prev || timestampString(item) >= timestampString(prev)) {
+                dedupMap.set(key, item);
+            }
+        }
+
+        // Mapear montagens já criadas no Core para sinalizar na UI
+        const activeAssemblyNames = new Set();
+        for (const a of (existingAssemblies || [])) {
+            if (!a || !a.event_name) continue;
+            const normA = normalizeKey(a.event_name);
+            if (!normA) continue;
+            if (a.status !== 'concluido' && a.status !== 'desmontado') {
+                activeAssemblyNames.add(normA);
+            }
+        }
+
+        const events = Array.from(dedupMap.values())
+            .map(doc => {
+                const mapped = mapCostTableToCore(doc);
+                mapped.alreadyCreated = activeAssemblyNames.has(normalizeKey(mapped.eventName));
+                return mapped;
+            })
+            .sort((a, b) => {
+                const cmpDate = String(a.eventDate || '').localeCompare(String(b.eventDate || ''));
+                if (cmpDate !== 0) return cmpDate;
+                return String(a.eventName || '').localeCompare(String(b.eventName || ''));
+            });
+
+        res.json({
+            cycle,
+            offset,
+            startDate: toIsoDate(startDate),
+            endDate: toIsoDate(endDate),
+            startDateBr: toBrDate(startDate),
+            endDateBr: toBrDate(endDate),
+            totalEvents: events.length,
+            events
+        });
+    } catch (error) {
+        console.error('Erro ao buscar eventos da semana na Logística:', error);
+        res.status(500).json({
+            error: 'Não foi possível consultar os eventos da semana no sistema de Logística.',
+            details: error.message
+        });
+    }
+});
+
+module.exports = router;
