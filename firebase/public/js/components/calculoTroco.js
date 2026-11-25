@@ -993,10 +993,18 @@ const calculoTrocoModule = {
         }
     }
     
-    // Clear and render manager selector with available managers
+    // Clear and render manager selector with available managers (pré-selecionando gerentes vindos da Logística quando disponíveis no dia)
+    if ((!window._activeManagers || !window._activeManagers.length) && typeof blacklist !== 'undefined' && typeof blacklist.loadManagers === 'function') {
+        await blacklist.loadManagers();
+    }
     this._selectedManagerIds = [];
     if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
         const availableManagers = await this._getAvailableManagers(targetDate);
+        const availableIdSet = new Set(availableManagers.map(m => String(m.id)));
+        const prefilledIds = Array.isArray(this._selectedLogisticaEvent?.matchedManagerIds)
+            ? this._selectedLogisticaEvent.matchedManagerIds.filter(id => availableIdSet.has(String(id)))
+            : [];
+        this._selectedManagerIds = [...prefilledIds];
         utils.renderManagerSelector('ct-modalManagerSelect', this._selectedManagerIds, (ids) => {
             this._selectedManagerIds = ids;
         }, availableManagers);
@@ -1115,6 +1123,8 @@ const calculoTrocoModule = {
       }
       
       const availableManagers = await this._getAvailableManagers(targetDate);
+      const availableIdSet = new Set(availableManagers.map(m => String(m.id)));
+      this._selectedManagerIds = (this._selectedManagerIds || []).filter(id => availableIdSet.has(String(id)));
       utils.renderManagerSelector('ct-modalManagerSelect', this._selectedManagerIds, (ids) => {
           this._selectedManagerIds = ids;
       }, availableManagers);
@@ -1257,7 +1267,12 @@ const calculoTrocoModule = {
             <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
               <span>📅 <strong>${this._esc(ev.weekday ? ev.weekday + ', ' : '')}${this._esc(ev.eventDateBr)}</strong></span>
               ${ev.clientName ? `<span>🏢 ${this._esc(ev.clientName)}</span>` : ''}
-              ${ev.managerName ? `<span>👤 ${this._esc(ev.managerName)}</span>` : ''}
+              ${(ev.matchedManagers && ev.matchedManagers.length > 0)
+                ? `<span style="color: #2563eb; font-weight: 600;">👤 Vínculo Core: ${this._esc(ev.matchedManagers.map(m => m.name).join(', '))}</span>`
+                : (ev.managerName ? `<span>👤 ${this._esc(ev.managerName)}</span>` : '')}
+              ${(ev.unmatchedManagers && ev.unmatchedManagers.length > 0)
+                ? `<span style="color: #d97706;" title="Gerente sem vínculo cadastrado no Core">⚠️ Sem vínculo: ${this._esc(ev.unmatchedManagers.join(', '))}</span>`
+                : ''}
             </div>
             <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.4rem; font-size: 0.75rem;">
               <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 700; background: ${hasTroco ? 'rgba(0,176,80,0.15)' : 'rgba(156,163,175,0.15)'}; color: ${hasTroco ? '#00b050' : 'var(--text-secondary)'};">
@@ -1357,7 +1372,10 @@ const calculoTrocoModule = {
       nameEl.textContent = `${ev.eventName}${ev.eventDateBr ? ' (' + ev.eventDateBr + ')' : ''}`;
     }
     if (metaEl) {
-      metaEl.textContent = `Linha Troco: ${ev.trocoQty} • Caixas DUO: ${ev.caixasDuo} • TAB: ${ev.caixasKilo} • Bilheteria: ${ev.bilheteria} • Estacion.: ${ev.estacionamento || 0}`;
+      const mgrText = (ev.matchedManagers && ev.matchedManagers.length > 0)
+        ? ` • Gerente(s): ${ev.matchedManagers.map(m => m.name).join(', ')}`
+        : '';
+      metaEl.textContent = `Linha Troco: ${ev.trocoQty} • Caixas DUO: ${ev.caixasDuo} • TAB: ${ev.caixasKilo} • Bilheteria: ${ev.bilheteria} • Estacion.: ${ev.estacionamento || 0}${mgrText}`;
     }
     banner.style.display = 'block';
   },

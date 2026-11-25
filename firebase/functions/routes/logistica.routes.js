@@ -110,6 +110,130 @@ function normalizeKey(str) {
         .replace(/[^a-z0-9]/g, '');
 }
 
+function normalizeNameText(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+// Equivalência validada entre nomes completos na Logística e nomes cadastrados no Core
+const VERIFIED_MANAGER_ALIASES = {
+    'arthur ignacio de matos': 'arthur ignacio',
+    'bruno endrigo coelho lacerda': 'bruno endrigo',
+    'caio eduardo ramaldes coelho': 'caio',
+    'cintia godoy da costa': 'cintia godoy',
+    'cleverson bruno vicente': 'cleverson',
+    'cristovao jose de souza silva guerson': 'cris',
+    'dalton henrique nunes gaiardo': 'dalton',
+    'daniele aparecida nicolau de miranda': 'daniele',
+    'davi victor miranda marcelino': 'davi',
+    'diego de souza silva': 'diego',
+    'emanuel oliveira dias': 'emanuel dias',
+    'gustavo filipe coelho': 'gustavo',
+    'hugo geraldo de magalhaes': 'hugo',
+    'italo lemos pulier monteiro': 'italo lemos',
+    'joao pedro de oliveira gomes': 'joao p.',
+    'jorge henrique resende vieira': 'jorge',
+    'jorge henrique r vieira': 'jorge',
+    'jose policarpo martins junior': 'jose',
+    'layana mayra ap. de paula': 'layana',
+    'layana mayra aparecida de paula': 'layana',
+    'layne talita de oliveira marques': 'layne',
+    'lucas da silva gouvea': 'lucas gouvea',
+    'lucas laureano da silva': 'lucas laureano',
+    'maria luiza de souza ferreira': 'maria luiza',
+    'nathally diessy ambrosio ferreira': 'nathally',
+    'otavio augusto fernandes da silva': 'otavio',
+    'ramon oliveira braga': 'ramon braga',
+    'rodrigo marliere de freitas': 'rodrigo marliere',
+    'roger gripp borel': 'roger gripp',
+    'sabrina amanda lopes teixeira': 'sabrina',
+    'thiago egidio oliveira correia de souza': 'thiago',
+    'valter ciro nicolau neto': 'valter',
+    'warlen correia': 'warlen',
+    'washington roberto carvalho da silva': 'washington',
+    'wiltom luiz de andrade oliveira': 'wiltom'
+};
+
+// Homônimos ou nomes pendentes de aprovação explícita (evita falso-positivo por primeiro nome)
+const PENDING_APPROVAL_NAMES = new Set([
+    'allisson lucas brandao lima',
+    'werison igor lopes',
+    'diego henrique silva cordeiro',
+    'maria luisa rodrigues de sa',
+    'lucas martins nogueira',
+    'joao vitor fonseca goncalves da silva',
+    'isabela maria leite martimiano',
+    'natalia maria de oliveira reis'
+]);
+
+function resolveManagersForEvent(rawManagerStr, coreManagers) {
+    if (!rawManagerStr || !Array.isArray(coreManagers) || coreManagers.length === 0) {
+        return { matchedManagers: [], matchedManagerIds: [], unmatchedManagers: [] };
+    }
+
+    const coreByNorm = new Map();
+    const corePrepared = coreManagers.map(m => {
+        const norm = normalizeNameText(m.name);
+        coreByNorm.set(norm, m);
+        const tokens = norm.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+        return { manager: m, norm, tokens };
+    });
+
+    const parts = String(rawManagerStr)
+        .split(/[,;/]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+    const matchedManagers = [];
+    const matchedIdsSet = new Set();
+    const unmatchedManagers = [];
+
+    for (const rawPart of parts) {
+        const normPart = normalizeNameText(rawPart);
+        if (!normPart) continue;
+
+        let found = null;
+
+        // 1. Mapa explícito verificado
+        const mappedCoreNorm = VERIFIED_MANAGER_ALIASES[normPart];
+        if (mappedCoreNorm && coreByNorm.has(mappedCoreNorm)) {
+            found = coreByNorm.get(mappedCoreNorm);
+        } else if (coreByNorm.has(normPart)) {
+            // 2. Igualdade direta (caso cadastrem com o mesmo nome no Core)
+            found = coreByNorm.get(normPart);
+        } else if (!PENDING_APPROVAL_NAMES.has(normPart)) {
+            // 3. Fallback seguro por palavras completas somente quando houver correspondência única
+            const partWords = new Set(normPart.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean));
+            const candidates = corePrepared.filter(c =>
+                c.tokens.length > 0 && c.tokens.every(tk => tk.length >= 2 && partWords.has(tk))
+            );
+            if (candidates.length === 1) {
+                found = candidates[0].manager;
+            }
+        }
+
+        if (found) {
+            const idKey = String(found.id);
+            if (!matchedIdsSet.has(idKey)) {
+                matchedIdsSet.add(idKey);
+                matchedManagers.push({ id: found.id, name: found.name, sourceName: rawPart });
+            }
+        } else {
+            unmatchedManagers.push(rawPart);
+        }
+    }
+
+    return {
+        matchedManagers,
+        matchedManagerIds: matchedManagers.map(m => m.id),
+        unmatchedManagers
+    };
+}
+
 function timestampString(doc) {
     const val = doc.updatedAt || doc.dateSaved || doc.createdAt || '';
     if (val && typeof val.toDate === 'function') {
@@ -320,9 +444,10 @@ router.get('/eventos-semana', async (req, res) => {
 
         const { startDate, endDate } = getCycleRange(cycle, offset, req.query.start, req.query.end);
 
-        const [allTables, existingAssemblies] = await Promise.all([
+        const [allTables, existingAssemblies, activeManagers] = await Promise.all([
             fetchAllCostTables(forceRefresh),
-            db.all('SELECT id, event_name, status, event_parameters, created_at FROM assemblies').catch(() => [])
+            db.all('SELECT id, event_name, status, event_parameters, created_at FROM assemblies').catch(() => []),
+            db.all('SELECT id, name, status FROM managers WHERE status = ?', ['active']).catch(() => [])
         ]);
 
         // Filtrar pelo período da semana e deduplicar exatamente como Eventos da Semana (Logística)
@@ -358,10 +483,49 @@ router.get('/eventos-semana', async (req, res) => {
             }
         }
 
-        const events = Array.from(dedupMap.values())
+        const dedupItems = Array.from(dedupMap.values());
+
+        // Caso alguma tabela da semana ainda não tenha managerName salvo, busca na Escala (events/{baseEventId})
+        const missingMgrBaseIds = [...new Set(
+            dedupItems
+                .filter(d => !String(d.managerName || '').trim() && d.baseEventId && !String(d.baseEventId).startsWith('pending_'))
+                .map(d => String(d.baseEventId))
+        )];
+        const baseManagersMap = new Map();
+        if (missingMgrBaseIds.length > 0) {
+            try {
+                const logisticaDb = getLogisticaFirestore();
+                const refs = missingMgrBaseIds.map(id => logisticaDb.collection('events').doc(id));
+                const snaps = await logisticaDb.getAll(...refs);
+                for (const snap of snaps) {
+                    if (!snap.exists) continue;
+                    const evData = snap.data() || {};
+                    const roster = Array.isArray(evData.roster) ? evData.roster : [];
+                    const mgrNames = roster
+                        .filter(r => r && r.name && /gerente|tecnico|técnico/i.test(String(r.role || '')))
+                        .map(r => String(r.name).trim())
+                        .filter(Boolean);
+                    if (mgrNames.length > 0) {
+                        baseManagersMap.set(snap.id, [...new Set(mgrNames)].join(', '));
+                    } else if (evData.managerName) {
+                        baseManagersMap.set(snap.id, String(evData.managerName).trim());
+                    }
+                }
+            } catch (e) {
+                console.warn('Falha ao buscar gerentes complementares na Escala:', e.message);
+            }
+        }
+
+        const events = dedupItems
             .map(doc => {
-                const mapped = mapCostTableToCore(doc);
+                const effectiveManagerName = String(doc.managerName || '').trim()
+                    || (doc.baseEventId ? (baseManagersMap.get(String(doc.baseEventId)) || '') : '');
+                const mapped = mapCostTableToCore({ ...doc, managerName: effectiveManagerName });
                 mapped.alreadyCreated = activeAssemblyNames.has(normalizeKey(mapped.eventName));
+                const mgrMatch = resolveManagersForEvent(mapped.managerName, activeManagers);
+                mapped.matchedManagers = mgrMatch.matchedManagers;
+                mapped.matchedManagerIds = mgrMatch.matchedManagerIds;
+                mapped.unmatchedManagers = mgrMatch.unmatchedManagers;
                 return mapped;
             })
             .sort((a, b) => {
