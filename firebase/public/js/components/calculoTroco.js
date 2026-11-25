@@ -242,7 +242,7 @@ const calculoTrocoModule = {
       
       <!-- Modal Eventos da Semana (Logística) -->
       <div id="ct-logisticaModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.65); z-index:9999; justify-content:center; align-items:center; padding: 1rem; box-sizing: border-box;">
-        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.25rem; width: 680px; max-width: 100%; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.45);">
+        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.38rem; width: 748px; max-width: 100%; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.45);">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem;">
             <div>
               <h3 style="margin: 0; font-size: 1.05rem; color: var(--text-color);">📅 Eventos Previstos da Semana (Logística)</h3>
@@ -271,7 +271,7 @@ const calculoTrocoModule = {
             <input type="text" id="ct-logisticaSearchInput" oninput="calculoTrocoModule.renderLogisticaEventsList()" placeholder="Buscar evento, parceiro ou gerente..." autocomplete="off" style="width: 100%; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-size: 0.85rem; box-sizing: border-box;">
           </div>
 
-          <div id="ct-logisticaListContainer" style="flex: 1; min-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; padding-right: 0.2rem;">
+          <div id="ct-logisticaListContainer" style="flex: 1; min-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; padding-right: 0.2rem;">
           </div>
 
           <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.85rem; padding-top: 0.65rem; border-top: 1px solid var(--border-color);">
