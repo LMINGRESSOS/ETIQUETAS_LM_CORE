@@ -184,9 +184,12 @@ function mapCostTableToCore(doc) {
         else bilheteria += biQty;
     }
 
-    // 6. Campo direto ev.tab (se existir)
+    // 6. Campos diretos ev.tab e ev.caixaEstacionamento (se existirem)
     if (Number(ev.tab) > 0) {
         caixaLmTab += Number(ev.tab) || 0;
+    }
+    if (Number(ev.caixaEstacionamento) > 0) {
+        estacionamento += Number(ev.caixaEstacionamento) || 0;
     }
 
     // 7. Funções customizadas (ex.: "CAIXA LM | TAB", "CAIXA MÓVEL LOCAL", "CAIXA FIXO LOCAL", "BILHETERIA LOCAL")
@@ -238,14 +241,16 @@ function mapCostTableToCore(doc) {
     let caixasDuo = caixaFixo + caixaMovel + gerenteDuoCaixaFixo;
     let caixasKilo = caixaLmTab;
     let qtdBilheteria = bilheteria;
+    let qtdEstacionamento = estacionamento;
 
     if (trocoQty <= 0) {
         caixasDuo = 0;
         caixasKilo = 0;
         qtdBilheteria = 0;
+        qtdEstacionamento = 0;
     } else {
         // Se o Gerente DUO vai operar caixa (contabilizado na linha TROCO) sem label renomeado
-        const sumAllPositions = caixasDuo + caixasKilo + qtdBilheteria + estacionamento;
+        const sumAllPositions = caixasDuo + caixasKilo + qtdBilheteria + qtdEstacionamento;
         if (!gDuoCountedAsCaixa && gDuoQty > 0 && trocoQty > sumAllPositions) {
             const extraMgrCaixa = Math.min(gDuoQty, trocoQty - sumAllPositions);
             gerenteDuoCaixaFixo += extraMgrCaixa;
@@ -257,8 +262,9 @@ function mapCostTableToCore(doc) {
         if (caixasDuo + caixasKilo > trocoQty) {
             caixasKilo = Math.min(caixasKilo, trocoQty);
             caixasDuo = Math.max(0, trocoQty - caixasKilo);
-        } else if (caixasDuo === 0 && caixasKilo === 0 && qtdBilheteria > trocoQty) {
-            qtdBilheteria = trocoQty;
+        } else if (caixasDuo === 0 && caixasKilo === 0 && qtdBilheteria + qtdEstacionamento > trocoQty) {
+            qtdBilheteria = Math.min(qtdBilheteria, trocoQty);
+            qtdEstacionamento = Math.max(0, Math.min(qtdEstacionamento, trocoQty - qtdBilheteria));
         }
     }
 
@@ -280,12 +286,14 @@ function mapCostTableToCore(doc) {
         caixasDuo,
         caixasKilo,
         bilheteria: qtdBilheteria,
+        estacionamento: qtdEstacionamento,
         breakdown: {
             caixaFixo,
             caixaMovel,
             gerenteDuoCaixaFixo,
             caixaLmTab,
-            bilheteria
+            bilheteria,
+            estacionamento
         }
     };
 }

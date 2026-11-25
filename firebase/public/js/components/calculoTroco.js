@@ -1272,6 +1272,9 @@ const calculoTrocoModule = {
               <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(16,185,129,0.12); color: #059669;">
                 Bilheteria: ${ev.bilheteria}
               </span>
+              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(245,158,11,0.14); color: #d97706;">
+                Estacion.: ${ev.estacionamento || 0}
+              </span>
             </div>
           </div>
           <button type="button" style="padding: 0.4rem 0.8rem; background: #00b050; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; flex-shrink: 0;">
@@ -1293,6 +1296,7 @@ const calculoTrocoModule = {
     // Caixas duo = caixa fixo + caixa movel + gerente duo caixa fixo (limitado à linha troco)
     // Caixas KILO (TAB) = caixa lm tab
     // Qtd. Bilheteria = bilheteria
+    // Qtd. Estacion. = caixa estacionamento
     const setVal = (id, val) => {
       const el = document.getElementById(id);
       if (el) el.value = val;
@@ -1304,7 +1308,7 @@ const calculoTrocoModule = {
     setVal('ct-b4', ev.caixasDuo || 0);
     setVal('ct-b5', ev.caixasKilo || 0);
     setVal('ct-b6', ev.bilheteria || 0);
-    setVal('ct-b7', 0);
+    setVal('ct-b7', ev.estacionamento || 0);
     setVal('ct-b8', 0);
     setVal('ct-b9', 0);
     document.querySelectorAll('.ct-chk-b8, .ct-chk-b9').forEach(chk => { chk.checked = false; });
@@ -1353,7 +1357,7 @@ const calculoTrocoModule = {
       nameEl.textContent = `${ev.eventName}${ev.eventDateBr ? ' (' + ev.eventDateBr + ')' : ''}`;
     }
     if (metaEl) {
-      metaEl.textContent = `Linha Troco: ${ev.trocoQty} • Caixas DUO: ${ev.caixasDuo} • TAB: ${ev.caixasKilo} • Bilheteria: ${ev.bilheteria}`;
+      metaEl.textContent = `Linha Troco: ${ev.trocoQty} • Caixas DUO: ${ev.caixasDuo} • TAB: ${ev.caixasKilo} • Bilheteria: ${ev.bilheteria} • Estacion.: ${ev.estacionamento || 0}`;
     }
     banner.style.display = 'block';
   },
