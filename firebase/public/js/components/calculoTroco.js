@@ -1001,18 +1001,31 @@ const calculoTrocoModule = {
         }
     }
     
-    // Clear and render manager selector with available managers (pré-selecionando gerentes vindos da Logística quando disponíveis no dia)
-    if ((!window._activeManagers || !window._activeManagers.length) && typeof blacklist !== 'undefined' && typeof blacklist.loadManagers === 'function') {
+    // Clear and render manager selector with available managers (pré-selecionando todos os gerentes vindos da Logística)
+    const logisticaMatched = Array.isArray(this._selectedLogisticaEvent?.matchedManagers)
+        ? this._selectedLogisticaEvent.matchedManagers
+        : [];
+    const prefilledIds = Array.isArray(this._selectedLogisticaEvent?.matchedManagerIds)
+        ? this._selectedLogisticaEvent.matchedManagerIds.map(id => id)
+        : logisticaMatched.map(m => m.id);
+
+    const hasMissingInGlobal = prefilledIds.some(id => !(window._activeManagers || []).some(m => String(m.id) === String(id)));
+    if (((!window._activeManagers || !window._activeManagers.length) || hasMissingInGlobal) && typeof blacklist !== 'undefined' && typeof blacklist.loadManagers === 'function') {
         await blacklist.loadManagers();
     }
-    this._selectedManagerIds = [];
+    // Garantir que todos os gerentes vindos da API constem na lista local mesmo se o navegador tinha cache anterior
+    if (logisticaMatched.length > 0) {
+        if (!Array.isArray(window._activeManagers)) window._activeManagers = [];
+        logisticaMatched.forEach(m => {
+            if (m && m.id !== undefined && !window._activeManagers.some(x => String(x.id) === String(m.id))) {
+                window._activeManagers.push({ id: m.id, name: m.name, status: 'active' });
+            }
+        });
+    }
+
+    this._selectedManagerIds = [...prefilledIds];
     if (typeof utils !== 'undefined' && typeof utils.renderManagerSelector === 'function') {
-        const availableManagers = await this._getAvailableManagers(targetDate);
-        const availableIdSet = new Set(availableManagers.map(m => String(m.id)));
-        const prefilledIds = Array.isArray(this._selectedLogisticaEvent?.matchedManagerIds)
-            ? this._selectedLogisticaEvent.matchedManagerIds.filter(id => availableIdSet.has(String(id)))
-            : [];
-        this._selectedManagerIds = [...prefilledIds];
+        const availableManagers = await this._getAvailableManagers(targetDate, this._selectedManagerIds);
         utils.renderManagerSelector('ct-modalManagerSelect', this._selectedManagerIds, (ids) => {
             this._selectedManagerIds = ids;
         }, availableManagers);
@@ -1051,9 +1064,10 @@ const calculoTrocoModule = {
     setTimeout(() => document.getElementById('ct-modalEventName').focus(), 100);
   },
 
-  async _getAvailableManagers(targetDateObj) {
+  async _getAvailableManagers(targetDateObj, keepSelectedIds = []) {
       const managers = window._activeManagers || [];
       if (!managers.length) return [];
+      const keepSet = new Set((keepSelectedIds || []).map(id => String(id)));
       
       const getYYYYMMDD = (d) => {
           if (!d || isNaN(d.getTime())) return null;
@@ -1106,7 +1120,7 @@ const calculoTrocoModule = {
           console.error("Erro ao buscar montagens para checar disponibilidade:", e);
       }
       
-      const available = managers.filter(m => !busyManagerIds.has(String(m.id)));
+      const available = managers.filter(m => !busyManagerIds.has(String(m.id)) || keepSet.has(String(m.id)));
       
       available.sort((a, b) => {
           const freqA = frequencies[a.id] || 0;
