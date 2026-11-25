@@ -118,8 +118,8 @@ const mainDashboard = {
                 
                 // Provisões: mostrar PENDENTES (futuras + atrasadas que não foram provisionadas)
                 const upcomingProv = data.filter(p => p.date && p.status === 'pendente').sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
-                // Saques: mostrar que NÃO foram sacados (futuras + atrasadas)
-                const upcomingSaque = data.filter(p => p.withdrawal_date && p.status !== 'sacado').sort((a,b) => a.withdrawal_date.localeCompare(b.withdrawal_date)).slice(0, 5);
+                // Saques: mostrar que NÃO foram sacados nem encerrados como não realizados (futuras + atrasadas)
+                const upcomingSaque = data.filter(p => p.withdrawal_date && p.status !== 'sacado' && p.status !== 'nao_realizado').sort((a,b) => a.withdrawal_date.localeCompare(b.withdrawal_date)).slice(0, 5);
                 
                 const containerProv = document.getElementById('dashCalendarSummaryContainer');
                 const summaryDivProv = document.getElementById('dashCalendarSummary');

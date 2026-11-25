@@ -147,27 +147,34 @@ Grato pela atenção`;
         const pendentes = this.data.filter(d => d.status === 'pendente');
         const provisionados = this.data.filter(d => d.status === 'provisionado');
         const sacados = this.data.filter(d => d.status === 'sacado');
+        const naoRealizados = this.data.filter(d => d.status === 'nao_realizado');
 
         const totalPendente = pendentes.reduce((s, d) => s + (d.total_value || 0), 0);
         const totalProvisionado = provisionados.reduce((s, d) => s + (d.total_value || 0), 0);
         const totalSacado = sacados.reduce((s, d) => s + (d.total_value || 0), 0);
+        const totalNaoRealizado = naoRealizados.reduce((s, d) => s + (d.total_value || 0), 0);
 
         summaryEl.innerHTML = `
             <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-                <div style="flex: 1; min-width: 180px; padding: 1rem; background: rgba(241, 196, 15, 0.1); border-left: 4px solid var(--warning-color); border-radius: 8px;">
+                <div style="flex: 1; min-width: 170px; padding: 1rem; background: rgba(241, 196, 15, 0.1); border-left: 4px solid var(--warning-color); border-radius: 8px;">
                     <div style="font-size: 0.85rem; color: var(--text-muted);">Pendentes</div>
                     <div style="font-size: 1.5rem; font-weight: 700; color: var(--warning-color);">${pendentes.length}</div>
                     <div style="font-size: 0.85rem; color: var(--text-muted);">${this.formatCurrency(totalPendente)}</div>
                 </div>
-                <div style="flex: 1; min-width: 180px; padding: 1rem; background: rgba(52, 152, 219, 0.1); border-left: 4px solid var(--primary); border-radius: 8px;">
+                <div style="flex: 1; min-width: 170px; padding: 1rem; background: rgba(52, 152, 219, 0.1); border-left: 4px solid var(--primary); border-radius: 8px;">
                     <div style="font-size: 0.85rem; color: var(--text-muted);">Provisionados</div>
                     <div style="font-size: 1.5rem; font-weight: 700; color: var(--primary);">${provisionados.length}</div>
                     <div style="font-size: 0.85rem; color: var(--text-muted);">${this.formatCurrency(totalProvisionado)}</div>
                 </div>
-                <div style="flex: 1; min-width: 180px; padding: 1rem; background: rgba(46, 204, 113, 0.1); border-left: 4px solid var(--success-color); border-radius: 8px;">
+                <div style="flex: 1; min-width: 170px; padding: 1rem; background: rgba(46, 204, 113, 0.1); border-left: 4px solid var(--success-color); border-radius: 8px;">
                     <div style="font-size: 0.85rem; color: var(--text-muted);">Sacados</div>
                     <div style="font-size: 1.5rem; font-weight: 700; color: var(--success-color);">${sacados.length}</div>
                     <div style="font-size: 0.85rem; color: var(--text-muted);">${this.formatCurrency(totalSacado)}</div>
+                </div>
+                <div style="flex: 1; min-width: 170px; padding: 1rem; background: rgba(239, 68, 68, 0.1); border-left: 4px solid var(--error-color); border-radius: 8px;">
+                    <div style="font-size: 0.85rem; color: var(--text-muted);">Não Realizados</div>
+                    <div style="font-size: 1.5rem; font-weight: 700; color: var(--error-color);">${naoRealizados.length}</div>
+                    <div style="font-size: 0.85rem; color: var(--text-muted);">${this.formatCurrency(totalNaoRealizado)}</div>
                 </div>
             </div>
         `;
@@ -255,13 +262,20 @@ Grato pela atenção`;
                 provisions.forEach(p => {
                     let color, icon, label;
                     if (p._calType === 'saque') {
-                        // Badge de saque - roxo
-                        color = '#9b59b6';
-                        icon = '🏦';
-                        label = 'Saque';
+                        if (p.status === 'nao_realizado') {
+                            color = '#ef4444';
+                            icon = '🚫';
+                            label = 'Saque Não Realiz.';
+                        } else {
+                            // Badge de saque - roxo
+                            color = '#9b59b6';
+                            icon = '🏦';
+                            label = 'Saque';
+                        }
                     } else {
                         // Badge de provisionamento
                         if (p.status === 'sacado') { color = 'var(--success-color)'; icon = '✅'; label = 'Concluído'; }
+                        else if (p.status === 'nao_realizado') { color = '#ef4444'; icon = '🚫'; label = 'Não Realiz.'; }
                         else if (p.status === 'provisionado') { color = 'var(--primary)'; icon = '📋'; label = 'Prov.'; }
                         else { color = 'var(--warning-color)'; icon = '⏳'; label = 'Pendente'; }
                     }
@@ -314,6 +328,8 @@ Grato pela atenção`;
                     statusColor = 'var(--primary)'; statusText = 'Provisionado'; statusIcon = '📋'; break;
                 case 'sacado':
                     statusColor = 'var(--success-color)'; statusText = 'Sacado'; statusIcon = '✅'; break;
+                case 'nao_realizado':
+                    statusColor = 'var(--error-color)'; statusText = 'Saque Não Realizado'; statusIcon = '🚫'; break;
                 default:
                     statusColor = 'var(--text-muted)'; statusText = app.escapeHtml(p.status); statusIcon = '❓';
             }
@@ -400,7 +416,7 @@ Grato pela atenção`;
 
         // Voltar status
         if (p.status !== 'pendente') {
-            const prevStatus = p.status === 'sacado' ? 'provisionado' : 'pendente';
+            const prevStatus = (p.status === 'sacado' || p.status === 'nao_realizado') ? 'provisionado' : 'pendente';
             html += ` <button class="btn btn-warning" style="padding: 0.2rem 0.4rem; font-size: 0.75rem;" onclick="calendario.updateStatus('${p.id}', '${prevStatus}')" title="Voltar status">↩</button>`;
         }
 
@@ -903,7 +919,7 @@ Grato pela atenção`;
                     </div>
 
                     <div id="calSaqueDeniedNote" style="display: none; margin-bottom: 1rem; padding: 0.75rem 0.9rem; border-radius: 8px; background: rgba(239, 68, 68, 0.12); border: 1px solid var(--error-color); color: var(--text-primary); font-size: 0.85rem;">
-                        A provisão permanecerá aguardando saque e <strong>nenhuma entrada</strong> será lançada no Extrato Financeiro.
+                        Esta solicitação receberá <strong>baixa definitiva como Saque Não Realizado</strong> e <strong>nenhuma entrada</strong> será lançada no Extrato Financeiro.
                     </div>
 
                     <div id="calSaqueStep2Container" style="display: none;">
@@ -1019,9 +1035,9 @@ Grato pela atenção`;
 
         if (this._saqueDoneChoice === 'no') {
             submitBtn.disabled = false;
-            submitBtn.textContent = 'Manter Aguardando Saque';
-            submitBtn.style.background = 'var(--bg-tertiary)';
-            submitBtn.style.color = 'var(--text-primary)';
+            submitBtn.textContent = '🚫 Dar Baixa (Saque Não Realizado)';
+            submitBtn.style.background = 'var(--error-color, #ef4444)';
+            submitBtn.style.color = '#fff';
             if (preview) preview.style.display = 'none';
             return;
         }
@@ -1076,8 +1092,7 @@ Grato pela atenção`;
         if (!p) return;
 
         if (this._saqueDoneChoice === 'no') {
-            this.closeSaqueConfirmModal();
-            utils.showToast('Saque não realizado — nenhuma entrada foi lançada no Extrato Financeiro.', 'info');
+            await this._applySaqueNaoRealizado(p.id, true);
             return;
         }
 
@@ -1149,6 +1164,76 @@ Grato pela atenção`;
         }
     },
 
+    async markSaqueNaoRealizado(id) {
+        if (!confirm('Confirmar baixa desta solicitação como Saque Não Realizado?')) return;
+        await this._applySaqueNaoRealizado(id, false);
+    },
+
+    async _applySaqueNaoRealizado(id, fromConfirmModal = false) {
+        if (this._submittingSaque) return;
+        const submitBtn = document.getElementById('calSaqueSubmitBtn');
+        if (fromConfirmModal && submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Dando baixa...';
+        }
+
+        this._submittingSaque = true;
+        try {
+            const response = await app.apiRequest(`/api/calendario/${id}/status`, {
+                method: 'PUT',
+                body: JSON.stringify({ status: 'nao_realizado' })
+            });
+
+            if (response.ok) {
+                if (fromConfirmModal) {
+                    this.closeSaqueConfirmModal();
+                }
+
+                // Remover item do modal de alertas (e fechar o modal caso não restem outros alertas)
+                const alertCard = document.getElementById(`calAlertItem_${id}_saque`);
+                if (alertCard) alertCard.remove();
+                const alertProvCard = document.getElementById(`calAlertItem_${id}_prov`);
+                if (alertProvCard) alertProvCard.remove();
+
+                const alertBody = document.getElementById('calendarioAlertBody');
+                const remainingCards = alertBody ? alertBody.querySelectorAll('[data-cal-alert-item="1"]') : [];
+                const alertModal = document.getElementById('calendarioAlertModal');
+                if (alertModal && (!remainingCards || remainingCards.length === 0)) {
+                    alertModal.classList.remove('active');
+                }
+
+                if (typeof app.clearApiCache === 'function') app.clearApiCache();
+                utils.showToast('Baixa realizada: solicitação encerrada como Saque Não Realizado.', 'success');
+
+                if (this.initialized) {
+                    await this.loadData();
+                }
+                if (typeof mainDashboard !== 'undefined' && typeof mainDashboard.loadCalendarSummary === 'function') {
+                    const dashView = document.getElementById('dashboardView');
+                    if (dashView && !dashView.classList.contains('hidden')) {
+                        mainDashboard.loadCalendarSummary();
+                    }
+                }
+            } else {
+                const err = await response.json();
+                utils.showToast(err.error || 'Erro ao dar baixa na solicitação', 'error');
+                if (fromConfirmModal && submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = '🚫 Dar Baixa (Saque Não Realizado)';
+                }
+            }
+        } catch (error) {
+            console.error('Erro ao registrar saque não realizado:', error);
+            utils.showToast('Erro de conexão ao dar baixa no saque', 'error');
+            if (fromConfirmModal && submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '🚫 Dar Baixa (Saque Não Realizado)';
+            }
+        } finally {
+            this._submittingSaque = false;
+        }
+    },
+
     async updateStatus(id, newStatus) {
         if (newStatus === 'sacado') {
             this.openSaqueConfirmModal(id);
@@ -1169,7 +1254,7 @@ Grato pela atenção`;
 
             if (response.ok) {
                 if (typeof app.clearApiCache === 'function') app.clearApiCache();
-                const statusLabels = { pendente: 'Pendente', provisionado: 'Provisionado', sacado: 'Sacado' };
+                const statusLabels = { pendente: 'Pendente', provisionado: 'Provisionado', sacado: 'Sacado', nao_realizado: 'Saque Não Realizado' };
                 utils.showToast(`Status atualizado para ${statusLabels[newStatus]}`, 'success');
                 this.loadData();
                 if (typeof extrato !== 'undefined' && extrato.initialized) {
@@ -1668,7 +1753,7 @@ Grato pela atenção`;
 
             allData.forEach(p => {
                 this._alertProvisionsMap[p.id] = p;
-                if (p.status === 'sacado') return;
+                if (p.status === 'sacado' || p.status === 'nao_realizado') return;
 
                 // Alerta de provisionamento (pendentes: atrasados + próximos 7 dias)
                 if (p.status === 'pendente' && p.date && p.date <= in7daysStr) {
@@ -1684,8 +1769,8 @@ Grato pela atenção`;
                     });
                 }
 
-                // Alerta de saque (não sacados: atrasados + próximos 7 dias)
-                if (p.withdrawal_date && p.withdrawal_date <= in7daysStr && p.status !== 'sacado') {
+                // Alerta de saque (não sacados e não encerrados como não realizado: atrasados + próximos 7 dias)
+                if (p.withdrawal_date && p.withdrawal_date <= in7daysStr && p.status !== 'sacado' && p.status !== 'nao_realizado') {
                     const daysLeft = Math.round((new Date(p.withdrawal_date + 'T00:00:00') - todayMidnight) / 86400000);
                     const [y, m, d] = p.withdrawal_date.split('-');
                     alerts.push({
@@ -1727,11 +1812,14 @@ Grato pela atenção`;
             else daysText = `em <strong>${a.daysLeft} dias</strong>`;
 
             const quickActionBtn = a.type === 'saque'
-                ? `<button type="button" class="btn btn-success btn-sm" style="padding: 0.25rem 0.6rem; font-size: 0.78rem; white-space: nowrap;" onclick="calendario.openSaqueConfirmModal('${a.id}')">✅ Confirmar Saque</button>`
+                ? `<div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                     <button type="button" class="btn btn-success btn-sm" style="padding: 0.25rem 0.6rem; font-size: 0.78rem; white-space: nowrap;" onclick="calendario.openSaqueConfirmModal('${a.id}')">✅ Confirmar Saque</button>
+                     <button type="button" class="btn btn-error btn-sm" style="padding: 0.25rem 0.6rem; font-size: 0.78rem; white-space: nowrap;" onclick="calendario.markSaqueNaoRealizado('${a.id}')">🚫 Saque Não Realizado</button>
+                   </div>`
                 : '';
 
             html += `
-                <div style="padding: 0.75rem; margin-bottom: 0.5rem; border-left: 4px solid ${color}; border-radius: 6px; background: var(--bg-surface); ${urgentStyle}">
+                <div id="calAlertItem_${a.id}_${a.type}" data-cal-alert-item="1" style="padding: 0.75rem; margin-bottom: 0.5rem; border-left: 4px solid ${color}; border-radius: 6px; background: var(--bg-surface); ${urgentStyle}">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
                         <div>
                             <span style="font-size: 1.1rem;">${icon}</span>

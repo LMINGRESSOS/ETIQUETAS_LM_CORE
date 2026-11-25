@@ -198,9 +198,9 @@ router.put('/:id/status', async (req, res) => {
             withdrawal_date
         } = req.body;
 
-        const validStatuses = ['pendente', 'provisionado', 'sacado'];
+        const validStatuses = ['pendente', 'provisionado', 'sacado', 'nao_realizado'];
         if (!validStatuses.includes(status)) {
-            return res.status(400).json({ error: 'Status inválido. Use: pendente, provisionado ou sacado' });
+            return res.status(400).json({ error: 'Status inválido. Use: pendente, provisionado, sacado ou nao_realizado' });
         }
 
         const docRef = db.collection('calendar_provisions').doc(id);
@@ -223,6 +223,14 @@ router.put('/:id/status', async (req, res) => {
 
         if (status === 'provisionado') {
             updateData.provisioned_at = nowIso;
+        } else if (status === 'nao_realizado') {
+            updateData.not_withdrawn_at = nowIso;
+            updateData.not_withdrawn_by = username;
+        }
+
+        if (currentData.status === 'nao_realizado' && status !== 'nao_realizado') {
+            updateData.not_withdrawn_at = null;
+            updateData.not_withdrawn_by = null;
         }
 
         // Se estava "sacado" e voltou para "provisionado" ou "pendente", estornar/remover a entrada vinculada no Extrato Financeiro
@@ -343,6 +351,22 @@ router.put('/:id/status', async (req, res) => {
                     ]
                 ).catch(err => console.error('Erro ao gravar audit_log de saque troco:', err));
             }
+        } else if (status === 'nao_realizado' && req.user && req.user.id) {
+            await dbInstance.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                [
+                    req.user.id,
+                    'saque_nao_realizado',
+                    'calendario_provisao',
+                    id,
+                    JSON.stringify({
+                        previous_status: currentData.status,
+                        new_status: 'nao_realizado',
+                        withdrawal_date: currentData.withdrawal_date || null,
+                        removed_extrato_tx_id: removedExtratoTxId
+                    })
+                ]
+            ).catch(err => console.error('Erro ao gravar audit_log de saque não realizado:', err));
         } else if (removedExtratoTxId != null && req.user && req.user.id) {
             await dbInstance.run(
                 'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
