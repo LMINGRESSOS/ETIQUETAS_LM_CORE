@@ -1,6 +1,8 @@
 const calculoTrocoModule = {
   _selectedPartnerAverage: null,
   _selectedLogisticaEvent: null,
+  _selectedLogisticaEvents: [],
+  _pendingLogisticaMap: new Map(),
   _logisticaEvents: [],
   _logisticaCycle: 'wed_tue',
   _logisticaOffset: 0,
@@ -82,8 +84,8 @@ const calculoTrocoModule = {
           </div>
 
           <div style="margin-bottom: 0.8rem;">
-            <label style="font-size: 0.8rem; display: flex; align-items: center; gap: 0.4rem; cursor: pointer;">
-              <input type="checkbox" id="ct-chkMaisDias" onchange="calculoTrocoModule.calculate()">
+            <label id="ct-maisDiasLabel" title="Ativado somente ao selecionar múltiplos eventos na Logística" style="font-size: 0.8rem; display: flex; align-items: center; gap: 0.4rem; cursor: not-allowed; opacity: 0.55;">
+              <input type="checkbox" id="ct-chkMaisDias" disabled onchange="calculoTrocoModule.calculate()">
               <strong>EVENTO COM MAIS DIAS (TROCO ÚNICO GERENTE MONTA NO LOCAL)</strong>
             </label>
           </div>
@@ -121,16 +123,16 @@ const calculoTrocoModule = {
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Vlr Bilhet. (R$)</label>
               <div style="display: flex; gap: 0.5rem; align-items: center; height: 1.5rem; margin-top: 0.2rem;">
                 <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b8" value="5" onchange="calculoTrocoModule.handleCheckboxChange('b8', 5, this.checked)"> 5</label>
-                <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b8" value="10" onchange="calculoTrocoModule.handleCheckboxChange('b8', 10, this.checked)"> 10</label>
-                <input type="number" id="ct-b8" value="0" min="0" step="0.01" style="display:none;">
+                <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b8" value="10" checked onchange="calculoTrocoModule.handleCheckboxChange('b8', 10, this.checked)"> 10</label>
+                <input type="number" id="ct-b8" value="10" min="0" step="0.01" style="display:none;">
               </div>
             </div>
             <div class="input-group" style="margin-bottom: 0;">
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Vlr Estac. (R$)</label>
               <div style="display: flex; gap: 0.5rem; align-items: center; height: 1.5rem; margin-top: 0.2rem;">
                 <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b9" value="5" onchange="calculoTrocoModule.handleCheckboxChange('b9', 5, this.checked)"> 5</label>
-                <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b9" value="10" onchange="calculoTrocoModule.handleCheckboxChange('b9', 10, this.checked)"> 10</label>
-                <input type="number" id="ct-b9" value="0" min="0" step="0.01" style="display:none;">
+                <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.2rem; cursor: pointer;"><input type="checkbox" class="ct-chk-b9" value="10" checked onchange="calculoTrocoModule.handleCheckboxChange('b9', 10, this.checked)"> 10</label>
+                <input type="number" id="ct-b9" value="10" min="0" step="0.01" style="display:none;">
               </div>
             </div>
           </div>
@@ -246,7 +248,7 @@ const calculoTrocoModule = {
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem;">
             <div>
               <h3 style="margin: 0; font-size: 1.05rem; color: var(--text-color);">📅 Eventos Previstos da Semana (Logística)</h3>
-              <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: var(--text-secondary);">Selecione o evento para preencher automaticamente nome, troco e quantidades de caixas.</p>
+              <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: var(--text-secondary);">Selecione um ou mais eventos (seleção múltipla ativa automaticamente o modo Evento com Mais Dias).</p>
             </div>
             <button type="button" onclick="calculoTrocoModule.closeLogisticaModal()" style="background: transparent; border: none; color: var(--text-secondary); font-size: 1.35rem; line-height: 1; cursor: pointer; padding: 0.1rem 0.35rem;" title="Fechar">&times;</button>
           </div>
@@ -274,8 +276,14 @@ const calculoTrocoModule = {
           <div id="ct-logisticaListContainer" style="flex: 1; min-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; padding-right: 0.2rem;">
           </div>
 
-          <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.85rem; padding-top: 0.65rem; border-top: 1px solid var(--border-color);">
-            <button type="button" onclick="calculoTrocoModule.closeLogisticaModal()" style="padding: 0.45rem 1rem; background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer;">Preencher Manualmente / Fechar</button>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.85rem; padding-top: 0.65rem; border-top: 1px solid var(--border-color);">
+            <div id="ct-logisticaSelectionInfo" style="font-size: 0.8rem; color: var(--text-secondary);">
+              Nenhum evento marcado.
+            </div>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="button" onclick="calculoTrocoModule.closeLogisticaModal()" style="padding: 0.45rem 1rem; background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer;">Preencher Manualmente / Fechar</button>
+              <button type="button" id="ct-logisticaConfirmBtn" disabled onclick="calculoTrocoModule.confirmLogisticaSelection()" style="padding: 0.45rem 1rem; background: #00b050; color: #fff; border: none; border-radius: 6px; font-size: 0.85rem; font-weight: 700; cursor: pointer; opacity: 0.5;">✅ Importar Selecionados</button>
+            </div>
           </div>
         </div>
       </div>
@@ -1145,11 +1153,18 @@ const calculoTrocoModule = {
   openLogisticaModal() {
     const modal = document.getElementById('ct-logisticaModal');
     if (!modal) return;
+    this._pendingLogisticaMap = new Map();
+    if (Array.isArray(this._selectedLogisticaEvents)) {
+      this._selectedLogisticaEvents.forEach(ev => {
+        if (ev && ev.id) this._pendingLogisticaMap.set(String(ev.id), ev);
+      });
+    }
     modal.style.display = 'flex';
     const searchInput = document.getElementById('ct-logisticaSearchInput');
     if (searchInput) searchInput.value = '';
     const cycleSelect = document.getElementById('ct-logisticaCycleSelect');
     if (cycleSelect) cycleSelect.value = this._logisticaCycle || 'wed_tue';
+    this._updateLogisticaModalFooter();
     this.loadLogisticaEvents(false);
   },
 
@@ -1247,71 +1262,214 @@ const calculoTrocoModule = {
 
     listEl.innerHTML = items.map(ev => {
       const hasTroco = (ev.trocoQty || 0) > 0;
+      const isChecked = this._pendingLogisticaMap && this._pendingLogisticaMap.has(String(ev.id));
+      const anyChecked = this._pendingLogisticaMap && this._pendingLogisticaMap.size > 0;
       const b = ev.breakdown || {};
       const duoParts = [];
       if (b.caixaFixo > 0) duoParts.push(`Fixo: ${b.caixaFixo}`);
       if (b.caixaMovel > 0) duoParts.push(`Móvel: ${b.caixaMovel}`);
       if (b.gerenteDuoCaixaFixo > 0) duoParts.push(`Ger.DUO Cx: ${b.gerenteDuoCaixaFixo}`);
       const duoDetail = duoParts.length > 0 ? ` (${duoParts.join(' + ')})` : '';
+      const cardBg = isChecked ? 'rgba(37, 99, 235, 0.12)' : 'var(--bg-color)';
+      const cardBorder = isChecked ? '#2563eb' : 'var(--border-color)';
 
       return `
-        <div data-event-id="${this._esc(ev.id)}" onclick="calculoTrocoModule.selectLogisticaEvent(this.getAttribute('data-event-id'))"
-             style="padding: 0.7rem 0.85rem; background: var(--bg-color); border: 1px solid var(--border-color); border-left: 4px solid ${hasTroco ? '#00b050' : '#9ca3af'}; border-radius: 8px; cursor: pointer; transition: background 0.15s, transform 0.1s; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;"
-             onmouseenter="this.style.background='var(--bg-hover, rgba(37,99,235,0.08))'"
-             onmouseleave="this.style.background='var(--bg-color)'">
-          <div style="flex: 1; min-width: 220px;">
-            <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
-              <span style="font-size: 0.9rem; font-weight: 700; color: var(--text-color);">${this._esc(ev.eventName)}</span>
-              ${ev.alreadyCreated ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(234,179,8,0.18); color: #ca8a04; border: 1px solid rgba(234,179,8,0.4);">✓ Já criado no Core</span>' : ''}
-            </div>
-            <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
-              <span>📅 <strong>${this._esc(ev.weekday ? ev.weekday + ', ' : '')}${this._esc(ev.eventDateBr)}</strong></span>
-              ${ev.clientName ? `<span>🏢 ${this._esc(ev.clientName)}</span>` : ''}
-              ${(ev.matchedManagers && ev.matchedManagers.length > 0)
-                ? `<span style="color: #2563eb; font-weight: 600;">👤 Vínculo Core: ${this._esc(ev.matchedManagers.map(m => m.name).join(', '))}</span>`
-                : (ev.managerName ? `<span>👤 ${this._esc(ev.managerName)}</span>` : '')}
-              ${(ev.unmatchedManagers && ev.unmatchedManagers.length > 0)
-                ? `<span style="color: #d97706;" title="Gerente sem vínculo cadastrado no Core">⚠️ Sem vínculo: ${this._esc(ev.unmatchedManagers.join(', '))}</span>`
-                : ''}
-            </div>
-            <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.4rem; font-size: 0.75rem;">
-              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 700; background: ${hasTroco ? 'rgba(0,176,80,0.15)' : 'rgba(156,163,175,0.15)'}; color: ${hasTroco ? '#00b050' : 'var(--text-secondary)'};">
-                Troco: ${ev.trocoQty}
-              </span>
-              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(59,130,246,0.12); color: #3b82f6;">
-                Caixas DUO: ${ev.caixasDuo}${this._esc(duoDetail)}
-              </span>
-              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(236,72,153,0.12); color: #db2777;">
-                TAB: ${ev.caixasKilo}
-              </span>
-              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(16,185,129,0.12); color: #059669;">
-                Bilheteria: ${ev.bilheteria}
-              </span>
-              <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(245,158,11,0.14); color: #d97706;">
-                Estacion.: ${ev.estacionamento || 0}
-              </span>
+        <div data-event-id="${this._esc(ev.id)}" onclick="calculoTrocoModule.toggleLogisticaEventSelection(this.getAttribute('data-event-id'))"
+             style="padding: 0.7rem 0.85rem; background: ${cardBg}; border: 1px solid ${cardBorder}; border-left: 4px solid ${isChecked ? '#2563eb' : (hasTroco ? '#00b050' : '#9ca3af')}; border-radius: 8px; cursor: pointer; transition: background 0.15s, border-color 0.15s; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+          <div style="display: flex; align-items: flex-start; gap: 0.65rem; flex: 1; min-width: 220px;">
+            <input type="checkbox" class="no-cooldown" data-event-id="${this._esc(ev.id)}" ${isChecked ? 'checked' : ''}
+                   onclick="event.stopPropagation(); calculoTrocoModule.toggleLogisticaEventSelection(this.getAttribute('data-event-id'))"
+                   style="width: 18px; height: 18px; margin-top: 2px; cursor: pointer; accent-color: #2563eb; flex-shrink: 0;">
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                <span style="font-size: 0.9rem; font-weight: 700; color: var(--text-color);">${this._esc(ev.eventName)}</span>
+                ${ev.alreadyCreated ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(234,179,8,0.18); color: #ca8a04; border: 1px solid rgba(234,179,8,0.4);">✓ Já criado no Core</span>' : ''}
+              </div>
+              <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
+                <span>📅 <strong>${this._esc(ev.weekday ? ev.weekday + ', ' : '')}${this._esc(ev.eventDateBr)}</strong></span>
+                ${ev.clientName ? `<span>🏢 ${this._esc(ev.clientName)}</span>` : ''}
+                ${(ev.matchedManagers && ev.matchedManagers.length > 0)
+                  ? `<span style="color: #2563eb; font-weight: 600;">👤 Vínculo Core: ${this._esc(ev.matchedManagers.map(m => m.name).join(', '))}</span>`
+                  : (ev.managerName ? `<span>👤 ${this._esc(ev.managerName)}</span>` : '')}
+                ${(ev.unmatchedManagers && ev.unmatchedManagers.length > 0)
+                  ? `<span style="color: #d97706;" title="Gerente sem vínculo cadastrado no Core">⚠️ Sem vínculo: ${this._esc(ev.unmatchedManagers.join(', '))}</span>`
+                  : ''}
+              </div>
+              <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.4rem; font-size: 0.75rem;">
+                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 700; background: ${hasTroco ? 'rgba(0,176,80,0.15)' : 'rgba(156,163,175,0.15)'}; color: ${hasTroco ? '#00b050' : 'var(--text-secondary)'};">
+                  Troco: ${ev.trocoQty}
+                </span>
+                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(59,130,246,0.12); color: #3b82f6;">
+                  Caixas DUO: ${ev.caixasDuo}${this._esc(duoDetail)}
+                </span>
+                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(236,72,153,0.12); color: #db2777;">
+                  TAB: ${ev.caixasKilo}
+                </span>
+                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(16,185,129,0.12); color: #059669;">
+                  Bilheteria: ${ev.bilheteria}
+                </span>
+                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(245,158,11,0.14); color: #d97706;">
+                  Estacion.: ${ev.estacionamento || 0}
+                </span>
+              </div>
             </div>
           </div>
-          <button type="button" style="padding: 0.4rem 0.8rem; background: #00b050; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; flex-shrink: 0;">
-            Selecionar
-          </button>
+          ${isChecked
+            ? '<span style="padding: 0.35rem 0.7rem; background: #2563eb; color: #fff; border-radius: 6px; font-size: 0.78rem; font-weight: 700; flex-shrink: 0;">✓ Marcado</span>'
+            : (!anyChecked
+                ? `<button type="button" data-event-id="${this._esc(ev.id)}" onclick="event.stopPropagation(); calculoTrocoModule.selectLogisticaEvent(this.getAttribute('data-event-id'))" style="padding: 0.4rem 0.8rem; background: #00b050; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; flex-shrink: 0;">Selecionar</button>`
+                : '<span style="padding: 0.35rem 0.7rem; border: 1px dashed var(--border-color); color: var(--text-secondary); border-radius: 6px; font-size: 0.78rem; flex-shrink: 0;">+ Marcar</span>')}
         </div>
       `;
     }).join('');
   },
 
+  toggleLogisticaEventSelection(eventId) {
+    if (!this._pendingLogisticaMap) this._pendingLogisticaMap = new Map();
+    const key = String(eventId);
+    if (this._pendingLogisticaMap.has(key)) {
+      this._pendingLogisticaMap.delete(key);
+    } else {
+      const ev = (this._logisticaEvents || []).find(x => String(x.id) === key);
+      if (ev) this._pendingLogisticaMap.set(key, ev);
+    }
+    this._updateLogisticaModalFooter();
+    this.renderLogisticaEventsList();
+  },
+
+  clearPendingLogisticaSelection() {
+    this._pendingLogisticaMap = new Map();
+    this._updateLogisticaModalFooter();
+    this.renderLogisticaEventsList();
+  },
+
+  _updateLogisticaModalFooter() {
+    const infoEl = document.getElementById('ct-logisticaSelectionInfo');
+    const confirmBtn = document.getElementById('ct-logisticaConfirmBtn');
+    const count = this._pendingLogisticaMap ? this._pendingLogisticaMap.size : 0;
+
+    if (infoEl) {
+      if (count === 0) {
+        infoEl.innerHTML = 'Clique em <strong>Selecionar</strong> para 1 evento ou marque vários para <strong>Evento com Mais Dias</strong>.';
+      } else if (count === 1) {
+        infoEl.innerHTML = `<strong>1 evento</strong> marcado • <button type="button" class="no-cooldown" onclick="calculoTrocoModule.clearPendingLogisticaSelection()" style="background:none;border:none;color:#2563eb;cursor:pointer;padding:0;font-size:0.8rem;font-weight:600;text-decoration:underline;">Limpar</button>`;
+      } else {
+        infoEl.innerHTML = `<strong style="color:#00b050;">${count} eventos marcados</strong> (ativará <em>Evento com Mais Dias</em>) • <button type="button" class="no-cooldown" onclick="calculoTrocoModule.clearPendingLogisticaSelection()" style="background:none;border:none;color:#2563eb;cursor:pointer;padding:0;font-size:0.8rem;font-weight:600;text-decoration:underline;">Limpar</button>`;
+      }
+    }
+
+    if (confirmBtn) {
+      confirmBtn.disabled = count === 0;
+      confirmBtn.style.opacity = count === 0 ? '0.5' : '1';
+      confirmBtn.textContent = count <= 1
+        ? '✅ Importar Evento'
+        : `✅ Importar ${count} Eventos (Mais Dias)`;
+    }
+  },
+
+  confirmLogisticaSelection() {
+    if (!this._pendingLogisticaMap || this._pendingLogisticaMap.size === 0) return;
+    const selectedList = Array.from(this._pendingLogisticaMap.values());
+    this._applyLogisticaEvents(selectedList);
+  },
+
   selectLogisticaEvent(eventId) {
     const ev = (this._logisticaEvents || []).find(x => String(x.id) === String(eventId));
     if (!ev) return;
+    this._applyLogisticaEvents([ev]);
+  },
 
-    this._selectedLogisticaEvent = ev;
+  _syncMaisDiasCheckbox(isMultiSelect) {
+    const chk = document.getElementById('ct-chkMaisDias');
+    const lbl = document.getElementById('ct-maisDiasLabel');
+    if (chk) {
+      if (isMultiSelect) {
+        chk.disabled = false;
+        chk.checked = true;
+      } else {
+        chk.checked = false;
+        chk.disabled = true;
+      }
+    }
+    if (lbl) {
+      lbl.style.opacity = isMultiSelect ? '1' : '0.55';
+      lbl.style.cursor = isMultiSelect ? 'pointer' : 'not-allowed';
+    }
+  },
+
+  _buildCombinedEventName(sortedEvents) {
+    if (sortedEvents.length === 1) return sortedEvents[0].eventName || '';
+    const stripDay = (name) => String(name || '')
+      .replace(/\s*[-–—]?\s*\d+\s*[º°o]?\s*dia\b.*$/i, '')
+      .trim();
+    const bases = sortedEvents.map(e => stripDay(e.eventName)).filter(Boolean);
+    const uniqueBases = [...new Set(bases.map(b => b.toUpperCase()))];
+    if (uniqueBases.length === 1 && bases[0]) {
+      return `${bases[0]} (${sortedEvents.length} DIAS)`.slice(0, 100);
+    }
+    const uniqueNames = [...new Set(sortedEvents.map(e => String(e.eventName || '').trim()).filter(Boolean))];
+    return uniqueNames.join(' + ').slice(0, 100);
+  },
+
+  _applyLogisticaEvents(eventsList) {
+    if (!Array.isArray(eventsList) || eventsList.length === 0) return;
+
+    const sorted = [...eventsList].sort((a, b) => String(a.eventDate || '').localeCompare(String(b.eventDate || '')));
+    const isMulti = sorted.length > 1;
+    this._selectedLogisticaEvents = sorted;
+
+    // Agregar dados de todos os eventos selecionados
+    let totalTrocoQty = 0;
+    let totalCaixasDuo = 0;
+    let totalCaixasKilo = 0;
+    let totalBilheteria = 0;
+    let totalEstacionamento = 0;
+    const mgrMap = new Map();
+    const unmatchedSet = new Set();
+
+    sorted.forEach(ev => {
+      totalTrocoQty += Number(ev.trocoQty) || 0;
+      totalCaixasDuo += Number(ev.caixasDuo) || 0;
+      totalCaixasKilo += Number(ev.caixasKilo) || 0;
+      totalBilheteria += Number(ev.bilheteria) || 0;
+      totalEstacionamento += Number(ev.estacionamento) || 0;
+      (ev.matchedManagers || []).forEach(m => {
+        if (m && m.id !== undefined) mgrMap.set(String(m.id), m);
+      });
+      (ev.unmatchedManagers || []).forEach(u => { if (u) unmatchedSet.add(u); });
+    });
+
+    const combinedManagers = Array.from(mgrMap.values());
+    const firstDateBr = sorted[0].eventDateBr || '';
+    const lastDateBr = sorted[sorted.length - 1].eventDateBr || '';
+    const dateRangeBr = (isMulti && firstDateBr && lastDateBr && firstDateBr !== lastDateBr)
+      ? `${firstDateBr} a ${lastDateBr}`
+      : firstDateBr;
+
+    const combined = {
+      id: sorted.map(e => e.id).join(','),
+      isMulti,
+      eventsCount: sorted.length,
+      eventName: this._buildCombinedEventName(sorted),
+      eventDate: sorted[0].eventDate || '',
+      eventDateBr: dateRangeBr,
+      clientName: (sorted.find(e => e.clientName)?.clientName) || '',
+      trocoQty: totalTrocoQty,
+      caixasDuo: totalCaixasDuo,
+      caixasKilo: totalCaixasKilo,
+      bilheteria: totalBilheteria,
+      estacionamento: totalEstacionamento,
+      matchedManagers: combinedManagers,
+      matchedManagerIds: combinedManagers.map(m => m.id),
+      unmatchedManagers: Array.from(unmatchedSet)
+    };
+
+    this._selectedLogisticaEvent = combined;
     this._manualOverrides = {};
 
-    // Preencher os campos equivalentes do Core:
-    // Caixas duo = caixa fixo + caixa movel + gerente duo caixa fixo (limitado à linha troco)
-    // Caixas KILO (TAB) = caixa lm tab
-    // Qtd. Bilheteria = bilheteria
-    // Qtd. Estacion. = caixa estacionamento
+    // Ativar checkbox "EVENTO COM MAIS DIAS" SOMENTE quando houver seleção múltipla
+    this._syncMaisDiasCheckbox(isMulti);
+
     const setVal = (id, val) => {
       const el = document.getElementById(id);
       if (el) el.value = val;
@@ -1320,18 +1478,20 @@ const calculoTrocoModule = {
     if (!this.getStr('ct-b3').trim()) {
       setVal('ct-b3', 'Médio');
     }
-    setVal('ct-b4', ev.caixasDuo || 0);
-    setVal('ct-b5', ev.caixasKilo || 0);
-    setVal('ct-b6', ev.bilheteria || 0);
-    setVal('ct-b7', ev.estacionamento || 0);
-    setVal('ct-b8', 0);
-    setVal('ct-b9', 0);
-    document.querySelectorAll('.ct-chk-b8, .ct-chk-b9').forEach(chk => { chk.checked = false; });
+    setVal('ct-b4', combined.caixasDuo || 0);
+    setVal('ct-b5', combined.caixasKilo || 0);
+    setVal('ct-b6', combined.bilheteria || 0);
+    setVal('ct-b7', combined.estacionamento || 0);
+    setVal('ct-b8', 10);
+    setVal('ct-b9', 10);
+    document.querySelectorAll('.ct-chk-b8, .ct-chk-b9').forEach(chk => {
+      chk.checked = parseFloat(chk.value) === 10;
+    });
 
     // Vincular parceiro automaticamente caso exista equivalência na base B2B do Core
-    if (ev.clientName && Array.isArray(this._clientsList) && this._clientsList.length > 0) {
+    if (combined.clientName && Array.isArray(this._clientsList) && this._clientsList.length > 0) {
       const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-      const targetNorm = norm(ev.clientName);
+      const targetNorm = norm(combined.clientName);
       const matchedClient = this._clientsList.find(c => norm(c.name) === targetNorm);
       if (matchedClient) {
         this._selectPartner(matchedClient.name, true);
@@ -1349,13 +1509,19 @@ const calculoTrocoModule = {
     this.closeLogisticaModal();
 
     if (typeof app.showToast === 'function') {
-      app.showToast(`Evento "${ev.eventName}" importado da Logística!`);
+      app.showToast(isMulti
+        ? `${sorted.length} eventos importados como "${combined.eventName}" (Evento com Mais Dias)!`
+        : `Evento "${combined.eventName}" importado da Logística!`);
     }
   },
 
   clearLogisticaSelection() {
     this._selectedLogisticaEvent = null;
+    this._selectedLogisticaEvents = [];
+    this._pendingLogisticaMap = new Map();
+    this._syncMaisDiasCheckbox(false);
     this._updateLogisticaBanner();
+    this.calculate();
   },
 
   _updateLogisticaBanner() {
@@ -1369,7 +1535,8 @@ const calculoTrocoModule = {
     const nameEl = document.getElementById('ct-logisticaBannerName');
     const metaEl = document.getElementById('ct-logisticaBannerMeta');
     if (nameEl) {
-      nameEl.textContent = `${ev.eventName}${ev.eventDateBr ? ' (' + ev.eventDateBr + ')' : ''}`;
+      const multiTag = ev.isMulti ? `[${ev.eventsCount} Eventos / Mais Dias] ` : '';
+      nameEl.textContent = `${multiTag}${ev.eventName}${ev.eventDateBr ? ' (' + ev.eventDateBr + ')' : ''}`;
     }
     if (metaEl) {
       const mgrText = (ev.matchedManagers && ev.matchedManagers.length > 0)
@@ -1665,8 +1832,8 @@ const calculoTrocoModule = {
           'ct-b5': '0',
           'ct-b6': '0',
           'ct-b7': '0',
-          'ct-b8': '0',
-          'ct-b9': '0',
+          'ct-b8': '10',
+          'ct-b9': '10',
           'ct-b10': '1',
           'ct-b11': '',
           'ct-b12': '',
@@ -1681,7 +1848,7 @@ const calculoTrocoModule = {
           if (el) el.value = val;
         }
 
-        // Limpar vínculo de evento da Logística, parceiro e desmarcar checkboxes
+        // Limpar vínculo de evento da Logística, parceiro e restaurar padrão 10 nos checkboxes de bilheteria e estacionamento
         this.clearLogisticaSelection();
         const partnerInput = document.getElementById('ct-partnerInput');
         if (partnerInput) partnerInput.value = '';
@@ -1691,9 +1858,9 @@ const calculoTrocoModule = {
         const partnerAlert = document.getElementById('ct-partnerAlert');
         if (partnerAlert) partnerAlert.style.display = 'none';
 
-        // Desmarcar checkboxes de bilheteria e estacionamento
+        // Restaurar padrão 10 marcado em bilheteria e estacionamento
         document.querySelectorAll('.ct-chk-b8, .ct-chk-b9').forEach(chk => {
-          chk.checked = false;
+          chk.checked = parseFloat(chk.value) === 10;
         });
         
         // Trigger recalculation to zero the results table
