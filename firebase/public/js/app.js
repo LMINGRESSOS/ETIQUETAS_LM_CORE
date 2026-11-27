@@ -317,14 +317,22 @@ const app = {
     },
 
     logout() {
+        const wasActiveSession = Boolean(this._appShown);
         this.stopSessionMonitor();
         this.stopInactivityWatcher();
         this.stopBlocagemAlert();
         this.clearApiCache();
         this.token = null;
         this.user = null;
+        this._appShown = false;
         localStorage.removeItem('token');
         localStorage.removeItem('serverSessionId');
+        const calAlertModal = document.getElementById('calendarioAlertModal');
+        if (calAlertModal) calAlertModal.classList.remove('active');
+        if (wasActiveSession) {
+            window.location.reload();
+            return;
+        }
         this.showLogin();
     },
 
@@ -335,6 +343,7 @@ const app = {
     },
 
     showApp() {
+        this._appShown = true;
         document.getElementById('loginView').classList.add('hidden');
         document.getElementById('appView').classList.remove('hidden');
 

@@ -114,6 +114,7 @@ Grato pela atenção`;
             const params = new URLSearchParams();
             params.append('month', this.currentMonth + 1);
             params.append('year', this.currentYear);
+            params.append('include_all', '1');
 
             const statusFilter = document.getElementById('calendarioFilterStatus');
             if (statusFilter && statusFilter.value !== 'todos') {
@@ -475,7 +476,7 @@ Grato pela atenção`;
             d.setMonth(d.getMonth() - 3);
             const start_date = this._localDateStr(d);
             const today = this._localDateStr(new Date());
-            const response = await app.apiRequest(`/api/calendario?start_date=${start_date}&end_date=${today}`);
+            const response = await app.apiRequest(`/api/calendario?start_date=${start_date}&end_date=${today}&include_all=1`);
             
             if (response.ok) {
                 this.cloneData = await response.json();
@@ -1747,16 +1748,17 @@ Grato pela atenção`;
                 }
             }
 
-            // Filtrar apenas provisões que não estão concluídas (sacado)
+            // Filtrar apenas provisões ativas (ignorar sacado e nao_realizado)
             const alerts = [];
             this._alertProvisionsMap = {};
 
             allData.forEach(p => {
                 this._alertProvisionsMap[p.id] = p;
-                if (p.status === 'sacado' || p.status === 'nao_realizado') return;
+                const st = String(p.status || '').trim().toLowerCase();
+                if (st === 'sacado' || st === 'nao_realizado' || st === 'não_realizado' || Boolean(p.not_withdrawn_at)) return;
 
                 // Alerta de provisionamento (pendentes: atrasados + próximos 7 dias)
-                if (p.status === 'pendente' && p.date && p.date <= in7daysStr) {
+                if (st === 'pendente' && p.date && p.date <= in7daysStr) {
                     const daysLeft = Math.round((new Date(p.date + 'T00:00:00') - todayMidnight) / 86400000);
                     const [y, m, d] = p.date.split('-');
                     alerts.push({
@@ -1770,7 +1772,7 @@ Grato pela atenção`;
                 }
 
                 // Alerta de saque (não sacados e não encerrados como não realizado: atrasados + próximos 7 dias)
-                if (p.withdrawal_date && p.withdrawal_date <= in7daysStr && p.status !== 'sacado' && p.status !== 'nao_realizado') {
+                if (p.withdrawal_date && p.withdrawal_date <= in7daysStr && st !== 'sacado' && st !== 'nao_realizado' && st !== 'não_realizado' && !p.not_withdrawn_at) {
                     const daysLeft = Math.round((new Date(p.withdrawal_date + 'T00:00:00') - todayMidnight) / 86400000);
                     const [y, m, d] = p.withdrawal_date.split('-');
                     alerts.push({
@@ -1784,8 +1786,11 @@ Grato pela atenção`;
                 }
             });
 
+            const existingModal = document.getElementById('calendarioAlertModal');
             if (alerts.length > 0) {
                 this.showAlertModal(alerts);
+            } else if (existingModal) {
+                existingModal.classList.remove('active');
             }
         } catch (error) {
             console.error('[Calendario Alertas] Erro ao verificar alertas:', error);

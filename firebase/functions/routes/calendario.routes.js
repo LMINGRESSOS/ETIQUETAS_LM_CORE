@@ -105,6 +105,18 @@ router.get('/', async (req, res) => {
             });
         }
 
+        // Por padrão, solicitações encerradas como "nao_realizado" não entram em consultas de alertas/resumos
+        // (apenas na tela completa do Calendário via include_all=1 ou filtro explícito status=nao_realizado)
+        const includeAll = req.query.include_all === '1'
+            || req.query.include_all === 'true'
+            || req.query.status === 'nao_realizado';
+        if (!includeAll) {
+            results = results.filter(r => {
+                const st = String(r.status || '').trim().toLowerCase();
+                return st !== 'nao_realizado' && st !== 'não_realizado' && !r.not_withdrawn_at;
+            });
+        }
+
         res.json(results);
     } catch (error) {
         console.error('Erro ao buscar provisões:', error);
@@ -233,8 +245,8 @@ router.put('/:id/status', async (req, res) => {
             updateData.not_withdrawn_by = null;
         }
 
-        // Se estava "sacado" e voltou para "provisionado" ou "pendente", estornar/remover a entrada vinculada no Extrato Financeiro
-        if (currentData.status === 'sacado' && status !== 'sacado') {
+        // Se estava "sacado" e voltou para outro status, ou se foi encerrado como "nao_realizado", remover eventual entrada vinculada no Extrato Financeiro
+        if ((currentData.status === 'sacado' && status !== 'sacado') || status === 'nao_realizado') {
             let linkedRows = [];
             try {
                 linkedRows = await dbInstance.all('SELECT * FROM extrato_financeiro WHERE provision_id = ?', [id]);

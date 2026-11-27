@@ -116,10 +116,14 @@ const mainDashboard = {
                 
                 const todayObj = new Date(todayStr + 'T12:00:00');
                 
-                // Provisões: mostrar PENDENTES (futuras + atrasadas que não foram provisionadas)
-                const upcomingProv = data.filter(p => p.date && p.status === 'pendente').sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
+                const normSt = (s) => String(s || '').trim().toLowerCase();
+                // Provisões: mostrar PENDENTES (futuras + atrasadas que não foram provisionadas nem encerradas)
+                const upcomingProv = data.filter(p => p.date && normSt(p.status) === 'pendente' && !p.not_withdrawn_at).sort((a,b) => a.date.localeCompare(b.date)).slice(0, 5);
                 // Saques: mostrar que NÃO foram sacados nem encerrados como não realizados (futuras + atrasadas)
-                const upcomingSaque = data.filter(p => p.withdrawal_date && p.status !== 'sacado' && p.status !== 'nao_realizado').sort((a,b) => a.withdrawal_date.localeCompare(b.withdrawal_date)).slice(0, 5);
+                const upcomingSaque = data.filter(p => {
+                    const st = normSt(p.status);
+                    return p.withdrawal_date && st !== 'sacado' && st !== 'nao_realizado' && st !== 'não_realizado' && !p.not_withdrawn_at;
+                }).sort((a,b) => a.withdrawal_date.localeCompare(b.withdrawal_date)).slice(0, 5);
                 
                 const containerProv = document.getElementById('dashCalendarSummaryContainer');
                 const summaryDivProv = document.getElementById('dashCalendarSummary');
