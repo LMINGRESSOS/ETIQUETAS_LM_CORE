@@ -1264,12 +1264,21 @@ const calculoTrocoModule = {
     const searchRaw = (document.getElementById('ct-logisticaSearchInput')?.value || '')
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
-    const items = (this._logisticaEvents || []).filter(ev => {
-      if (!searchRaw) return true;
-      const hay = `${ev.eventName || ''} ${ev.clientName || ''} ${ev.managerName || ''} ${ev.eventDateBr || ''}`
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-      return hay.includes(searchRaw);
-    });
+    const items = (this._logisticaEvents || [])
+      .filter(ev => {
+        if (!searchRaw) return true;
+        const hay = `${ev.eventName || ''} ${ev.clientName || ''} ${ev.managerName || ''} ${ev.eventDateBr || ''}`
+          .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        return hay.includes(searchRaw);
+      })
+      .sort((a, b) => {
+        const aDone = a.alreadyCreated ? 1 : 0;
+        const bDone = b.alreadyCreated ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        const cmpDate = String(a.eventDate || '').localeCompare(String(b.eventDate || ''));
+        if (cmpDate !== 0) return cmpDate;
+        return String(a.eventName || '').localeCompare(String(b.eventName || ''));
+      });
 
     if (items.length === 0) {
       listEl.innerHTML = `
