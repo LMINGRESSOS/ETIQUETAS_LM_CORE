@@ -1425,7 +1425,45 @@ const calculoTrocoModule = {
     return uniqueNames.join(' + ').slice(0, 100);
   },
 
-  _applyLogisticaEvents(eventsList) {
+  _matchClientFromLogistica(rawName, clientsList) {
+    if (!rawName || !Array.isArray(clientsList) || clientsList.length === 0) return null;
+    const norm = s => String(s || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const stopWords = new Set(['producoes', 'producao', 'eventos', 'events', 'evento', 'agencia', 'buffet', 'hall', 'beach', 'club', 'espaco', 'de', 'do', 'da', 'dos', 'das', 'ltda', 'me', 'eireli']);
+    const stripGeneric = s => norm(s).split(' ').filter(w => w && !stopWords.has(w)).join(' ');
+
+    const targetNorm = norm(rawName);
+    if (!targetNorm) return null;
+
+    // 1. Igualdade direta (ex: ACIUBÁ -> ACIUBA, FORRÓ DO PAULO -> FORRO DO PAULO)
+    const exact = clientsList.find(c => norm(c.name) === targetNorm);
+    if (exact) return exact;
+
+    // 2. Igualdade sem sufixos genéricos (ex: DELTA PRODUÇÕES -> DELTA, ARENA EVENTOS -> ARENA, AGENCIA FCA -> FCA)
+    const targetStripped = stripGeneric(rawName);
+    if (targetStripped) {
+      const strippedMatches = clientsList.filter(c => stripGeneric(c.name) === targetStripped);
+      if (strippedMatches.length === 1) return strippedMatches[0];
+    }
+
+    // 3. Contenção por palavras completas priorizando nomes mais específicos (ex: ARENA PRAIA PN -> ARENA PRAIA antes de ARENA)
+    const targetWords = new Set(targetNorm.split(' ').filter(Boolean));
+    const sortedClients = [...clientsList].sort((a, b) => norm(b.name).length - norm(a.name).length);
+    for (const c of sortedClients) {
+      const cWords = norm(c.name).split(' ').filter(Boolean);
+      if (cWords.length > 0 && cWords.every(w => w.length >= 3 && targetWords.has(w))) {
+        return c;
+      }
+    }
+
+    return null;
+  },
+
+  async _applyLogisticaEvents(eventsList) {
     if (!Array.isArray(eventsList) || eventsList.length === 0) return;
 
     const sorted = [...eventsList].sort((a, b) => String(a.eventDate || '').localeCompare(String(b.eventDate || '')));
@@ -1502,17 +1540,27 @@ const calculoTrocoModule = {
       chk.checked = parseFloat(chk.value) === 10;
     });
 
-    // Vincular parceiro automaticamente caso exista equivalência na base B2B do Core
-    if (combined.clientName && Array.isArray(this._clientsList) && this._clientsList.length > 0) {
-      const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-      const targetNorm = norm(combined.clientName);
-      const matchedClient = this._clientsList.find(c => norm(c.name) === targetNorm);
-      if (matchedClient) {
-        this._selectPartner(matchedClient.name, true);
-      } else {
-        setVal('ct-partnerInput', '');
-        this.onPartnerChange(true);
+    // Garantir que a lista de parceiros B2B esteja carregada antes do match
+    if (!Array.isArray(this._clientsList) || this._clientsList.length === 0) {
+      try {
+        const cRes = await app.apiRequest('/api/clients');
+        if (cRes.ok) {
+          this._clientsList = await cRes.json();
+        }
+      } catch (e) {
+        console.error('Erro ao buscar parceiros para vínculo:', e);
       }
+    }
+
+    // Vincular parceiro automaticamente caso exista equivalência na base B2B do Core
+    const matchedClient = combined.clientName
+      ? this._matchClientFromLogistica(combined.clientName, this._clientsList)
+      : null;
+
+    combined.matchedClientName = matchedClient ? matchedClient.name : null;
+
+    if (matchedClient) {
+      this._selectPartner(matchedClient.name, false);
     } else {
       setVal('ct-partnerInput', '');
       this.onPartnerChange(true);
@@ -1553,10 +1601,15 @@ const calculoTrocoModule = {
       nameEl.textContent = `${multiTag}${ev.eventName}${ev.eventDateBr ? ' (' + ev.eventDateBr + ')' : ''}`;
     }
     if (metaEl) {
+      const clientText = ev.clientName
+        ? (ev.matchedClientName
+            ? ` • Parceiro: ${ev.matchedClientName}`
+            : ` • Produtor: ${ev.clientName} (sem cadastro B2B)`)
+        : '';
       const mgrText = (ev.matchedManagers && ev.matchedManagers.length > 0)
         ? ` • Gerente(s): ${ev.matchedManagers.map(m => m.name).join(', ')}`
         : '';
-      metaEl.textContent = `Linha Troco: ${ev.trocoQty} • Caixas DUO: ${ev.caixasDuo} • TAB: ${ev.caixasKilo} • Bilheteria: ${ev.bilheteria} • Estacion.: ${ev.estacionamento || 0}${mgrText}`;
+      metaEl.textContent = `Linha Troco: ${ev.trocoQty} • Caixas DUO: ${ev.caixasDuo} • TAB: ${ev.caixasKilo} • Bilheteria: ${ev.bilheteria} • Estacion.: ${ev.estacionamento || 0}${clientText}${mgrText}`;
     }
     banner.style.display = 'block';
   },
