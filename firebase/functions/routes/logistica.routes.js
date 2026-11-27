@@ -107,6 +107,7 @@ function normalizeKey(str) {
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
+        .replace(/(\d+)\s*[º°ªo]\s*dia/gi, '$1dia')
         .replace(/[^a-z0-9]/g, '');
 }
 
@@ -471,16 +472,70 @@ router.get('/eventos-semana', async (req, res) => {
             }
         }
 
-        // Mapear montagens já criadas no Core para sinalizar na UI
-        const activeAssemblyNames = new Set();
+        // Mapear montagens já criadas no Core (qualquer status exceto cancelado/excluído) para bloquear nova seleção
+        const createdLogisticaIds = new Set();
+        const createdLogisticaBaseIds = new Set();
+        const assembliesByNormName = new Map();
+
         for (const a of (existingAssemblies || [])) {
-            if (!a || !a.event_name) continue;
+            if (!a) continue;
+            const st = String(a.status || '').toLowerCase();
+            if (st === 'cancelado' || st === 'excluido') continue;
+
+            let ep = a.event_parameters;
+            if (typeof ep === 'string') {
+                try { ep = JSON.parse(ep); } catch (e) { ep = null; }
+            }
+            if (ep && typeof ep === 'object') {
+                if (Array.isArray(ep.logistica_event_ids)) {
+                    ep.logistica_event_ids.forEach(id => { if (id) createdLogisticaIds.add(String(id)); });
+                }
+                if (Array.isArray(ep.logistica_base_event_ids)) {
+                    ep.logistica_base_event_ids.forEach(id => { if (id) createdLogisticaBaseIds.add(String(id)); });
+                }
+            }
+
+            if (!a.event_name) continue;
             const normA = normalizeKey(a.event_name);
             if (!normA) continue;
-            if (a.status !== 'concluido' && a.status !== 'desmontado') {
-                activeAssemblyNames.add(normA);
+
+            const epDateObj = (ep && ep.event_date) ? parseEventDate(ep.event_date) : null;
+            const createdDateObj = a.created_at ? parseEventDate(a.created_at) : null;
+
+            if (!assembliesByNormName.has(normA)) {
+                assembliesByNormName.set(normA, []);
             }
+            assembliesByNormName.get(normA).push({
+                status: st,
+                epDate: epDateObj,
+                epDateIso: epDateObj ? toIsoDate(epDateObj) : '',
+                createdDate: createdDateObj
+            });
         }
+
+        const isEventAlreadyCreated = (mapped) => {
+            if (mapped.id && createdLogisticaIds.has(String(mapped.id))) return true;
+            if (mapped.baseEventId && !String(mapped.baseEventId).startsWith('pending_') && createdLogisticaBaseIds.has(String(mapped.baseEventId))) {
+                return true;
+            }
+            const normEv = normalizeKey(mapped.eventName);
+            if (!normEv || !assembliesByNormName.has(normEv)) return false;
+
+            const evDateObj = parseEventDate(mapped.eventDate);
+            const candidates = assembliesByNormName.get(normEv);
+            const MAX_DIFF_MS = 15 * 24 * 60 * 60 * 1000;
+
+            return candidates.some(c => {
+                if (c.status !== 'concluido' && c.status !== 'desmontado') return true;
+                if (c.epDate && evDateObj) {
+                    return c.epDateIso === mapped.eventDate || Math.abs(c.epDate.getTime() - evDateObj.getTime()) <= MAX_DIFF_MS;
+                }
+                if (!c.epDate && c.createdDate && evDateObj) {
+                    return Math.abs(c.createdDate.getTime() - evDateObj.getTime()) <= MAX_DIFF_MS;
+                }
+                return true;
+            });
+        };
 
         const dedupItems = Array.from(dedupMap.values());
 
@@ -520,7 +575,7 @@ router.get('/eventos-semana', async (req, res) => {
                 const effectiveManagerName = String(doc.managerName || '').trim()
                     || (doc.baseEventId ? (baseManagersMap.get(String(doc.baseEventId)) || '') : '');
                 const mapped = mapCostTableToCore({ ...doc, managerName: effectiveManagerName });
-                mapped.alreadyCreated = activeAssemblyNames.has(normalizeKey(mapped.eventName));
+                mapped.alreadyCreated = isEventAlreadyCreated(mapped);
                 const mgrMatch = resolveManagersForEvent(mapped.managerName, activeManagers);
                 mapped.matchedManagers = mgrMatch.matchedManagers;
                 mapped.matchedManagerIds = mgrMatch.matchedManagerIds;
