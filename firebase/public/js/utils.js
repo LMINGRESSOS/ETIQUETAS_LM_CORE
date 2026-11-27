@@ -334,8 +334,12 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
 
     input.onkeydown = (e) => {
         if (e.key === 'Enter') {
-            e.preventDefault();
             const term = input.value.trim().toLowerCase();
+            if (!term) {
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
             const unselected = managers.filter(m => !container.getSelectedIds().some(sid => String(sid) === String(m.id)));
             const filtered = unselected.filter(m => m.name.toLowerCase().includes(term));
             if (filtered.length > 0) {

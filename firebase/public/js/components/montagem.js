@@ -3398,14 +3398,40 @@ const montagem = {
                         }, availableManagers);
                     }
 
+                    let finished = false;
+                    const readyAt = Date.now() + 80;
+                    const cleanupAndResolve = (result) => {
+                        if (finished) return;
+                        finished = true;
+                        document.removeEventListener('keydown', onModalKeyDown);
+                        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+                        resolve(result);
+                    };
+
+                    const onModalKeyDown = (e) => {
+                        if (e.repeat || Date.now() < readyAt) return;
+                        if (e.key === 'Enter') {
+                            const mgrInput = overlay.querySelector('#tempManagerSelect input');
+                            if (mgrInput && document.activeElement === mgrInput && mgrInput.value.trim() !== '') {
+                                return;
+                            }
+                            e.preventDefault();
+                            e.stopPropagation();
+                            cleanupAndResolve(selected.map(id => String(id)));
+                        } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            cleanupAndResolve(null);
+                        }
+                    };
+                    document.addEventListener('keydown', onModalKeyDown);
+
                     document.getElementById('btnTempManagerConfirm').onclick = () => {
-                        document.body.removeChild(overlay);
-                        resolve(selected.map(id => String(id)));
+                        cleanupAndResolve(selected.map(id => String(id)));
                     };
                     
                     document.getElementById('btnTempManagerCancel').onclick = () => {
-                        document.body.removeChild(overlay);
-                        resolve(null);
+                        cleanupAndResolve(null);
                     };
                 });
                 
