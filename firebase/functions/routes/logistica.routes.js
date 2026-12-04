@@ -616,4 +616,180 @@ router.get('/eventos-semana', async (req, res) => {
     }
 });
 
+// Sincroniza o status de Troco Pendente <-> Troco OK no projeto logistica-lm-ingressos
+// quando uma previsão/montagem de troco é criada ou excluída no Etiqueta Core.
+async function syncTrocoStatusToLogistica({ eventName, eventParameters, isTrocoOk, username, excludeAssemblyId = null }) {
+    let ep = eventParameters;
+    if (typeof ep === 'string') {
+        try { ep = JSON.parse(ep); } catch (e) { ep = null; }
+    }
+
+    const targetIds = new Set(
+        (ep && Array.isArray(ep.logistica_event_ids) ? ep.logistica_event_ids : [])
+            .map(id => String(id || '').trim())
+            .filter(Boolean)
+    );
+    const targetBaseIds = new Set(
+        (ep && Array.isArray(ep.logistica_base_event_ids) ? ep.logistica_base_event_ids : [])
+            .map(id => String(id || '').trim())
+            .filter(id => id && !id.startsWith('pending_'))
+    );
+    const epDateObj = (ep && ep.event_date) ? parseEventDate(ep.event_date) : null;
+    const epDateIso = epDateObj ? toIsoDate(epDateObj) : '';
+    const normEventName = normalizeKey(eventName);
+
+    if (targetIds.size === 0 && targetBaseIds.size === 0 && !normEventName) {
+        return { updatedCount: 0, updatedIds: [] };
+    }
+
+    // Ao reverter (exclusão de montagem no Core), garantir que não exista outra montagem ativa/criada cobrindo o mesmo evento
+    const stillActiveIds = new Set();
+    const stillActiveBaseIds = new Set();
+    const stillActiveNameDates = new Set();
+    if (!isTrocoOk) {
+        const remaining = await db.all('SELECT id, event_name, status, event_parameters FROM assemblies').catch(() => []);
+        for (const a of (remaining || [])) {
+            if (!a) continue;
+            if (excludeAssemblyId !== null && String(a.id) === String(excludeAssemblyId)) continue;
+            const st = String(a.status || '').toLowerCase();
+            if (st === 'cancelado' || st === 'excluido') continue;
+
+            let aEp = a.event_parameters;
+            if (typeof aEp === 'string') {
+                try { aEp = JSON.parse(aEp); } catch (e) { aEp = null; }
+            }
+            if (aEp && typeof aEp === 'object') {
+                if (Array.isArray(aEp.logistica_event_ids)) {
+                    aEp.logistica_event_ids.forEach(id => { if (id) stillActiveIds.add(String(id)); });
+                }
+                if (Array.isArray(aEp.logistica_base_event_ids)) {
+                    aEp.logistica_base_event_ids.forEach(id => { if (id) stillActiveBaseIds.add(String(id)); });
+                }
+            }
+            const normA = normalizeKey(a.event_name);
+            const aDateObj = (aEp && aEp.event_date) ? parseEventDate(aEp.event_date) : null;
+            const aDateIso = aDateObj ? toIsoDate(aDateObj) : '';
+            if (normA) {
+                stillActiveNameDates.add(aDateIso ? `${normA}__${aDateIso}` : normA);
+            }
+        }
+    }
+
+    const logisticaDb = getLogisticaFirestore();
+    const snapshot = await logisticaDb.collection('costTables').get();
+    const allDocs = snapshot.docs.map(d => ({ _docId: d.id, id: d.id, _ref: d.ref, ...d.data() }));
+
+    // Expandir baseEventId dos documentos referenciados por ID direto para cobrir eventuais revisões da mesma tabela
+    for (const d of allDocs) {
+        if (targetIds.has(String(d._docId)) || targetIds.has(String(d.id))) {
+            if (d.baseEventId && !String(d.baseEventId).startsWith('pending_')) {
+                targetBaseIds.add(String(d.baseEventId));
+            }
+        }
+    }
+
+    const useNameFallback = targetIds.size === 0 && targetBaseIds.size === 0 && Boolean(normEventName);
+    const todayMs = getBrazilToday().getTime();
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+    const matchedDocs = [];
+    const matchedBaseIds = new Set();
+
+    for (const doc of allDocs) {
+        if (!doc || doc.is_mock_unsent || String(doc._docId || '').startsWith('unsent_')) continue;
+
+        const docIdStr = String(doc._docId);
+        const innerIdStr = String(doc.id || doc._docId);
+        const baseIdStr = (doc.baseEventId && !String(doc.baseEventId).startsWith('pending_')) ? String(doc.baseEventId) : '';
+
+        const byId = targetIds.has(docIdStr) || targetIds.has(innerIdStr);
+        const byBase = Boolean(baseIdStr && targetBaseIds.has(baseIdStr));
+        let byNameDate = false;
+
+        if (!byId && !byBase && useNameFallback) {
+            const docNorm = normalizeKey(doc.eventName);
+            if (docNorm && docNorm === normEventName) {
+                const docDateObj = parseEventDate(doc.eventDate);
+                const docDateIso = docDateObj ? toIsoDate(docDateObj) : '';
+                if (epDateIso && docDateIso) {
+                    byNameDate = (epDateIso === docDateIso);
+                } else if (!epDateIso && docDateObj) {
+                    byNameDate = Math.abs(docDateObj.getTime() - todayMs) <= SEVEN_DAYS_MS;
+                }
+            }
+        }
+
+        if (!byId && !byBase && !byNameDate) continue;
+
+        const servicos = Array.isArray(doc.servicos) ? doc.servicos : [];
+        const trocoRow = servicos.find(s => s && (s.id === 5 || String(s.name || '').toUpperCase().includes('TROCO')));
+        const trocoQty = (trocoRow && !trocoRow.isHidden) ? (Number(trocoRow.qty) || 0) : 0;
+
+        if (isTrocoOk) {
+            if (trocoQty <= 0) continue;
+        } else {
+            if (!doc.isTrocoOk) continue;
+            const docNorm = normalizeKey(doc.eventName);
+            const docDateObj = parseEventDate(doc.eventDate);
+            const docDateIso = docDateObj ? toIsoDate(docDateObj) : '';
+            if (stillActiveIds.has(docIdStr) || stillActiveIds.has(innerIdStr)) continue;
+            if (baseIdStr && stillActiveBaseIds.has(baseIdStr)) continue;
+            if (docNorm && (stillActiveNameDates.has(`${docNorm}__${docDateIso}`) || stillActiveNameDates.has(docNorm))) continue;
+        }
+
+        matchedDocs.push(doc);
+        if (baseIdStr) matchedBaseIds.add(baseIdStr);
+    }
+
+    if (matchedDocs.length === 0) {
+        return { updatedCount: 0, updatedIds: [] };
+    }
+
+    const { FieldValue } = require('firebase-admin/firestore');
+    const batch = logisticaDb.batch();
+    const nowIso = new Date().toISOString();
+    const actorLabel = username ? `${String(username).trim().toUpperCase()} (Etiqueta Core)` : 'Etiqueta Core';
+
+    for (const doc of matchedDocs) {
+        if (isTrocoOk) {
+            batch.update(doc._ref, {
+                isTrocoOk: true,
+                trocoUpdatedBy: actorLabel,
+                trocoUpdatedAt: nowIso
+            });
+        } else {
+            batch.update(doc._ref, {
+                isTrocoOk: false,
+                trocoUpdatedBy: FieldValue.delete(),
+                trocoUpdatedAt: FieldValue.delete()
+            });
+        }
+    }
+
+    // Sincronizar também events/{baseEventId}.trocoConcluido usado no Dashboard da Logística
+    if (matchedBaseIds.size > 0) {
+        try {
+            const eventRefs = Array.from(matchedBaseIds).map(id => logisticaDb.collection('events').doc(id));
+            const eventSnaps = await logisticaDb.getAll(...eventRefs);
+            for (const snap of eventSnaps) {
+                if (snap.exists) {
+                    batch.update(snap.ref, { trocoConcluido: Boolean(isTrocoOk) });
+                }
+            }
+        } catch (e) {
+            console.warn('Aviso ao sincronizar trocoConcluido em events da Logística:', e.message);
+        }
+    }
+
+    await batch.commit();
+    costTablesCache = { data: null, fetchedAt: 0 };
+
+    return {
+        updatedCount: matchedDocs.length,
+        updatedIds: matchedDocs.map(d => String(d._docId))
+    };
+}
+
+router.syncTrocoStatusToLogistica = syncTrocoStatusToLogistica;
+
 module.exports = router;

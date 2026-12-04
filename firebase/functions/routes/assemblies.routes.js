@@ -3,6 +3,7 @@ const router = express.Router();
 const { randomUUID } = require('crypto');
 const authService = require('../auth');
 const db = require('../database');
+const logisticaRoutes = require('./logistica.routes');
 
 // Todas as rotas requerem autenticação
 router.use(authService.authMiddleware.bind(authService));
@@ -202,7 +203,28 @@ router.post('/', async (req, res) => {
         }
         // ---------------------------------------------------
 
-        res.status(201).json({ success: true, assemblyId, event_id: effectiveEventId });
+        // --- Retorno automático para a Logística (Troco Pendente -> Troco OK) ---
+        let logisticaSync = { updatedCount: 0 };
+        try {
+            if (typeof logisticaRoutes.syncTrocoStatusToLogistica === 'function') {
+                logisticaSync = await logisticaRoutes.syncTrocoStatusToLogistica({
+                    eventName: event_name,
+                    eventParameters: event_parameters,
+                    isTrocoOk: true,
+                    username: req.user && req.user.username
+                });
+            }
+        } catch (syncError) {
+            console.error('Erro ao sincronizar Troco OK na Logística (não fatal):', syncError);
+        }
+
+        res.status(201).json({
+            success: true,
+            assemblyId,
+            event_id: effectiveEventId,
+            logisticaSynced: logisticaSync.updatedCount > 0,
+            logisticaUpdatedCount: logisticaSync.updatedCount
+        });
     } catch (error) {
         console.error('Erro ao salvar montagem:', error);
         res.status(500).json({ error: 'Erro ao salvar montagem', details: error.message });
@@ -351,7 +373,7 @@ router.delete('/:id', async (req, res) => {
     try {
         const id = req.params.id;
 
-        const assembly = await db.get('SELECT created_by, event_id, event_name, scanned_labels FROM assemblies WHERE id = ?', [id]);
+        const assembly = await db.get('SELECT created_by, event_id, event_name, scanned_labels, event_parameters FROM assemblies WHERE id = ?', [id]);
 
         // --- AutorizaÃ§Ã£o ---
         if (req.user.role !== 'master') {
@@ -382,6 +404,21 @@ router.delete('/:id', async (req, res) => {
             }
         } catch (releaseError) {
             console.error('Erro ao liberar etiquetas da montagem excluída (não fatal):', releaseError);
+        }
+
+        // Reverter Troco OK -> Troco Pendente na Logística caso não haja outra montagem para o evento
+        try {
+            if (assembly && typeof logisticaRoutes.syncTrocoStatusToLogistica === 'function') {
+                await logisticaRoutes.syncTrocoStatusToLogistica({
+                    eventName: assembly.event_name,
+                    eventParameters: assembly.event_parameters,
+                    isTrocoOk: false,
+                    username: req.user && req.user.username,
+                    excludeAssemblyId: id
+                });
+            }
+        } catch (syncError) {
+            console.error('Erro ao reverter Troco Pendente na Logística (não fatal):', syncError);
         }
 
         res.json({ success: true });

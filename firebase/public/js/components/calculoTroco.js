@@ -1341,7 +1341,11 @@ const calculoTrocoModule = {
               <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
                 <span style="font-size: 0.9rem; font-weight: 700; color: var(--text-color);">${this._esc(ev.eventName)}</span>
                 ${isAlreadyCreated ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(234,179,8,0.18); color: #ca8a04; border: 1px solid rgba(234,179,8,0.4);">✓ Já criado no Core</span>' : ''}
-                ${isNoTrocoNeeded ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.5rem; border-radius: 999px; background: rgba(239,68,68,0.14); color: #ef4444; border: 1px solid rgba(239,68,68,0.35);">🚫 Evento não precisa de troco</span>' : ''}
+                ${isNoTrocoNeeded
+                  ? (hasTroco && ev.isTrocoOk
+                      ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.5rem; border-radius: 999px; background: rgba(16,185,129,0.14); color: #059669; border: 1px solid rgba(16,185,129,0.35);">✓ Troco OK na Logística (não precisa de troco)</span>'
+                      : '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.5rem; border-radius: 999px; background: rgba(239,68,68,0.14); color: #ef4444; border: 1px solid rgba(239,68,68,0.35);">🚫 Evento não precisa de troco</span>')
+                  : ''}
               </div>
               <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
                 <span>📅 <strong>${this._esc(ev.weekday ? ev.weekday + ', ' : '')}${this._esc(ev.eventDateBr)}</strong></span>
@@ -1959,11 +1963,17 @@ const calculoTrocoModule = {
       });
 
       if (response.ok) {
+        const respData = await response.json().catch(() => ({}));
         this.closeCreateModal();
+        const successMsg = respData && respData.logisticaSynced
+          ? `Previsão de troco para "${eventName}" criada e atualizada para Troco OK na Logística!`
+          : `Previsão de troco para "${eventName}" criada com sucesso!`;
         if (typeof app.showToast === 'function') {
-          app.showToast(`Previsão de troco para "${eventName}" criada com sucesso!`);
+          app.showToast(successMsg);
+        } else if (typeof utils !== 'undefined' && typeof utils.showToast === 'function') {
+          utils.showToast(successMsg, 'success');
         } else {
-          alert(`Previsão de troco para "${eventName}" criada com sucesso!`);
+          alert(successMsg);
         }
         // Reset event parameters
         const defaultValues = {
