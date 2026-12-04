@@ -406,6 +406,8 @@ function mapCostTableToCore(doc) {
         managerName: String(doc.managerName || '').trim(),
         isCostTableSent: !!doc.isCostTableSent,
         isTrocoOk: !!doc.isTrocoOk,
+        needsTroco: trocoQty > 0,
+        isTrocoPendente: trocoQty > 0 && !doc.isTrocoOk,
         trocoQty,
         caixasDuo,
         caixasKilo,
@@ -583,9 +585,13 @@ router.get('/eventos-semana', async (req, res) => {
                 return mapped;
             })
             .sort((a, b) => {
-                const aDone = a.alreadyCreated ? 1 : 0;
-                const bDone = b.alreadyCreated ? 1 : 0;
-                if (aDone !== bDone) return aDone - bDone;
+                const getRank = (ev) => {
+                    if (ev.alreadyCreated) return 2;
+                    if (!ev.isTrocoPendente) return 1;
+                    return 0;
+                };
+                const rDiff = getRank(a) - getRank(b);
+                if (rDiff !== 0) return rDiff;
                 const cmpDate = String(a.eventDate || '').localeCompare(String(b.eventDate || ''));
                 if (cmpDate !== 0) return cmpDate;
                 return String(a.eventName || '').localeCompare(String(b.eventName || ''));

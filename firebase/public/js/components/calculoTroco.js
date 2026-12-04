@@ -1164,13 +1164,21 @@ const calculoTrocoModule = {
     }
   },
 
+  _isLogisticaTrocoPendente(ev) {
+    if (!ev) return false;
+    if (typeof ev.isTrocoPendente === 'boolean') return ev.isTrocoPendente;
+    return (Number(ev.trocoQty) || 0) > 0 && !ev.isTrocoOk;
+  },
+
   openLogisticaModal() {
     const modal = document.getElementById('ct-logisticaModal');
     if (!modal) return;
     this._pendingLogisticaMap = new Map();
     if (Array.isArray(this._selectedLogisticaEvents)) {
       this._selectedLogisticaEvents.forEach(ev => {
-        if (ev && ev.id && !ev.alreadyCreated) this._pendingLogisticaMap.set(String(ev.id), ev);
+        if (ev && ev.id && !ev.alreadyCreated && this._isLogisticaTrocoPendente(ev)) {
+          this._pendingLogisticaMap.set(String(ev.id), ev);
+        }
       });
     }
     modal.style.display = 'flex';
@@ -1233,7 +1241,7 @@ const calculoTrocoModule = {
       this._logisticaEvents = Array.isArray(data.events) ? data.events : [];
       if (this._pendingLogisticaMap && this._pendingLogisticaMap.size > 0) {
         this._logisticaEvents.forEach(ev => {
-          if (ev && ev.alreadyCreated) {
+          if (ev && (ev.alreadyCreated || !this._isLogisticaTrocoPendente(ev))) {
             this._pendingLogisticaMap.delete(String(ev.id));
           }
         });
@@ -1272,9 +1280,13 @@ const calculoTrocoModule = {
         return hay.includes(searchRaw);
       })
       .sort((a, b) => {
-        const aDone = a.alreadyCreated ? 1 : 0;
-        const bDone = b.alreadyCreated ? 1 : 0;
-        if (aDone !== bDone) return aDone - bDone;
+        const getRank = (ev) => {
+          if (ev.alreadyCreated) return 2;
+          if (!this._isLogisticaTrocoPendente(ev)) return 1;
+          return 0;
+        };
+        const rDiff = getRank(a) - getRank(b);
+        if (rDiff !== 0) return rDiff;
         const cmpDate = String(a.eventDate || '').localeCompare(String(b.eventDate || ''));
         if (cmpDate !== 0) return cmpDate;
         return String(a.eventName || '').localeCompare(String(b.eventName || ''));
@@ -1294,7 +1306,10 @@ const calculoTrocoModule = {
     }
 
     listEl.innerHTML = items.map(ev => {
-      const isLocked = !!ev.alreadyCreated;
+      const isAlreadyCreated = !!ev.alreadyCreated;
+      const isTrocoPendente = this._isLogisticaTrocoPendente(ev);
+      const isNoTrocoNeeded = !isAlreadyCreated && !isTrocoPendente;
+      const isLocked = isAlreadyCreated || isNoTrocoNeeded;
       const hasTroco = (ev.trocoQty || 0) > 0;
       const isChecked = !isLocked && this._pendingLogisticaMap && this._pendingLogisticaMap.has(String(ev.id));
       const anyChecked = this._pendingLogisticaMap && this._pendingLogisticaMap.size > 0;
@@ -1308,12 +1323,15 @@ const calculoTrocoModule = {
         ? 'rgba(156, 163, 175, 0.06)'
         : (isChecked ? 'rgba(37, 99, 235, 0.12)' : 'var(--bg-color)');
       const cardBorder = isChecked ? '#2563eb' : 'var(--border-color)';
-      const borderLeftColor = isLocked
+      const borderLeftColor = isAlreadyCreated
         ? '#ca8a04'
-        : (isChecked ? '#2563eb' : (hasTroco ? '#00b050' : '#9ca3af'));
+        : (isNoTrocoNeeded ? '#9ca3af' : (isChecked ? '#2563eb' : (hasTroco ? '#00b050' : '#9ca3af')));
+      const lockTitle = isAlreadyCreated
+        ? 'Troco já criado no Core — seleção bloqueada'
+        : 'Sem troco pendente na Logística — este evento não precisa de troco';
 
       return `
-        <div data-event-id="${this._esc(ev.id)}" ${isLocked ? 'title="Troco já criado no Core — seleção bloqueada"' : `onclick="calculoTrocoModule.toggleLogisticaEventSelection(this.getAttribute('data-event-id'))"`}
+        <div data-event-id="${this._esc(ev.id)}" ${isLocked ? `title="${lockTitle}"` : `onclick="calculoTrocoModule.toggleLogisticaEventSelection(this.getAttribute('data-event-id'))"`}
              style="padding: 0.7rem 0.85rem; background: ${cardBg}; border: 1px solid ${cardBorder}; border-left: 4px solid ${borderLeftColor}; border-radius: 8px; cursor: ${isLocked ? 'not-allowed' : 'pointer'}; opacity: ${isLocked ? '0.62' : '1'}; transition: background 0.15s, border-color 0.15s; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
           <div style="display: flex; align-items: flex-start; gap: 0.65rem; flex: 1; min-width: 220px;">
             <input type="checkbox" class="no-cooldown" data-event-id="${this._esc(ev.id)}" ${isLocked ? 'disabled' : (isChecked ? 'checked' : '')}
@@ -1322,7 +1340,8 @@ const calculoTrocoModule = {
             <div style="flex: 1; min-width: 0;">
               <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
                 <span style="font-size: 0.9rem; font-weight: 700; color: var(--text-color);">${this._esc(ev.eventName)}</span>
-                ${isLocked ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(234,179,8,0.18); color: #ca8a04; border: 1px solid rgba(234,179,8,0.4);">✓ Já criado no Core</span>' : ''}
+                ${isAlreadyCreated ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(234,179,8,0.18); color: #ca8a04; border: 1px solid rgba(234,179,8,0.4);">✓ Já criado no Core</span>' : ''}
+                ${isNoTrocoNeeded ? '<span style="font-size: 0.68rem; font-weight: 700; padding: 0.12rem 0.5rem; border-radius: 999px; background: rgba(239,68,68,0.14); color: #ef4444; border: 1px solid rgba(239,68,68,0.35);">🚫 Evento não precisa de troco</span>' : ''}
               </div>
               <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
                 <span>📅 <strong>${this._esc(ev.weekday ? ev.weekday + ', ' : '')}${this._esc(ev.eventDateBr)}</strong></span>
@@ -1335,31 +1354,37 @@ const calculoTrocoModule = {
                   : ''}
               </div>
               <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.4rem; font-size: 0.75rem;">
-                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 700; background: ${hasTroco ? 'rgba(0,176,80,0.15)' : 'rgba(156,163,175,0.15)'}; color: ${hasTroco ? '#00b050' : 'var(--text-secondary)'};">
-                  Troco: ${ev.trocoQty}
-                </span>
-                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(59,130,246,0.12); color: #3b82f6;">
-                  Caixas DUO: ${ev.caixasDuo}${this._esc(duoDetail)}
-                </span>
-                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(236,72,153,0.12); color: #db2777;">
-                  TAB: ${ev.caixasKilo}
-                </span>
-                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(16,185,129,0.12); color: #059669;">
-                  Bilheteria: ${ev.bilheteria}
-                </span>
-                <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(245,158,11,0.14); color: #d97706;">
-                  Estacion.: ${ev.estacionamento || 0}
-                </span>
+                ${isNoTrocoNeeded
+                  ? `<span style="padding: 0.18rem 0.55rem; border-radius: 4px; font-weight: 700; background: rgba(239,68,68,0.1); color: #ef4444; border: 1px solid rgba(239,68,68,0.25);">
+                      ℹ️ Sem troco pendente na planilha da Logística — este evento não precisa de troco
+                     </span>`
+                  : `<span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 700; background: ${hasTroco ? 'rgba(0,176,80,0.15)' : 'rgba(156,163,175,0.15)'}; color: ${hasTroco ? '#00b050' : 'var(--text-secondary)'};">
+                      Troco: ${ev.trocoQty}
+                     </span>
+                     <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(59,130,246,0.12); color: #3b82f6;">
+                      Caixas DUO: ${ev.caixasDuo}${this._esc(duoDetail)}
+                     </span>
+                     <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(236,72,153,0.12); color: #db2777;">
+                      TAB: ${ev.caixasKilo}
+                     </span>
+                     <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(16,185,129,0.12); color: #059669;">
+                      Bilheteria: ${ev.bilheteria}
+                     </span>
+                     <span style="padding: 0.15rem 0.5rem; border-radius: 4px; font-weight: 600; background: rgba(245,158,11,0.14); color: #d97706;">
+                      Estacion.: ${ev.estacionamento || 0}
+                     </span>`}
               </div>
             </div>
           </div>
-          ${isLocked
+          ${isAlreadyCreated
             ? '<span style="padding: 0.35rem 0.75rem; background: rgba(156,163,175,0.16); color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.78rem; font-weight: 700; flex-shrink: 0; user-select: none;">🔒 Já Criado</span>'
-            : (isChecked
-                ? '<span style="padding: 0.35rem 0.7rem; background: #2563eb; color: #fff; border-radius: 6px; font-size: 0.78rem; font-weight: 700; flex-shrink: 0;">✓ Marcado</span>'
-                : (!anyChecked
-                    ? `<button type="button" data-event-id="${this._esc(ev.id)}" onclick="event.stopPropagation(); calculoTrocoModule.selectLogisticaEvent(this.getAttribute('data-event-id'))" style="padding: 0.4rem 0.8rem; background: #00b050; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; flex-shrink: 0;">Selecionar</button>`
-                    : '<span style="padding: 0.35rem 0.7rem; border: 1px dashed var(--border-color); color: var(--text-secondary); border-radius: 6px; font-size: 0.78rem; flex-shrink: 0;">+ Marcar</span>'))}
+            : (isNoTrocoNeeded
+                ? '<span style="padding: 0.35rem 0.75rem; background: rgba(239,68,68,0.1); color: #ef4444; border: 1px solid rgba(239,68,68,0.3); border-radius: 6px; font-size: 0.78rem; font-weight: 700; flex-shrink: 0; user-select: none;">🚫 Não Precisa de Troco</span>'
+                : (isChecked
+                    ? '<span style="padding: 0.35rem 0.7rem; background: #2563eb; color: #fff; border-radius: 6px; font-size: 0.78rem; font-weight: 700; flex-shrink: 0;">✓ Marcado</span>'
+                    : (!anyChecked
+                        ? `<button type="button" data-event-id="${this._esc(ev.id)}" onclick="event.stopPropagation(); calculoTrocoModule.selectLogisticaEvent(this.getAttribute('data-event-id'))" style="padding: 0.4rem 0.8rem; background: #00b050; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer; flex-shrink: 0;">Selecionar</button>`
+                        : '<span style="padding: 0.35rem 0.7rem; border: 1px dashed var(--border-color); color: var(--text-secondary); border-radius: 6px; font-size: 0.78rem; flex-shrink: 0;">+ Marcar</span>')))}
         </div>
       `;
     }).join('');
@@ -1369,7 +1394,7 @@ const calculoTrocoModule = {
     if (!this._pendingLogisticaMap) this._pendingLogisticaMap = new Map();
     const key = String(eventId);
     const ev = (this._logisticaEvents || []).find(x => String(x.id) === key);
-    if (!ev || ev.alreadyCreated) {
+    if (!ev || ev.alreadyCreated || !this._isLogisticaTrocoPendente(ev)) {
       this._pendingLogisticaMap.delete(key);
       return;
     }
@@ -1414,7 +1439,8 @@ const calculoTrocoModule = {
 
   confirmLogisticaSelection() {
     if (!this._pendingLogisticaMap || this._pendingLogisticaMap.size === 0) return;
-    const selectedList = Array.from(this._pendingLogisticaMap.values()).filter(ev => ev && !ev.alreadyCreated);
+    const selectedList = Array.from(this._pendingLogisticaMap.values())
+      .filter(ev => ev && !ev.alreadyCreated && this._isLogisticaTrocoPendente(ev));
     if (selectedList.length === 0) return;
     this._applyLogisticaEvents(selectedList);
   },
@@ -1422,6 +1448,12 @@ const calculoTrocoModule = {
   selectLogisticaEvent(eventId) {
     const ev = (this._logisticaEvents || []).find(x => String(x.id) === String(eventId));
     if (!ev || ev.alreadyCreated) return;
+    if (!this._isLogisticaTrocoPendente(ev)) {
+      if (typeof utils !== 'undefined' && typeof utils.showToast === 'function') {
+        utils.showToast('Este evento não está com troco pendente na Logística e não precisa de troco.', 'warning');
+      }
+      return;
+    }
     this._applyLogisticaEvents([ev]);
   },
 
@@ -1496,7 +1528,9 @@ const calculoTrocoModule = {
   },
 
   async _applyLogisticaEvents(eventsList) {
-    const validEvents = Array.isArray(eventsList) ? eventsList.filter(ev => ev && !ev.alreadyCreated) : [];
+    const validEvents = Array.isArray(eventsList)
+      ? eventsList.filter(ev => ev && !ev.alreadyCreated && this._isLogisticaTrocoPendente(ev))
+      : [];
     if (validEvents.length === 0) return;
 
     const sorted = [...validEvents].sort((a, b) => String(a.eventDate || '').localeCompare(String(b.eventDate || '')));
