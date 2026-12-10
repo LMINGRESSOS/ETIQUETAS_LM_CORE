@@ -21,6 +21,24 @@ const clientesModule = {
         }
     },
 
+    normalizeFluxo(raw) {
+        const clean = String(raw || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .trim();
+        if (clean === 'alto') return 'Alto';
+        if (clean === 'baixo') return 'Baixo';
+        return 'Médio';
+    },
+
+    getFluxoColor(fluxo) {
+        const norm = this.normalizeFluxo(fluxo);
+        if (norm === 'Alto') return '#f59e0b';
+        if (norm === 'Baixo') return '#10b981';
+        return '#3b82f6';
+    },
+
     renderClientsList() {
         const container = document.getElementById('clientes-list-container');
         if (!container) return;
@@ -34,17 +52,32 @@ const clientesModule = {
             return;
         }
 
-        let html = '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem;">';
+        let html = '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem;">';
         
         this.clientsData.forEach(client => {
             const safeName = app.escapeHtml(client.name || '');
             const jsName = safeName.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const fluxo = this.normalizeFluxo(client.fluxo_especie);
+            const fluxoColor = this.getFluxoColor(fluxo);
             html += `
-                <div class="card" style="cursor: pointer; transition: transform 0.2s;" onclick="b2b.showPartner('${client.id}', '${jsName}')">
-                    <h3 style="margin: 0 0 0.5rem 0; color: var(--primary);">${safeName}</h3>
-                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">
-                        📍 ${app.escapeHtml(client.cities || 'Local não informado')}
-                    </p>
+                <div class="card" style="cursor: pointer; transition: transform 0.2s; display: flex; flex-direction: column; justify-content: space-between; gap: 0.75rem;" onclick="b2b.showPartner('${client.id}', '${jsName}')">
+                    <div>
+                        <h3 style="margin: 0 0 0.45rem 0; color: var(--primary);">${safeName}</h3>
+                        <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">
+                            📍 ${app.escapeHtml(client.cities || 'Local não informado')}
+                        </p>
+                    </div>
+                    <div onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--border-color);">
+                        <span style="font-size: 0.76rem; font-weight: 600; color: var(--text-muted); display: inline-flex; align-items: center; gap: 0.35rem;">
+                            <span id="cliente-fluxo-dot-${client.id}" style="width: 8px; height: 8px; border-radius: 50%; background: ${fluxoColor}; display: inline-block;"></span>
+                            Fluxo Espécie:
+                        </span>
+                        <select id="cliente-fluxo-sel-${client.id}" onchange="clientesModule.updateClientFluxo('${client.id}', this.value)" style="padding: 0.25rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); border-left: 3px solid ${fluxoColor}; background: var(--bg-surface, var(--bg-card)); color: var(--text-color); font-size: 0.8rem; font-weight: 700; cursor: pointer;">
+                            <option value="Alto" ${fluxo === 'Alto' ? 'selected' : ''}>Alto</option>
+                            <option value="Médio" ${fluxo === 'Médio' ? 'selected' : ''}>Médio</option>
+                            <option value="Baixo" ${fluxo === 'Baixo' ? 'selected' : ''}>Baixo</option>
+                        </select>
+                    </div>
                 </div>
             `;
         });
@@ -53,11 +86,70 @@ const clientesModule = {
         container.innerHTML = html;
     },
 
+    async updateClientFluxo(id, newFluxo) {
+        if (!id) return;
+        const normalized = this.normalizeFluxo(newFluxo);
+        const color = this.getFluxoColor(normalized);
+
+        const cardSel = document.getElementById(`cliente-fluxo-sel-${id}`);
+        const cardDot = document.getElementById(`cliente-fluxo-dot-${id}`);
+        if (cardSel) {
+            cardSel.value = normalized;
+            cardSel.style.borderLeftColor = color;
+        }
+        if (cardDot) cardDot.style.background = color;
+
+        const b2bSel = document.getElementById('b2bPartnerFluxoSelect');
+        if (b2bSel && window.b2b && String(b2b.currentClientId) === String(id)) {
+            b2bSel.value = normalized;
+        }
+
+        try {
+            const res = await app.apiRequest(`/api/clients/${id}/fluxo`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fluxo_especie: normalized })
+            });
+            if (!res.ok) throw new Error('Falha ao salvar fluxo do parceiro');
+
+            const target = this.clientsData.find(c => String(c.id) === String(id));
+            if (target) target.fluxo_especie = normalized;
+            if (this.selectedClient && String(this.selectedClient.id) === String(id)) {
+                this.selectedClient.fluxo_especie = normalized;
+            }
+
+            if (window.calculoTrocoModule) {
+                if (Array.isArray(calculoTrocoModule._clientsList)) {
+                    const ctClient = calculoTrocoModule._clientsList.find(c => String(c.id) === String(id));
+                    if (ctClient) ctClient.fluxo_especie = normalized;
+                }
+                const pInput = document.getElementById('ct-partnerInput');
+                if (pInput && target && pInput.value.trim().toLowerCase() === target.name.trim().toLowerCase()) {
+                    const b3El = document.getElementById('ct-b3');
+                    if (b3El) {
+                        b3El.value = normalized;
+                        calculoTrocoModule.calculate();
+                    }
+                }
+            }
+
+            if (typeof utils !== 'undefined' && typeof utils.showToast === 'function') {
+                utils.showToast(`Fluxo de "${target ? target.name : 'Parceiro'}" alterado para ${normalized}!`, 'success');
+            }
+        } catch (err) {
+            console.error('Erro ao atualizar fluxo do parceiro:', err);
+            alert('Não foi possível salvar o fluxo do parceiro.');
+            await this.loadClients();
+        }
+    },
+
     openCreateModal() {
         document.getElementById('cliente-modalTitle').textContent = 'Novo Parceiro B2B';
         document.getElementById('cliente-modalId').value = '';
         document.getElementById('cliente-modalNome').value = '';
         document.getElementById('cliente-modalCidades').value = '';
+        const fluxoEl = document.getElementById('cliente-modalFluxo');
+        if (fluxoEl) fluxoEl.value = 'Médio';
         document.getElementById('cliente-modal').style.display = 'flex';
         setTimeout(() => document.getElementById('cliente-modalNome').focus(), 100);
     },
@@ -72,6 +164,8 @@ const clientesModule = {
         document.getElementById('cliente-modalId').value = client.id;
         document.getElementById('cliente-modalNome').value = client.name;
         document.getElementById('cliente-modalCidades').value = client.cities || '';
+        const fluxoEl = document.getElementById('cliente-modalFluxo');
+        if (fluxoEl) fluxoEl.value = this.normalizeFluxo(client.fluxo_especie);
         document.getElementById('cliente-modal').style.display = 'flex';
         setTimeout(() => document.getElementById('cliente-modalNome').focus(), 100);
     },
@@ -84,6 +178,8 @@ const clientesModule = {
         const id = document.getElementById('cliente-modalId').value;
         const name = document.getElementById('cliente-modalNome').value.trim();
         const cities = document.getElementById('cliente-modalCidades').value.trim();
+        const fluxoEl = document.getElementById('cliente-modalFluxo');
+        const fluxo_especie = this.normalizeFluxo(fluxoEl ? fluxoEl.value : 'Médio');
 
         if (!name) {
             alert('O nome do parceiro é obrigatório.');
@@ -100,7 +196,7 @@ const clientesModule = {
             const res = await app.apiRequest(url, {
                 method: method,
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, cities })
+                body: JSON.stringify({ name, cities, fluxo_especie })
             });
 
             if (res.ok) {
@@ -125,9 +221,11 @@ const clientesModule = {
                     b2b.partnerName = name;
                     const b2bHeader = document.getElementById('b2bPartnerName');
                     if (b2bHeader) b2bHeader.textContent = name;
+                    const b2bFluxo = document.getElementById('b2bPartnerFluxoSelect');
+                    if (b2bFluxo) b2bFluxo.value = fluxo_especie;
                 }
 
-                if (window.calculoTrocoModule && document.getElementById('ct-modalClientSelect')) {
+                if (window.calculoTrocoModule) {
                     calculoTrocoModule.reloadClientsDropdown(newId);
                 }
             } else {

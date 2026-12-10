@@ -315,7 +315,7 @@ const calculoTrocoModule = {
               <label style="margin: 0;">Cliente B2B Parceiro (Opcional)</label>
               <button onclick="if(window.clientesModule) clientesModule.openCreateModal();" type="button" style="background: transparent; border: none; color: var(--primary); cursor: pointer; font-size: 0.8rem; font-weight: bold; padding: 0;">+ Novo Parceiro</button>
             </div>
-            <select id="ct-modalClientSelect" class="form-control" style="width: 100%; padding: 0.5rem; border-radius: 6px;">
+            <select id="ct-modalClientSelect" onchange="calculoTrocoModule.onModalClientSelectChange(this.value)" class="form-control" style="width: 100%; padding: 0.5rem; border-radius: 6px;">
               <option value="">Carregando parceiros...</option>
             </select>
           </div>
@@ -380,12 +380,14 @@ const calculoTrocoModule = {
               + this._esc(c.name.substring(idx + query.length));
           }
         }
+        const pFluxo = this._normalizePartnerFluxo(c.fluxo_especie);
+        const fluxoColor = pFluxo === 'Alto' ? '#f59e0b' : (pFluxo === 'Baixo' ? '#10b981' : '#3b82f6');
         return `<div class="ct-partner-option" data-index="${i}" data-name="${this._esc(c.name)}" 
-          style="padding:0.5rem 0.8rem; font-size:0.85rem; cursor:pointer; transition:background 0.1s; border-bottom:1px solid var(--border-color);"
+          style="padding:0.5rem 0.8rem; font-size:0.85rem; cursor:pointer; transition:background 0.1s; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:0.5rem;"
           onmouseenter="this.style.background='var(--bg-hover, rgba(59,130,246,0.1))'" 
           onmouseleave="this.style.background='transparent'"
           onmousedown="calculoTrocoModule._selectPartner(this.getAttribute('data-name'))"
-        >${displayName}</div>`;
+        ><span>${displayName}</span><span style="font-size:0.7rem; font-weight:700; padding:0.1rem 0.45rem; border-radius:999px; background:${fluxoColor}22; color:${fluxoColor}; border:1px solid ${fluxoColor}55; flex-shrink:0;">Fluxo: ${pFluxo}</span></div>`;
       }).join('');
       dropdown.style.display = 'block';
     };
@@ -419,34 +421,60 @@ const calculoTrocoModule = {
     input.addEventListener('blur', () => {
       setTimeout(() => { dropdown.style.display = 'none'; }, 150);
     });
+    input.addEventListener('change', () => {
+      this.onPartnerChange(false, false);
+    });
   },
 
-  _selectPartner(name, skipCalculate = false) {
+  _normalizePartnerFluxo(raw) {
+    const clean = String(raw || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+    if (clean === 'alto') return 'Alto';
+    if (clean === 'baixo') return 'Baixo';
+    return 'Médio';
+  },
+
+  _selectPartner(name, skipCalculate = false, preserveFluxo = false) {
     const input = document.getElementById('ct-partnerInput');
     const dropdown = document.getElementById('ct-partnerDropdown');
     if (input) input.value = name;
     if (dropdown) dropdown.style.display = 'none';
-    this.onPartnerChange(skipCalculate);
+    this.onPartnerChange(skipCalculate, preserveFluxo);
   },
 
   loadPartners(autoSelectName = null) {
     app.apiRequest('/api/clients').then(res => res.json()).then(clients => {
       this._clientsList = clients;
       if (autoSelectName) {
-         this._selectPartner(autoSelectName, true); // Auto select without calculating during load
+         this._selectPartner(autoSelectName, true, false); // Auto select without calculating during load
       }
     }).catch(err => {
       console.error('Erro ao carregar parceiros', err);
     });
   },
 
-  async onPartnerChange(skipCalculate = false) {
+  async onPartnerChange(skipCalculate = false, preserveFluxo = false) {
     const input = document.getElementById('ct-partnerInput');
     
     let partnerId = null;
+    let matchedClient = null;
     if (input && input.value && this._clientsList) {
-        const client = this._clientsList.find(c => c.name.toLowerCase().trim() === input.value.toLowerCase().trim());
-        if (client) partnerId = client.id;
+        matchedClient = this._clientsList.find(c => c.name.toLowerCase().trim() === input.value.toLowerCase().trim());
+        if (matchedClient) partnerId = matchedClient.id;
+    }
+
+    if (matchedClient && !preserveFluxo) {
+      const partnerFluxo = this._normalizePartnerFluxo(matchedClient.fluxo_especie);
+      const b3El = document.getElementById('ct-b3');
+      if (b3El && partnerFluxo) {
+        b3El.value = partnerFluxo;
+      }
+      if (!skipCalculate) {
+        this.calculate();
+      }
     }
 
     if (!partnerId) {
@@ -511,11 +539,12 @@ const calculoTrocoModule = {
         }
       }
 
-      // Auto-seleciona na tela principal se acabamos de criar um novo
+      // Auto-seleciona na tela principal se acabamos de criar ou editar um parceiro
       if (selectedId) {
-          const c = clients.find(x => x.id == selectedId);
+          const c = clients.find(x => String(x.id) === String(selectedId));
           if (c) {
-              this._selectPartner(c.name, true);
+              this._selectPartner(c.name, false, false);
+              this._refreshCreateModalResumoIfOpen();
           }
       }
     }).catch(err => {
@@ -523,6 +552,42 @@ const calculoTrocoModule = {
       const select = document.getElementById('ct-modalClientSelect');
       if (select) select.innerHTML = '<option value="">Erro ao carregar</option>';
     });
+  },
+
+  _refreshCreateModalResumoIfOpen() {
+    const modal = document.getElementById('ct-criarModal');
+    const resumoEl = document.getElementById('ct-modalResumo');
+    if (!modal || modal.style.display === 'none' || !resumoEl) return;
+    const totalTroco = this._lastTotalTroco || 0;
+    const results = this._lastResults || {};
+    const formatR = (val) => val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const resumoLines = [];
+    for (const key in results) {
+      const r = results[key];
+      const qtd = Math.round(r.qtd || 0);
+      const blocos = Math.round(r.minR || 0);
+      if (qtd > 0) {
+        resumoLines.push(`${r.label}: ${blocos} blocos → ${formatR(qtd)}`);
+      }
+    }
+    resumoEl.textContent = resumoLines.length > 0
+      ? `Previsão de troco para o evento:\n${resumoLines.join('\n')}\nTotal: ${formatR(totalTroco)}`
+      : `Total de troco: ${formatR(totalTroco)}`;
+  },
+
+  onModalClientSelectChange(clientId) {
+    if (!clientId) {
+      const pInput = document.getElementById('ct-partnerInput');
+      if (pInput) pInput.value = '';
+      this.onPartnerChange(false, false);
+      this._refreshCreateModalResumoIfOpen();
+      return;
+    }
+    const c = (this._clientsList || []).find(x => String(x.id) === String(clientId));
+    if (c) {
+      this._selectPartner(c.name, false, false);
+      this._refreshCreateModalResumoIfOpen();
+    }
   },
 
   handleCheckboxChange(field, val, checked) {
@@ -1598,9 +1663,7 @@ const calculoTrocoModule = {
       if (el) el.value = val;
     };
 
-    if (!this.getStr('ct-b3').trim()) {
-      setVal('ct-b3', 'Médio');
-    }
+    setVal('ct-b3', 'Médio');
     setVal('ct-b4', combined.caixasDuo || 0);
     setVal('ct-b5', combined.caixasKilo || 0);
     setVal('ct-b6', combined.bilheteria || 0);
@@ -1826,7 +1889,7 @@ const calculoTrocoModule = {
       this.calculate();
 
       if (a.client_name) {
-          this._selectPartner(a.client_name, true);
+          this._selectPartner(a.client_name, true, true);
       } else {
           const pInput = document.getElementById('ct-partnerInput');
           if (pInput) pInput.value = '';

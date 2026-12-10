@@ -13,6 +13,12 @@ const b2b = {
         document.querySelectorAll('.view-content').forEach(el => el.classList.add('hidden'));
         document.getElementById('b2bView').classList.remove('hidden');
         document.getElementById('b2bPartnerName').textContent = name;
+
+        const fluxoSel = document.getElementById('b2bPartnerFluxoSelect');
+        if (fluxoSel && typeof clientesModule !== 'undefined') {
+            const clientObj = (clientesModule.clientsData || []).find(c => String(c.id) === String(id));
+            fluxoSel.value = clientesModule.normalizeFluxo(clientObj ? clientObj.fluxo_especie : 'Médio');
+        }
         
         const searchInput = document.getElementById('b2bEventSearch');
         if (searchInput) searchInput.value = '';

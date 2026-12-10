@@ -610,6 +610,14 @@
             <label>Cidades de Atuação</label>
             <input type="text" id="cliente-modalCidades" placeholder="Ex: São Paulo, Campinas" autocomplete="off">
           </div>
+          <div class="input-group" style="margin-top: 0.5rem;">
+            <label>Fluxo Espécie do Parceiro</label>
+            <select id="cliente-modalFluxo" style="width: 100%; padding: 0.55rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-size: 0.9rem;">
+              <option value="Alto">Alto</option>
+              <option value="Médio" selected>Médio</option>
+              <option value="Baixo">Baixo</option>
+            </select>
+          </div>
           
           <div style="display: flex; gap: 0.5rem; margin-top: 1.5rem;">
             <button onclick="clientesModule.closeCreateModal()" style="flex:1; padding: 0.5rem; background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">Cancelar</button>
@@ -622,9 +630,17 @@
       <div id="b2bView" class="view-content hidden">
         <div class="card">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-            <div style="display: flex; align-items: center; gap: 1rem;">
+            <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
               <button class="btn btn-secondary" onclick="b2b.backToClients()">◀ Voltar</button>
               <h2 style="margin: 0;">Parceiro: <span id="b2bPartnerName" style="color: var(--primary);"></span></h2>
+              <div style="display: inline-flex; align-items: center; gap: 0.45rem; background: var(--bg-surface); padding: 0.35rem 0.65rem; border-radius: 6px; border: 1px solid var(--border-color);">
+                <label for="b2bPartnerFluxoSelect" style="margin: 0; font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">Fluxo:</label>
+                <select id="b2bPartnerFluxoSelect" onchange="clientesModule.updateClientFluxo(b2b.currentClientId, this.value)" style="padding: 0.22rem 0.5rem; border-radius: 5px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-color); font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                  <option value="Alto">Alto</option>
+                  <option value="Médio">Médio</option>
+                  <option value="Baixo">Baixo</option>
+                </select>
+              </div>
               <button class="btn" onclick="b2b.editCurrentPartner()" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-color); padding: 0.5rem; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Editar Parceiro">✏</button>
             </div>
             <div style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
@@ -2078,9 +2094,9 @@
   <script src="/js/components/fluxo.js?v=20261122_1922"></script>
   <script src="/js/components/fluxoData.js?v=20261120_1010"></script>
   <script src="/js/components/extrato.js?v=20261122_1905"></script>
-  <script src="/js/components/calculoTroco.js?v=20261204_1425"></script>
-  <script src="/js/components/clientes.js?v=20261120_1010"></script>
-  <script src="/js/components/b2b.js?v=20261120_1010"></script>
+  <script src="/js/components/calculoTroco.js?v=20261210_1650"></script>
+  <script src="/js/components/clientes.js?v=20261210_1650"></script>
+  <script src="/js/components/b2b.js?v=20261210_1650"></script>
   <script src="/js/components/blacklist.js?v=20261120_1010"></script>
   <script src="/js/components/calendario.js?v=20261127_1440"></script>
 </body>
