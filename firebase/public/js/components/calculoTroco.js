@@ -718,8 +718,9 @@ const calculoTrocoModule = {
     // Normalize string: remove accents, lowercase, remove spaces
     const b3 = b3Raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, "");
 
-    const b4 = this.getNum('ct-b4'); // Caixas
-    const b5 = this.getNum('ct-b5'); // Caixas Kilo
+    const b4 = this.getNum('ct-b4'); // Caixas (DUO)
+    const b5 = this.getNum('ct-b5'); // Caixas KILO (TAB)
+    const totalCaixas = b4 + b5;     // Total de caixas operacionais (DUO + TAB têm mesma proporção de notas/moedas, exceto Moedas Miúdas)
     const b6 = this.getNum('ct-b6'); // Bilheteria
     const b7 = this.getNum('ct-b7'); // Estacionamento
     const b8 = this.getNum('ct-b8');
@@ -784,100 +785,96 @@ const calculoTrocoModule = {
     i3 *= factorMaisDias;
     
     results.moedasMiudas.qtd = i3;
-    results.moedasMiudas.idealR = b4 === 0 ? 0 : i3 / b4;
+    results.moedasMiudas.idealR = totalCaixas === 0 ? 0 : i3 / totalCaixas;
     results.moedasMiudas.arred = i3 === 0 ? 0 : (Math.floor(i3*0.6/i3) ? i3*0.6 : Math.ceil(i3*0.6/50)*50);
 
-    // --- Row 4: Moeda 0.50 ---
+    // --- Row 4: Moeda 0.50 (mesma proporção para Caixas DUO + TAB) ---
     let i4 = 0;
-    if (b3 === K.K12) i4 = b10 === 0.5 ? this.vlookup(b4, 12)/2 : 0;
-    else if (b3 === K.K11) i4 = b10 === 0.5 ? this.vlookup(b4, 24)/2 : 0;
-    else if (b3 === K.K13) i4 = b10 === 0.5 ? this.vlookup(b4, 36)/2 : 0;
-    else if (b3 === K.K14) i4 = b10 === 0.5 ? this.vlookup(b4, 36)/2 : 0;
+    if (b3 === K.K12) i4 = b10 === 0.5 ? this.vlookup(totalCaixas, 12)/2 : 0;
+    else if (b3 === K.K11) i4 = b10 === 0.5 ? this.vlookup(totalCaixas, 24)/2 : 0;
+    else if (b3 === K.K13) i4 = b10 === 0.5 ? this.vlookup(totalCaixas, 36)/2 : 0;
+    else if (b3 === K.K14) i4 = b10 === 0.5 ? this.vlookup(totalCaixas, 36)/2 : 0;
     
-    if (hasCard(0.5)) {
-      const v = this.vlookup(Math.floor(b4/2) === 0 ? 1 : Math.floor(b4/2), 24);
+    if (totalCaixas > 0 && hasCard(0.5)) {
+      const v = this.vlookup(Math.floor(totalCaixas/2) === 0 ? 1 : Math.floor(totalCaixas/2), 24);
       i4 += countCards(0.5) * v;
     }
     i4 *= factorMaisDias;
     results.moeda050.qtd = i4;
-    results.moeda050.idealR = b4 === 0 ? 0 : i4 / b4; // Note: formula M4
+    results.moeda050.idealR = totalCaixas === 0 ? 0 : i4 / totalCaixas;
     results.moeda050.arred = i4 === 0 ? 0 : (Math.floor(i4*0.6/i4) ? i4*0.6 : Math.ceil(i4*0.6/50)*50);
 
-    // --- Row 5: Moeda 1.00 ---
+    // --- Row 5: Moeda 1.00 (mesma proporção para Caixas DUO + TAB) ---
     let i5 = 0;
-    if (b3 === K.K12) i5 = (b10 === 1 ? this.vlookup(b4, 12) : 0) + (b10 === 0.5 ? this.vlookup(b4, 12)/2 : 0);
-    else if (b3 === K.K11) i5 = (b10 === 1 ? this.vlookup(b4, 24) : 0) + (b10 === 0.5 ? this.vlookup(b4, 24)/2 : 0);
-    else if (b3 === K.K13) i5 = (b10 === 1 ? this.vlookup(b4, 36) : 0) + (b10 === 0.5 ? this.vlookup(b4, 36)/2 : 0);
-    else if (b3 === K.K14) i5 = (b10 === 1 ? this.vlookup(b4, 48) : 0) + (b10 === 0.5 ? this.vlookup(b4, 48)/2 : 0);
+    if (b3 === K.K12) i5 = (b10 === 1 ? this.vlookup(totalCaixas, 12) : 0) + (b10 === 0.5 ? this.vlookup(totalCaixas, 12)/2 : 0);
+    else if (b3 === K.K11) i5 = (b10 === 1 ? this.vlookup(totalCaixas, 24) : 0) + (b10 === 0.5 ? this.vlookup(totalCaixas, 24)/2 : 0);
+    else if (b3 === K.K13) i5 = (b10 === 1 ? this.vlookup(totalCaixas, 36) : 0) + (b10 === 0.5 ? this.vlookup(totalCaixas, 36)/2 : 0);
+    else if (b3 === K.K14) i5 = (b10 === 1 ? this.vlookup(totalCaixas, 48) : 0) + (b10 === 0.5 ? this.vlookup(totalCaixas, 48)/2 : 0);
 
-    if (hasCard(1)) i5 += countCards(1) * this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 24);
-    if (b15 === 'Sim') i5 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 24);
-    if (b5 > 0) i5 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 24);
+    if (totalCaixas > 0 && hasCard(1)) i5 += countCards(1) * this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 24);
+    if (totalCaixas > 0 && b15 === 'Sim') i5 += this.vlookup(Math.floor(totalCaixas/3)===0?1:Math.floor(totalCaixas/3), 24);
     
     i5 *= factorMaisDias;
     results.moeda100.qtd = i5;
-    results.moeda100.idealR = b4 === 0 ? 0 : i5 / b4;
+    results.moeda100.idealR = totalCaixas === 0 ? 0 : i5 / totalCaixas;
     results.moeda100.arred = i5 === 0 ? 0 : (Math.floor(i5*0.6/i5) ? i5*0.6 : Math.ceil(i5*0.6/50)*50);
 
-    // --- Row 6: Nota 2 ---
+    // --- Row 6: Nota 2 (mesma proporção para Caixas DUO + TAB) ---
     let i6 = 0;
-    if (b3 === K.K12) i6 = hasCard(2) ? this.vlookup(b4, 3) + countCards(2)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 3) : this.vlookup(b4, 3);
-    else if (b3 === K.K11) i6 = hasCard(2) ? this.vlookup(b4, 15) + countCards(2)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 15) : this.vlookup(b4, 15);
-    else if (b3 === K.K13) i6 = hasCard(2) ? this.vlookup(b4, 27) + countCards(2)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 27) : this.vlookup(b4, 27);
-    else if (b3 === K.K14) i6 = hasCard(2) ? this.vlookup(b4, 39) + countCards(2)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 39) : this.vlookup(b4, 39);
+    if (b3 === K.K12) i6 = (totalCaixas > 0 && hasCard(2)) ? this.vlookup(totalCaixas, 3) + countCards(2)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 3) : this.vlookup(totalCaixas, 3);
+    else if (b3 === K.K11) i6 = (totalCaixas > 0 && hasCard(2)) ? this.vlookup(totalCaixas, 15) + countCards(2)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 15) : this.vlookup(totalCaixas, 15);
+    else if (b3 === K.K13) i6 = (totalCaixas > 0 && hasCard(2)) ? this.vlookup(totalCaixas, 27) + countCards(2)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 27) : this.vlookup(totalCaixas, 27);
+    else if (b3 === K.K14) i6 = (totalCaixas > 0 && hasCard(2)) ? this.vlookup(totalCaixas, 39) + countCards(2)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 39) : this.vlookup(totalCaixas, 39);
 
-    if (b15 === 'Sim') i6 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 27);
-    if (b5 > 0) i6 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 27);
+    if (totalCaixas > 0 && b15 === 'Sim') i6 += this.vlookup(Math.floor(totalCaixas/3)===0?1:Math.floor(totalCaixas/3), 27);
     
     i6 *= factorMaisDias;
     results.nota2.qtd = i6;
-    results.nota2.idealR = b4 === 0 ? 0 : i6 / b4;
+    results.nota2.idealR = totalCaixas === 0 ? 0 : i6 / totalCaixas;
     results.nota2.arred = i6 === 0 ? 0 : (Math.floor(i6*0.6/i6) ? i6*0.6 : Math.ceil(i6*0.6/300)*300);
 
-    // --- Row 7: Nota 5 ---
+    // --- Row 7: Nota 5 (mesma proporção para Caixas DUO + TAB) ---
     let i7 = 0;
-    if (b3 === K.K12) i7 = hasCard(5) ? this.vlookup(b4, 6) + countCards(5)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 6) : this.vlookup(b4, 6);
-    else if (b3 === K.K11) i7 = hasCard(5) ? this.vlookup(b4, 18) + countCards(5)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 18) : this.vlookup(b4, 18);
-    else if (b3 === K.K13) i7 = hasCard(5) ? this.vlookup(b4, 30) + countCards(5)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 30) : this.vlookup(b4, 30);
-    else if (b3 === K.K14) i7 = hasCard(5) ? this.vlookup(b4, 42) + countCards(5)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 42) : this.vlookup(b4, 42);
+    if (b3 === K.K12) i7 = (totalCaixas > 0 && hasCard(5)) ? this.vlookup(totalCaixas, 6) + countCards(5)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 6) : this.vlookup(totalCaixas, 6);
+    else if (b3 === K.K11) i7 = (totalCaixas > 0 && hasCard(5)) ? this.vlookup(totalCaixas, 18) + countCards(5)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 18) : this.vlookup(totalCaixas, 18);
+    else if (b3 === K.K13) i7 = (totalCaixas > 0 && hasCard(5)) ? this.vlookup(totalCaixas, 30) + countCards(5)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 30) : this.vlookup(totalCaixas, 30);
+    else if (b3 === K.K14) i7 = (totalCaixas > 0 && hasCard(5)) ? this.vlookup(totalCaixas, 42) + countCards(5)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 42) : this.vlookup(totalCaixas, 42);
 
     if (b3 === K.K12 || b3 === K.K11 || b3 === K.K14) {
        if (b6 > 0 && b8 > 0 && b8/2 !== Math.floor(b8/2)) i7 += K.K7 * b6;
        if (b7 > 0 && b9 > 0 && b9/2 !== Math.floor(b9/2)) i7 += K.K7 * b7;
     }
-    if (b15 === 'Sim') i7 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 30);
-    if (b5 > 0) i7 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 30);
-    if (b4 === 0 && b5 === 0) i7 += K.K7 * b6;
+    if (totalCaixas > 0 && b15 === 'Sim') i7 += this.vlookup(Math.floor(totalCaixas/3)===0?1:Math.floor(totalCaixas/3), 30);
+    if (totalCaixas === 0) i7 += K.K7 * b6;
     
     i7 *= factorMaisDias;
     results.nota5.qtd = i7;
-    results.nota5.idealR = (b4 === 0 ? 0 : i7 / b4) + (b4 === 0 && b6 > 0 ? i7 / b6 : 0);
+    results.nota5.idealR = (totalCaixas === 0 ? 0 : i7 / totalCaixas) + (totalCaixas === 0 && b6 > 0 ? i7 / b6 : 0);
     results.nota5.arred = i7 === 0 ? 0 : (Math.floor(i7*0.6/i7) ? i7*0.6 : Math.ceil(i7*0.6/300)*300);
 
-    // --- Row 8: Nota 10 ---
+    // --- Row 8: Nota 10 (mesma proporção para Caixas DUO + TAB) ---
     let i8 = 0;
-    if (b3 === K.K12) i8 = hasCard(10) ? this.vlookup(b4, 9) + countCards(10)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 9) : this.vlookup(b4, 9);
-    else if (b3 === K.K11) i8 = hasCard(10) ? this.vlookup(b4, 21) + countCards(10)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 21) : this.vlookup(b4, 21);
-    else if (b3 === K.K13) i8 = hasCard(10) ? this.vlookup(b4, 33) + countCards(10)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 33) : this.vlookup(b4, 33);
-    else if (b3 === K.K14) i8 = hasCard(10) ? this.vlookup(b4, 45) + countCards(10)*this.vlookup(Math.floor(b4/2)===0?1:Math.floor(b4/2), 45) : this.vlookup(b4, 45);
+    if (b3 === K.K12) i8 = (totalCaixas > 0 && hasCard(10)) ? this.vlookup(totalCaixas, 9) + countCards(10)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 9) : this.vlookup(totalCaixas, 9);
+    else if (b3 === K.K11) i8 = (totalCaixas > 0 && hasCard(10)) ? this.vlookup(totalCaixas, 21) + countCards(10)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 21) : this.vlookup(totalCaixas, 21);
+    else if (b3 === K.K13) i8 = (totalCaixas > 0 && hasCard(10)) ? this.vlookup(totalCaixas, 33) + countCards(10)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 33) : this.vlookup(totalCaixas, 33);
+    else if (b3 === K.K14) i8 = (totalCaixas > 0 && hasCard(10)) ? this.vlookup(totalCaixas, 45) + countCards(10)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 45) : this.vlookup(totalCaixas, 45);
 
     if (b3 === K.K12 || b3 === K.K11 || b3 === K.K14) {
        if (b6 > 0 && b8 > 0 && b8/2 === Math.floor(b8/2)) i8 += K.K8 * b6;
        if (b7 > 0 && b9 > 0 && b9/2 === Math.floor(b9/2)) i8 += K.K8 * b7;
     }
-    if (b15 === 'Sim') i8 += this.vlookup(Math.floor(b4/3)===0?1:Math.floor(b4/3), 33);
-    if (b5 > 0) i8 += this.vlookup(Math.floor(b5/3)===0?1:Math.floor(b5/3), 33);
-    if (b4 === 0 && b5 === 0) i8 += K.K7 * b7;
+    if (totalCaixas > 0 && b15 === 'Sim') i8 += this.vlookup(Math.floor(totalCaixas/3)===0?1:Math.floor(totalCaixas/3), 33);
+    if (totalCaixas === 0) i8 += K.K7 * b7;
     
     i8 *= factorMaisDias;
     results.nota10.qtd = i8;
-    results.nota10.idealR = (b4 === 0 ? 0 : i8 / b4) + (b4 === 0 && b6 > 0 ? i8 / b6 : 0);
+    results.nota10.idealR = (totalCaixas === 0 ? 0 : i8 / totalCaixas) + (totalCaixas === 0 && b6 > 0 ? i8 / b6 : 0);
     results.nota10.arred = i8 === 0 ? 0 : (Math.floor(i8*0.6/i8) ? i8*0.6 : Math.ceil(i8*0.6/300)*300);
 
     // --- Row 9: Nota 20 ---
     let i9 = 0;
-    if (b3 === K.K12 || true) { // the IF condition evaluates both to same true/false
-      if (b6 > 0 && b4 < 1) i9 += b6 * K.K9;
+    if (b3 === K.K12 || true) {
+      if (b6 > 0 && totalCaixas < 1) i9 += b6 * K.K9;
     }
     if (hasCard(20)) {
       i9 += 100 * (b7 + b6) * countCards(20);
@@ -885,19 +882,18 @@ const calculoTrocoModule = {
     
     i9 *= factorMaisDias;
     results.nota20.qtd = i9;
-    results.nota20.idealR = (b4 === 0 ? 0 : i9 / b4) + (b4 === 0 && b6 > 0 ? i9 / b6 : 0);
-    // Nota 20 arredondada formula wasn't present, we'll keep it 0 or follow same pattern?
+    results.nota20.idealR = (totalCaixas === 0 ? 0 : i9 / totalCaixas) + (totalCaixas === 0 && b6 > 0 ? i9 / b6 : 0);
     results.nota20.arred = i9 === 0 ? 0 : Math.ceil(i9*0.6/100)*100;
 
     // --- Row 10: Bloquinho ---
     let i10 = 0;
     if (b3 === K.K12 || true) {
-      i10 = (b4 + b5) * K.K10;
+      i10 = totalCaixas * K.K10;
     }
     
     i10 *= factorMaisDias;
     results.bloco.qtd = i10;
-    results.bloco.idealR = b4 === 0 ? 0 : i10 / b4;
+    results.bloco.idealR = totalCaixas === 0 ? 0 : i10 / totalCaixas;
     results.bloco.arred = i10 === 0 ? 0 : (Math.floor(i10*0.6/i10) ? i10*0.6 : Math.ceil(i10*0.6/250)*250);
 
     // Mins (H column equivalents * something)
@@ -948,6 +944,8 @@ const calculoTrocoModule = {
     if (!tbody) return;
 
     const b4 = this.getNum('ct-b4');
+    const b5 = this.getNum('ct-b5');
+    const totalCaixas = b4 + b5;
     const b6 = this.getNum('ct-b6');
 
     let html = '';
@@ -964,12 +962,12 @@ const calculoTrocoModule = {
       const valorTroco = Math.round(r.qtd || 0);
       totTroco += valorTroco;
       
-      // Média Cx = I / B4 (for notas 5,10,20 also adds IF(B4=0, I/B6, 0))
+      // Média Cx = I / (Caixas DUO + Caixas TAB) (para notas 5,10,20 sem caixas, usa Bilheteria)
       let mediaCx = 0;
-      if (b4 > 0) {
-        mediaCx = valorTroco / b4;
+      if (totalCaixas > 0) {
+        mediaCx = valorTroco / totalCaixas;
       }
-      if (b4 === 0 && b6 > 0 && (key === 'nota5' || key === 'nota10' || key === 'nota20')) {
+      if (totalCaixas === 0 && b6 > 0 && (key === 'nota5' || key === 'nota10' || key === 'nota20')) {
         mediaCx = valorTroco / b6;
       }
 
