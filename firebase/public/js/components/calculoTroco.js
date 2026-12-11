@@ -48,6 +48,12 @@ const calculoTrocoModule = {
     if (!container) return;
 
     container.innerHTML = `
+      <style>
+        #calculoTrocoView > .card,
+        #calculoTrocoView > .card:hover {
+          transform: none !important;
+        }
+      </style>
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start;">
         <!-- Inputs -->
         <div style="background: var(--bg-card); padding: 1rem; border: 1px solid var(--border-color); border-radius: 8px;">
@@ -224,10 +230,21 @@ const calculoTrocoModule = {
 
         </div>
       </div>
+    `;
 
+    // Renderizar modais fora de .card (direto no body) para evitar que .card:hover (transform: translateY)
+    // sequestre o position: fixed e faça o modal tremer/pular ao mover o mouse (especialmente com zoom: 90%).
+    ['ct-modals-portal', 'ct-clonarModal', 'ct-logisticaModal', 'ct-criarModal'].forEach(id => {
+      const oldEl = document.getElementById(id);
+      if (oldEl) oldEl.remove();
+    });
+
+    const portal = document.createElement('div');
+    portal.id = 'ct-modals-portal';
+    portal.innerHTML = `
       <!-- Modal Clonar -->
-      <div id="ct-clonarModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
-        <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
+      <div id="ct-clonarModal" style="display:none; position:fixed; top:0; right:0; bottom:0; left:0; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center; padding: 1rem; box-sizing: border-box;">
+        <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 100%; max-height: calc(100% - 2rem); overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
           <h3 style="margin: 0 0 1rem 0;">Clonar Evento Anterior</h3>
           <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1rem;">Selecione um evento. As quantidades finais de etiquetas (blocos e avulsos) serão importadas, substituindo os cálculos atuais.</p>
           <div class="input-group">
@@ -243,9 +260,9 @@ const calculoTrocoModule = {
       </div>
       
       <!-- Modal Eventos da Semana (Logística) -->
-      <div id="ct-logisticaModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.65); z-index:9999; justify-content:center; align-items:center; padding: 1rem; box-sizing: border-box;">
-        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.38rem; width: 748px; max-width: 100%; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.45);">
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem;">
+      <div id="ct-logisticaModal" style="display:none; position:fixed; top:0; right:0; bottom:0; left:0; background:rgba(0,0,0,0.65); z-index:9999; justify-content:center; align-items:center; padding: 1rem; box-sizing: border-box;">
+        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.38rem; width: 748px; max-width: 100%; max-height: calc(100% - 2rem); overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.45); box-sizing: border-box;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem; flex-shrink: 0;">
             <div>
               <h3 style="margin: 0; font-size: 1.05rem; color: var(--text-color);">📅 Eventos Previstos da Semana (Logística)</h3>
               <p style="margin: 0.2rem 0 0 0; font-size: 0.8rem; color: var(--text-secondary);">Selecione um ou mais eventos (seleção múltipla ativa automaticamente o modo Evento com Mais Dias).</p>
@@ -253,7 +270,7 @@ const calculoTrocoModule = {
             <button type="button" onclick="calculoTrocoModule.closeLogisticaModal()" style="background: transparent; border: none; color: var(--text-secondary); font-size: 1.35rem; line-height: 1; cursor: pointer; padding: 0.1rem 0.35rem;" title="Fechar">&times;</button>
           </div>
 
-          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.55rem 0.7rem; background: var(--bg-secondary, rgba(0,0,0,0.12)); border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 0.65rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.55rem 0.7rem; background: var(--bg-secondary, rgba(0,0,0,0.12)); border: 1px solid var(--border-color); border-radius: 8px; margin-bottom: 0.65rem; flex-shrink: 0;">
             <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
               <button type="button" class="no-cooldown" onclick="calculoTrocoModule.navigateLogisticaWeek(-1)" style="padding: 0.3rem 0.6rem; background: var(--bg-card); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">◀ Anterior</button>
               <button type="button" class="no-cooldown" id="ct-logisticaTodayBtn" onclick="calculoTrocoModule.navigateLogisticaWeek(0, true)" style="padding: 0.3rem 0.65rem; background: #2563eb; color: #fff; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">Semana Atual</button>
@@ -269,14 +286,14 @@ const calculoTrocoModule = {
             </div>
           </div>
 
-          <div style="margin-bottom: 0.65rem;">
+          <div style="margin-bottom: 0.65rem; flex-shrink: 0;">
             <input type="text" id="ct-logisticaSearchInput" oninput="calculoTrocoModule.renderLogisticaEventsList()" placeholder="Buscar evento, parceiro ou gerente..." autocomplete="off" style="width: 100%; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-size: 0.85rem; box-sizing: border-box;">
           </div>
 
-          <div id="ct-logisticaListContainer" style="flex: 1; min-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; padding-right: 0.2rem;">
+          <div id="ct-logisticaListContainer" style="flex: 1; min-height: 140px; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 0.5rem; padding-right: 0.2rem;">
           </div>
 
-          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.85rem; padding-top: 0.65rem; border-top: 1px solid var(--border-color);">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.85rem; padding-top: 0.65rem; border-top: 1px solid var(--border-color); flex-shrink: 0;">
             <div id="ct-logisticaSelectionInfo" style="font-size: 0.8rem; color: var(--text-secondary);">
               Nenhum evento marcado.
             </div>
@@ -289,8 +306,8 @@ const calculoTrocoModule = {
       </div>
 
       <!-- Modal Criar Montagem -->
-      <div id="ct-criarModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center;">
-        <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
+      <div id="ct-criarModal" style="display:none; position:fixed; top:0; right:0; bottom:0; left:0; background:rgba(0,0,0,0.6); z-index:9999; justify-content:center; align-items:center; padding: 1rem; box-sizing: border-box;">
+        <div style="background: var(--bg-card); border-radius: 10px; padding: 1.5rem; width: 400px; max-width: 100%; max-height: calc(100% - 2rem); overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.4);">
           <h3 style="margin: 0 0 1rem 0;">Criar Montagem</h3>
           <div class="input-group">
             <label>Nome do Evento</label>
@@ -328,6 +345,7 @@ const calculoTrocoModule = {
         </div>
       </div>
     `;
+    document.body.appendChild(portal);
   },
 
   bindEvents() {
