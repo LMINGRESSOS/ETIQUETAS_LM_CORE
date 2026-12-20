@@ -242,6 +242,62 @@ function timestampString(doc) {
     return String(val || '');
 }
 
+function decodeBasicHtmlEntities(str) {
+    if (!str) return '';
+    const entityMap = {
+        '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ',
+        '&ccedil;': 'ç', '&Ccedil;': 'Ç',
+        '&atilde;': 'ã', '&Atilde;': 'Ã', '&otilde;': 'õ', '&Otilde;': 'Õ',
+        '&aacute;': 'á', '&Aacute;': 'Á', '&eacute;': 'é', '&Eacute;': 'É',
+        '&iacute;': 'í', '&Iacute;': 'Í', '&oacute;': 'ó', '&Oacute;': 'Ó',
+        '&uacute;': 'ú', '&Uacute;': 'Ú', '&acirc;': 'â', '&Acirc;': 'Â',
+        '&ecirc;': 'ê', '&Ecirc;': 'Ê', '&ocirc;': 'ô', '&Ocirc;': 'Ô'
+    };
+    return String(str).replace(/&[a-zA-Z0-9#]+;/g, m => (entityMap[m] !== undefined ? entityMap[m] : m));
+}
+
+function cleanLogisticaText(raw) {
+    const str = decodeBasicHtmlEntities(String(raw || '')).replace(/\s+/g, ' ').trim();
+    if (!str) return '';
+    const norm = str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/^(a definir|local a definir|cidade a definir|indefinid[oa]|nao informad[oa]|n\/?a|-+)$/.test(norm)) {
+        return '';
+    }
+    return str;
+}
+
+function normalizeLogisticaCityForCore(rawCity) {
+    const clean = cleanLogisticaText(rawCity);
+    if (!clean) return '';
+    const withoutUf = clean.replace(/\s*[/-]\s*[A-Za-z]{2}\s*$/, '').trim();
+    return (withoutUf || clean).toUpperCase();
+}
+
+function extractFieldFromDescription(description, fieldLabel) {
+    if (!description) return '';
+    const re = new RegExp(`(?:^|\\n)\\s*${fieldLabel}\\s*:\\s*([^\\n\\r]+)`, 'i');
+    const m = String(description).match(re);
+    return m && m[1] ? cleanLogisticaText(m[1]) : '';
+}
+
+async function batchGetDocsMap(firestoreDb, collectionName, ids) {
+    const result = new Map();
+    const uniqueIds = [...new Set((ids || []).map(id => String(id || '').trim()).filter(Boolean))];
+    if (uniqueIds.length === 0) return result;
+    const CHUNK_SIZE = 100;
+    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+        const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+        const refs = chunk.map(id => firestoreDb.collection(collectionName).doc(id));
+        const snaps = await firestoreDb.getAll(...refs);
+        for (const snap of snaps) {
+            if (snap.exists) {
+                result.set(snap.id, snap.data() || {});
+            }
+        }
+    }
+    return result;
+}
+
 // Calcula equivalência exata entre Tabela de Custos (Logística) e Cálculo de Troco (Core)
 function mapCostTableToCore(doc) {
     const servicos = Array.isArray(doc.servicos) ? doc.servicos : [];
@@ -541,42 +597,144 @@ router.get('/eventos-semana', async (req, res) => {
 
         const dedupItems = Array.from(dedupMap.values());
 
-        // Caso alguma tabela da semana ainda não tenha managerName salvo, busca na Escala (events/{baseEventId})
-        const missingMgrBaseIds = [...new Set(
+        // Buscar eventos base (events/{baseEventId}) e cadastros do produtor (financeClients/{clientId})
+        // na Logística para enriquecer gerentes, cidade, local e dados cadastrais do produtor.
+        const validBaseIds = [...new Set(
             dedupItems
-                .filter(d => !String(d.managerName || '').trim() && d.baseEventId && !String(d.baseEventId).startsWith('pending_'))
-                .map(d => String(d.baseEventId))
+                .filter(d => d && d.baseEventId && !String(d.baseEventId).startsWith('pending_'))
+                .map(d => String(d.baseEventId).trim())
+                .filter(Boolean)
         )];
+
+        let baseEventsMap = new Map();
+        let financeClientsMap = new Map();
         const baseManagersMap = new Map();
-        if (missingMgrBaseIds.length > 0) {
-            try {
-                const logisticaDb = getLogisticaFirestore();
-                const refs = missingMgrBaseIds.map(id => logisticaDb.collection('events').doc(id));
-                const snaps = await logisticaDb.getAll(...refs);
-                for (const snap of snaps) {
-                    if (!snap.exists) continue;
-                    const evData = snap.data() || {};
+
+        try {
+            const logisticaDb = getLogisticaFirestore();
+            if (validBaseIds.length > 0) {
+                baseEventsMap = await batchGetDocsMap(logisticaDb, 'events', validBaseIds);
+                for (const [baseId, evData] of baseEventsMap.entries()) {
                     const roster = Array.isArray(evData.roster) ? evData.roster : [];
                     const mgrNames = roster
                         .filter(r => r && r.name && /gerente|tecnico|técnico/i.test(String(r.role || '')))
                         .map(r => String(r.name).trim())
                         .filter(Boolean);
                     if (mgrNames.length > 0) {
-                        baseManagersMap.set(snap.id, [...new Set(mgrNames)].join(', '));
+                        baseManagersMap.set(baseId, [...new Set(mgrNames)].join(', '));
                     } else if (evData.managerName) {
-                        baseManagersMap.set(snap.id, String(evData.managerName).trim());
+                        baseManagersMap.set(baseId, String(evData.managerName).trim());
                     }
                 }
-            } catch (e) {
-                console.warn('Falha ao buscar gerentes complementares na Escala:', e.message);
             }
+
+            const clientIds = [...new Set(
+                dedupItems
+                    .map(d => {
+                        const baseEv = d && d.baseEventId ? baseEventsMap.get(String(d.baseEventId).trim()) : null;
+                        return cleanLogisticaText(d?.clientId || baseEv?.clientId || '');
+                    })
+                    .filter(Boolean)
+            )];
+
+            if (clientIds.length > 0) {
+                financeClientsMap = await batchGetDocsMap(logisticaDb, 'financeClients', clientIds);
+            }
+        } catch (e) {
+            console.warn('Falha ao buscar dados complementares de eventos/produtores na Logística:', e.message);
         }
 
-        const events = dedupItems
-            .map(doc => {
+        // Pré-agregar cidades conhecidas por produtor na semana para preencher Cidades de Atuação com mais precisão
+        const citiesByProducerKey = new Map();
+        const preparedMeta = dedupItems.map(doc => {
+            const baseId = (doc.baseEventId && !String(doc.baseEventId).startsWith('pending_'))
+                ? String(doc.baseEventId).trim()
+                : '';
+            const baseEv = baseId ? (baseEventsMap.get(baseId) || null) : null;
+            const effectiveClientId = cleanLogisticaText(doc.clientId || baseEv?.clientId || '');
+            const finClient = effectiveClientId ? (financeClientsMap.get(effectiveClientId) || null) : null;
+
+            const effectiveClientName = cleanLogisticaText(
+                doc.clientName
+                || doc.producerName
+                || baseEv?.client
+                || baseEv?.producerName
+                || finClient?.name
+                || finClient?.lmduoUserName
+                || extractFieldFromDescription(baseEv?.description, 'Produtor')
+            );
+            const rawCity = cleanLogisticaText(
+                doc.eventCity
+                || doc.city
+                || baseEv?.city
+                || extractFieldFromDescription(baseEv?.description, 'Cidade')
+            );
+            const cityForCore = normalizeLogisticaCityForCore(rawCity);
+            const effectiveLocation = cleanLogisticaText(
+                doc.eventLocation
+                || baseEv?.location
+                || baseEv?.whatsappLocation
+                || finClient?.briefingDefaultVenue
+                || extractFieldFromDescription(baseEv?.description, 'Local')
+            );
+
+            const prodKey = effectiveClientId
+                ? `id_${effectiveClientId}`
+                : (effectiveClientName ? `nm_${normalizeNameText(effectiveClientName)}` : '');
+            if (prodKey && cityForCore) {
+                if (!citiesByProducerKey.has(prodKey)) citiesByProducerKey.set(prodKey, new Set());
+                citiesByProducerKey.get(prodKey).add(cityForCore);
+            }
+
+            return {
+                doc,
+                baseId,
+                baseEv,
+                finClient,
+                prodKey,
+                effectiveClientId,
+                effectiveClientName,
+                rawCity,
+                cityForCore,
+                effectiveLocation
+            };
+        });
+
+        const events = preparedMeta
+            .map(meta => {
+                const { doc, baseId, finClient, prodKey, effectiveClientId, effectiveClientName, rawCity, cityForCore, effectiveLocation } = meta;
                 const effectiveManagerName = String(doc.managerName || '').trim()
-                    || (doc.baseEventId ? (baseManagersMap.get(String(doc.baseEventId)) || '') : '');
-                const mapped = mapCostTableToCore({ ...doc, managerName: effectiveManagerName });
+                    || (baseId ? (baseManagersMap.get(baseId) || '') : '');
+                const mapped = mapCostTableToCore({
+                    ...doc,
+                    clientName: effectiveClientName || doc.clientName || doc.producerName || '',
+                    managerName: effectiveManagerName
+                });
+
+                const aggregatedCities = prodKey && citiesByProducerKey.has(prodKey)
+                    ? Array.from(citiesByProducerKey.get(prodKey)).join(', ')
+                    : cityForCore;
+                const producerDefaultVenue = cleanLogisticaText(finClient?.briefingDefaultVenue || '');
+                const producerEmail = cleanLogisticaText(finClient?.email || finClient?.lmduoUserEmail || '');
+                const producerOrganizers = cleanLogisticaText(finClient?.briefingOrganizers || '');
+
+                mapped.clientName = effectiveClientName || mapped.clientName;
+                mapped.logisticaClientId = effectiveClientId || null;
+                mapped.eventCity = cityForCore;
+                mapped.eventCityRaw = rawCity;
+                mapped.eventLocation = effectiveLocation;
+                mapped.producerData = {
+                    name: mapped.clientName || '',
+                    clientId: effectiveClientId || null,
+                    city: cityForCore,
+                    cityRaw: rawCity,
+                    cities: aggregatedCities || cityForCore || '',
+                    location: effectiveLocation,
+                    defaultVenue: producerDefaultVenue,
+                    email: producerEmail,
+                    organizers: producerOrganizers
+                };
+
                 mapped.alreadyCreated = isEventAlreadyCreated(mapped);
                 const mgrMatch = resolveManagersForEvent(mapped.managerName, activeManagers);
                 mapped.matchedManagers = mgrMatch.matchedManagers;

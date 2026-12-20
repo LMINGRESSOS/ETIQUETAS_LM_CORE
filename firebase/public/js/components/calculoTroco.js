@@ -70,6 +70,7 @@ const calculoTrocoModule = {
                 <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #2563eb; letter-spacing: 0.03em;">Evento Importado da Logística</div>
                 <div id="ct-logisticaBannerName" style="font-size: 0.9rem; font-weight: 700; color: var(--text-color); margin-top: 2px; word-break: break-word;"></div>
                 <div id="ct-logisticaBannerMeta" style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 3px;"></div>
+                <div id="ct-logisticaBannerProducerAlert" style="display: none; margin-top: 0.5rem;"></div>
               </div>
               <div style="display: flex; gap: 0.35rem; flex-shrink: 0;">
                 <button type="button" onclick="calculoTrocoModule.openLogisticaModal()" style="padding: 0.25rem 0.5rem; background: var(--bg-card); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 4px; font-size: 0.75rem; font-weight: 600; cursor: pointer;" title="Selecionar outro evento da semana">Trocar</button>
@@ -82,7 +83,7 @@ const calculoTrocoModule = {
             <div class="input-group" style="margin-bottom: 0; position: relative;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
                 <label style="font-size: 0.75rem; margin-bottom: 0;">Parceiro / Cliente</label>
-                <button onclick="if(window.clientesModule) clientesModule.openCreateModal();" type="button" style="background: transparent; border: none; color: var(--primary-color, #3b82f6); cursor: pointer; font-size: 0.75rem; font-weight: bold; padding: 0;" title="Adicionar novo parceiro">+ Novo Parceiro</button>
+                <button onclick="calculoTrocoModule.handleNewPartnerClick()" type="button" class="no-cooldown" style="background: transparent; border: none; color: var(--primary-color, #3b82f6); cursor: pointer; font-size: 0.75rem; font-weight: bold; padding: 0;" title="Adicionar novo parceiro">+ Novo Parceiro</button>
               </div>
               <input type="text" id="ct-partnerInput" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;" placeholder="Digite para buscar parceiro..." autocomplete="off">
               <div id="ct-partnerDropdown" style="display:none; position:absolute; top:100%; left:0; right:0; z-index:100; background:var(--bg-card); border:1px solid var(--border-color); border-top:none; border-radius:0 0 8px 8px; max-height:200px; overflow-y:auto; box-shadow:0 8px 24px rgba(0,0,0,0.25);"></div>
@@ -234,7 +235,7 @@ const calculoTrocoModule = {
 
     // Renderizar modais fora de .card (direto no body) para evitar que .card:hover (transform: translateY)
     // sequestre o position: fixed e faça o modal tremer/pular ao mover o mouse (especialmente com zoom: 90%).
-    ['ct-modals-portal', 'ct-clonarModal', 'ct-logisticaModal', 'ct-criarModal'].forEach(id => {
+    ['ct-modals-portal', 'ct-clonarModal', 'ct-logisticaModal', 'ct-criarModal', 'ct-sugerirProdutorModal'].forEach(id => {
       const oldEl = document.getElementById(id);
       if (oldEl) oldEl.remove();
     });
@@ -330,17 +331,67 @@ const calculoTrocoModule = {
           <div class="input-group" style="margin-top: 0.5rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
               <label style="margin: 0;">Cliente B2B Parceiro (Opcional)</label>
-              <button onclick="if(window.clientesModule) clientesModule.openCreateModal();" type="button" style="background: transparent; border: none; color: var(--primary); cursor: pointer; font-size: 0.8rem; font-weight: bold; padding: 0;">+ Novo Parceiro</button>
+              <button onclick="calculoTrocoModule.handleNewPartnerClick()" type="button" class="no-cooldown" style="background: transparent; border: none; color: var(--primary); cursor: pointer; font-size: 0.8rem; font-weight: bold; padding: 0;">+ Novo Parceiro</button>
             </div>
             <select id="ct-modalClientSelect" onchange="calculoTrocoModule.onModalClientSelectChange(this.value)" class="form-control" style="width: 100%; padding: 0.5rem; border-radius: 6px;">
               <option value="">Carregando parceiros...</option>
             </select>
+            <div id="ct-modalProducerSuggestionBox" style="display: none; margin-top: 0.45rem;"></div>
           </div>
           <p id="ct-modalError" style="color: #ef4444; font-size: 0.85rem; display: none; margin: 0.5rem 0;"></p>
           <p id="ct-modalResumo" style="font-size: 0.85rem; color: var(--text-secondary); margin: 0.5rem 0;"></p>
           <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
             <button onclick="calculoTrocoModule.closeCreateModal()" style="flex:1; padding: 0.5rem; background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">Cancelar</button>
             <button onclick="calculoTrocoModule.confirmCreateMontagem()" style="flex:1; padding: 0.5rem; background: #00b050; color: white; border: none; border-radius: 6px; font-weight: 700; cursor: pointer;">Criar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Sugerir Criação de Produtor com Dados da Logística -->
+      <div id="ct-sugerirProdutorModal" onclick="if(event.target === this) calculoTrocoModule.closeSuggestProducerModal()" style="display:none; position:fixed; top:0; right:0; bottom:0; left:0; background:rgba(0,0,0,0.68); z-index:10050; justify-content:center; align-items:center; padding: 1rem; box-sizing: border-box;">
+        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.4rem; width: 460px; max-width: 100%; max-height: calc(100% - 2rem); overflow-y: auto; box-shadow: 0 16px 48px rgba(0,0,0,0.5); box-sizing: border-box;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.6rem;">
+            <div>
+              <h3 style="margin: 0; font-size: 1.05rem; color: var(--text-color);">🏢 Produtor não encontrado no Banco</h3>
+              <p style="margin: 0.25rem 0 0 0; font-size: 0.82rem; color: var(--text-secondary); line-height: 1.4;">
+                Este produtor ainda não está cadastrado no Core. Deseja criá-lo agora com os dados importados da Logística?
+              </p>
+            </div>
+            <button type="button" class="no-cooldown" onclick="calculoTrocoModule.closeSuggestProducerModal()" style="background: transparent; border: none; color: var(--text-secondary); font-size: 1.35rem; line-height: 1; cursor: pointer; padding: 0.1rem 0.35rem;" title="Fechar">&times;</button>
+          </div>
+
+          <div id="ct-suggestProdLogisticaSummary" style="margin-bottom: 0.9rem; padding: 0.6rem 0.75rem; background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.3); border-left: 3px solid #2563eb; border-radius: 6px; font-size: 0.78rem; color: var(--text-secondary); line-height: 1.45;">
+          </div>
+
+          <div class="input-group" style="margin-bottom: 0.65rem;">
+            <label style="font-size: 0.8rem;">Nome da Empresa / Produtor *</label>
+            <input type="text" id="ct-suggestProdName" placeholder="Ex: GARAPÃO" autocomplete="off" style="width: 100%; padding: 0.5rem 0.6rem; border-radius: 6px; box-sizing: border-box;">
+          </div>
+
+          <div class="input-group" style="margin-bottom: 0.65rem;">
+            <label style="font-size: 0.8rem;">Cidades de Atuação</label>
+            <input type="text" id="ct-suggestProdCities" placeholder="Ex: VIÇOSA, PONTE NOVA" autocomplete="off" style="width: 100%; padding: 0.5rem 0.6rem; border-radius: 6px; box-sizing: border-box;">
+          </div>
+
+          <div class="input-group" style="margin-bottom: 0.65rem;">
+            <label style="font-size: 0.8rem;">Fluxo Espécie do Produtor</label>
+            <select id="ct-suggestProdFluxo" style="width: 100%; padding: 0.52rem 0.6rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-size: 0.88rem; box-sizing: border-box;">
+              <option value="Alto">Alto</option>
+              <option value="Médio" selected>Médio</option>
+              <option value="Baixo">Baixo</option>
+            </select>
+          </div>
+
+          <div class="input-group" style="margin-bottom: 0.5rem;">
+            <label style="font-size: 0.8rem;">Observações / Dados da Logística (Opcional)</label>
+            <input type="text" id="ct-suggestProdNotes" placeholder="Local de referência, contato, etc." autocomplete="off" style="width: 100%; padding: 0.5rem 0.6rem; border-radius: 6px; box-sizing: border-box;">
+          </div>
+
+          <p id="ct-suggestProdError" style="color: #ef4444; font-size: 0.82rem; display: none; margin: 0.5rem 0 0 0;"></p>
+
+          <div style="display: flex; gap: 0.55rem; margin-top: 1.1rem;">
+            <button type="button" class="no-cooldown" onclick="calculoTrocoModule.closeSuggestProducerModal()" style="flex: 1; padding: 0.52rem 0.75rem; background: var(--bg-color); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.85rem; font-weight: 600; cursor: pointer;">Agora não</button>
+            <button type="button" id="ct-btnConfirmSuggestProducer" onclick="calculoTrocoModule.confirmCreateSuggestedProducer()" style="flex: 1.4; padding: 0.52rem 0.85rem; background: #00b050; color: #fff; border: none; border-radius: 6px; font-size: 0.85rem; font-weight: 700; cursor: pointer;">✅ Criar Produtor e Vincular</button>
           </div>
         </div>
       </div>
@@ -355,6 +406,21 @@ const calculoTrocoModule = {
       if (el) {
         el.addEventListener('input', () => this.calculate());
         el.addEventListener('change', () => this.calculate());
+      }
+    });
+
+    ['ct-suggestProdName', 'ct-suggestProdCities', 'ct-suggestProdNotes'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            this.confirmCreateSuggestedProducer();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            this.closeSuggestProducerModal();
+          }
+        });
       }
     });
     
@@ -484,6 +550,12 @@ const calculoTrocoModule = {
         if (matchedClient) partnerId = matchedClient.id;
     }
 
+    if (this._selectedLogisticaEvent) {
+      this._selectedLogisticaEvent.matchedClientName = matchedClient ? matchedClient.name : null;
+      this._updateLogisticaBanner();
+      this._updateCreateModalProducerSuggestion();
+    }
+
     if (matchedClient && !preserveFluxo) {
       const partnerFluxo = this._normalizePartnerFluxo(matchedClient.fluxo_especie);
       const b3El = document.getElementById('ct-b3');
@@ -565,6 +637,7 @@ const calculoTrocoModule = {
               this._refreshCreateModalResumoIfOpen();
           }
       }
+      this._updateCreateModalProducerSuggestion();
     }).catch(err => {
       console.error('Erro ao carregar clientes:', err);
       const select = document.getElementById('ct-modalClientSelect');
@@ -1141,6 +1214,7 @@ const calculoTrocoModule = {
         if (client) selectedPartner = client.id;
     }
     this.reloadClientsDropdown(selectedPartner);
+    this._updateCreateModalProducerSuggestion();
 
     setTimeout(() => document.getElementById('ct-modalEventName').focus(), 100);
   },
@@ -1312,7 +1386,12 @@ const calculoTrocoModule = {
       });
       if (forceRefresh) params.set('refresh', 'true');
 
-      const res = await app.apiRequest('/api/logistica/eventos-semana?' + params.toString());
+      const [res] = await Promise.all([
+        app.apiRequest('/api/logistica/eventos-semana?' + params.toString()),
+        (!Array.isArray(this._clientsList) || this._clientsList.length === 0)
+          ? app.apiRequest('/api/clients').then(r => r.ok ? r.json() : null).then(list => { if (Array.isArray(list)) this._clientsList = list; }).catch(() => {})
+          : Promise.resolve()
+      ]);
       const data = await res.json();
 
       if (!res.ok) {
@@ -1430,7 +1509,15 @@ const calculoTrocoModule = {
               </div>
               <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 0.2rem; display: flex; gap: 0.6rem; flex-wrap: wrap;">
                 <span>📅 <strong>${this._esc(ev.weekday ? ev.weekday + ', ' : '')}${this._esc(ev.eventDateBr)}</strong></span>
-                ${ev.clientName ? `<span>🏢 ${this._esc(ev.clientName)}</span>` : ''}
+                ${(ev.eventCityRaw || ev.eventCity) ? `<span>📍 ${this._esc(ev.eventCityRaw || ev.eventCity)}</span>` : ''}
+                ${ev.clientName
+                  ? (() => {
+                      const matchedP = this._matchClientFromLogistica(ev.clientName, this._clientsList);
+                      return matchedP
+                        ? `<span>🏢 ${this._esc(ev.clientName)}</span>`
+                        : `<span>🏢 ${this._esc(ev.clientName)}${!isLocked ? ' <span style="color: #d97706; font-weight: 600;" title="Produtor não cadastrado no banco do Core — será sugerida a criação ao importar">(Novo no banco)</span>' : ''}</span>`;
+                    })()
+                  : ''}
                 ${(ev.matchedManagers && ev.matchedManagers.length > 0)
                   ? `<span style="color: #2563eb; font-weight: 600;">👤 Vínculo Core: ${this._esc(ev.matchedManagers.map(m => m.name).join(', '))}</span>`
                   : (ev.managerName ? `<span>👤 ${this._esc(ev.managerName)}</span>` : '')}
@@ -1630,6 +1717,13 @@ const calculoTrocoModule = {
     let totalEstacionamento = 0;
     const mgrMap = new Map();
     const unmatchedSet = new Set();
+    const citiesSet = new Set();
+    const rawCitiesSet = new Set();
+    let firstLocation = '';
+    let firstDefaultVenue = '';
+    let firstEmail = '';
+    let firstOrganizers = '';
+    let firstLogisticaClientId = null;
 
     sorted.forEach(ev => {
       totalTrocoQty += Number(ev.trocoQty) || 0;
@@ -1641,6 +1735,31 @@ const calculoTrocoModule = {
         if (m && m.id !== undefined) mgrMap.set(String(m.id), m);
       });
       (ev.unmatchedManagers || []).forEach(u => { if (u) unmatchedSet.add(u); });
+
+      const pd = ev.producerData || {};
+      const cityCandidates = String(pd.cities || ev.eventCity || '')
+        .split(',')
+        .map(s => s.trim().toUpperCase())
+        .filter(Boolean);
+      cityCandidates.forEach(c => citiesSet.add(c));
+      if (ev.eventCityRaw || pd.cityRaw) {
+        rawCitiesSet.add(String(ev.eventCityRaw || pd.cityRaw).trim());
+      }
+      if (!firstLocation && (ev.eventLocation || pd.location)) {
+        firstLocation = String(ev.eventLocation || pd.location).trim();
+      }
+      if (!firstDefaultVenue && pd.defaultVenue) {
+        firstDefaultVenue = String(pd.defaultVenue).trim();
+      }
+      if (!firstEmail && pd.email) {
+        firstEmail = String(pd.email).trim();
+      }
+      if (!firstOrganizers && pd.organizers) {
+        firstOrganizers = String(pd.organizers).trim();
+      }
+      if (!firstLogisticaClientId && (ev.logisticaClientId || pd.clientId)) {
+        firstLogisticaClientId = String(ev.logisticaClientId || pd.clientId).trim();
+      }
     });
 
     const combinedManagers = Array.from(mgrMap.values());
@@ -1649,6 +1768,7 @@ const calculoTrocoModule = {
     const dateRangeBr = (isMulti && firstDateBr && lastDateBr && firstDateBr !== lastDateBr)
       ? `${firstDateBr} a ${lastDateBr}`
       : firstDateBr;
+    const resolvedClientName = (sorted.find(e => e.clientName)?.clientName) || '';
 
     const combined = {
       id: sorted.map(e => e.id).join(','),
@@ -1657,7 +1777,21 @@ const calculoTrocoModule = {
       eventName: this._buildCombinedEventName(sorted),
       eventDate: sorted[0].eventDate || '',
       eventDateBr: dateRangeBr,
-      clientName: (sorted.find(e => e.clientName)?.clientName) || '',
+      clientName: resolvedClientName,
+      logisticaClientId: firstLogisticaClientId,
+      eventCity: Array.from(citiesSet).join(', '),
+      eventCityRaw: Array.from(rawCitiesSet).join(', '),
+      eventLocation: firstLocation || firstDefaultVenue || '',
+      producerData: {
+        name: resolvedClientName,
+        clientId: firstLogisticaClientId,
+        cities: Array.from(citiesSet).join(', '),
+        citiesRaw: Array.from(rawCitiesSet).join(', '),
+        location: firstLocation || firstDefaultVenue || '',
+        defaultVenue: firstDefaultVenue,
+        email: firstEmail,
+        organizers: firstOrganizers
+      },
       trocoQty: totalTrocoQty,
       caixasDuo: totalCaixasDuo,
       caixasKilo: totalCaixasKilo,
@@ -1703,9 +1837,22 @@ const calculoTrocoModule = {
     }
 
     // Vincular parceiro automaticamente caso exista equivalência na base B2B do Core
-    const matchedClient = combined.clientName
+    let matchedClient = combined.clientName
       ? this._matchClientFromLogistica(combined.clientName, this._clientsList)
       : null;
+
+    // Caso não tenha encontrado na lista em cache, atualiza a lista do banco antes de sugerir criação
+    if (combined.clientName && !matchedClient) {
+      try {
+        const freshRes = await app.apiRequest('/api/clients');
+        if (freshRes.ok) {
+          this._clientsList = await freshRes.json();
+          matchedClient = this._matchClientFromLogistica(combined.clientName, this._clientsList);
+        }
+      } catch (e) {
+        console.error('Erro ao revalidar parceiros no banco:', e);
+      }
+    }
 
     combined.matchedClientName = matchedClient ? matchedClient.name : null;
 
@@ -1720,10 +1867,19 @@ const calculoTrocoModule = {
     this.calculate();
     this.closeLogisticaModal();
 
+    const importMsg = isMulti
+      ? `${sorted.length} eventos importados como "${combined.eventName}" (Evento com Mais Dias)!`
+      : `Evento "${combined.eventName}" importado da Logística!`;
     if (typeof app.showToast === 'function') {
-      app.showToast(isMulti
-        ? `${sorted.length} eventos importados como "${combined.eventName}" (Evento com Mais Dias)!`
-        : `Evento "${combined.eventName}" importado da Logística!`);
+      app.showToast(importMsg);
+    } else if (typeof utils !== 'undefined' && typeof utils.showToast === 'function') {
+      utils.showToast(importMsg, 'success');
+    }
+
+    // Se o evento da Logística possui produtor e ele não está cadastrado no banco do Core,
+    // sugerir automaticamente a criação desse produtor com os dados vindos da Logística.
+    if (combined.clientName && !matchedClient) {
+      this.openSuggestProducerModal();
     }
   },
 
@@ -1731,17 +1887,250 @@ const calculoTrocoModule = {
     this._selectedLogisticaEvent = null;
     this._selectedLogisticaEvents = [];
     this._pendingLogisticaMap = new Map();
+    this.closeSuggestProducerModal();
     this._syncMaisDiasCheckbox(false);
     this._updateLogisticaBanner();
+    this._updateCreateModalProducerSuggestion();
     this.calculate();
+  },
+
+  _hasUnmatchedLogisticaProducer() {
+    const ev = this._selectedLogisticaEvent;
+    if (!ev || !ev.clientName) return false;
+    if (ev.matchedClientName) return false;
+    const matchedInList = this._matchClientFromLogistica(ev.clientName, this._clientsList);
+    if (matchedInList) return false;
+    const pInput = document.getElementById('ct-partnerInput');
+    if (pInput && pInput.value && Array.isArray(this._clientsList)) {
+      const manualMatch = this._clientsList.find(c => c.name.toLowerCase().trim() === pInput.value.toLowerCase().trim());
+      if (manualMatch) return false;
+    }
+    return true;
+  },
+
+  handleNewPartnerClick() {
+    if (this._hasUnmatchedLogisticaProducer()) {
+      this.openSuggestProducerModal();
+      return;
+    }
+    if (window.clientesModule && typeof clientesModule.openCreateModal === 'function') {
+      clientesModule.openCreateModal();
+    }
+  },
+
+  _updateCreateModalProducerSuggestion() {
+    const box = document.getElementById('ct-modalProducerSuggestionBox');
+    if (!box) return;
+    const ev = this._selectedLogisticaEvent;
+    const select = document.getElementById('ct-modalClientSelect');
+    const hasSelectedInModal = Boolean(select && select.value);
+
+    if (!ev || !ev.clientName || hasSelectedInModal || !this._hasUnmatchedLogisticaProducer()) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+
+    const cityInfo = ev.eventCity ? ` (${this._esc(ev.eventCity)})` : '';
+    box.innerHTML = `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; padding: 0.45rem 0.6rem; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.38); border-radius: 6px; font-size: 0.78rem; color: var(--text-color);">
+        <span>💡 Produtor <strong>${this._esc(ev.clientName)}</strong>${cityInfo} não está no banco.</span>
+        <button type="button" class="no-cooldown" onclick="calculoTrocoModule.openSuggestProducerModal()" style="padding: 0.22rem 0.55rem; background: #00b050; color: #fff; border: none; border-radius: 5px; font-size: 0.74rem; font-weight: 700; cursor: pointer; white-space: nowrap;">+ Criar com Dados da Logística</button>
+      </div>
+    `;
+    box.style.display = 'block';
+  },
+
+  openSuggestProducerModal() {
+    const ev = this._selectedLogisticaEvent;
+    const modal = document.getElementById('ct-sugerirProdutorModal');
+    if (!ev || !ev.clientName || !modal) return;
+
+    const pd = ev.producerData || {};
+    const suggestedName = String(pd.name || ev.clientName || '').trim().toUpperCase();
+    const suggestedCities = String(pd.cities || ev.eventCity || '').trim().toUpperCase();
+    const currentFluxo = this._normalizePartnerFluxo(document.getElementById('ct-b3')?.value || 'Médio');
+
+    const noteParts = [];
+    if (pd.location || ev.eventLocation) {
+      noteParts.push(`LOCAL: ${String(pd.location || ev.eventLocation).trim().toUpperCase()}`);
+    }
+    if (pd.email) {
+      noteParts.push(`EMAIL: ${String(pd.email).trim().toUpperCase()}`);
+    }
+    if (pd.organizers && pd.organizers.trim().toUpperCase() !== suggestedName) {
+      noteParts.push(`RESPONSÁVEL: ${String(pd.organizers).trim().toUpperCase()}`);
+    }
+    const suggestedNotes = noteParts.join(' | ');
+
+    const summaryEl = document.getElementById('ct-suggestProdLogisticaSummary');
+    if (summaryEl) {
+      const summaryRows = [
+        `<div><strong>Evento:</strong> ${this._esc(ev.eventName)}${ev.eventDateBr ? ' (' + this._esc(ev.eventDateBr) + ')' : ''}</div>`,
+        `<div><strong>Produtor na Logística:</strong> ${this._esc(pd.name || ev.clientName)}</div>`
+      ];
+      if (pd.citiesRaw || suggestedCities) {
+        summaryRows.push(`<div><strong>Cidade:</strong> ${this._esc(pd.citiesRaw || suggestedCities)}</div>`);
+      }
+      if (pd.location || ev.eventLocation) {
+        summaryRows.push(`<div><strong>Local:</strong> ${this._esc(pd.location || ev.eventLocation)}</div>`);
+      }
+      if (pd.email) {
+        summaryRows.push(`<div><strong>E-mail:</strong> ${this._esc(pd.email)}</div>`);
+      }
+      summaryEl.innerHTML = `<div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #2563eb; margin-bottom: 0.25rem; letter-spacing: 0.03em;">Dados Importados da Logística</div>${summaryRows.join('')}`;
+    }
+
+    const nameEl = document.getElementById('ct-suggestProdName');
+    const citiesEl = document.getElementById('ct-suggestProdCities');
+    const fluxoEl = document.getElementById('ct-suggestProdFluxo');
+    const notesEl = document.getElementById('ct-suggestProdNotes');
+    const errorEl = document.getElementById('ct-suggestProdError');
+    const btnEl = document.getElementById('ct-btnConfirmSuggestProducer');
+
+    if (nameEl) nameEl.value = suggestedName;
+    if (citiesEl) citiesEl.value = suggestedCities;
+    if (fluxoEl) fluxoEl.value = currentFluxo;
+    if (notesEl) notesEl.value = suggestedNotes;
+    if (errorEl) {
+      errorEl.style.display = 'none';
+      errorEl.textContent = '';
+    }
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = '✅ Criar Produtor e Vincular';
+    }
+
+    modal.style.display = 'flex';
+    setTimeout(() => {
+      if (citiesEl && !citiesEl.value) citiesEl.focus();
+      else if (nameEl) nameEl.focus();
+    }, 80);
+  },
+
+  closeSuggestProducerModal() {
+    const modal = document.getElementById('ct-sugerirProdutorModal');
+    if (modal) modal.style.display = 'none';
+  },
+
+  async confirmCreateSuggestedProducer() {
+    if (this._savingSuggestedProducer) return;
+
+    const nameEl = document.getElementById('ct-suggestProdName');
+    const citiesEl = document.getElementById('ct-suggestProdCities');
+    const fluxoEl = document.getElementById('ct-suggestProdFluxo');
+    const notesEl = document.getElementById('ct-suggestProdNotes');
+    const errorEl = document.getElementById('ct-suggestProdError');
+    const btnEl = document.getElementById('ct-btnConfirmSuggestProducer');
+
+    const name = String(nameEl?.value || '').trim().toUpperCase();
+    const cities = String(citiesEl?.value || '').trim().toUpperCase();
+    const fluxo_especie = this._normalizePartnerFluxo(fluxoEl?.value || 'Médio');
+    const notes = String(notesEl?.value || '').trim();
+
+    if (!name) {
+      if (errorEl) {
+        errorEl.textContent = 'O nome do produtor é obrigatório.';
+        errorEl.style.display = 'block';
+      }
+      if (nameEl) nameEl.focus();
+      return;
+    }
+
+    // Evitar duplicidade caso já exista um parceiro com exatamente o mesmo nome no banco
+    const normCheck = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const alreadyExisting = (this._clientsList || []).find(c => normCheck(c.name) === normCheck(name));
+    if (alreadyExisting) {
+      if (this._selectedLogisticaEvent) {
+        this._selectedLogisticaEvent.matchedClientName = alreadyExisting.name;
+      }
+      this.reloadClientsDropdown(alreadyExisting.id);
+      this._selectPartner(alreadyExisting.name, false, false);
+      this._updateLogisticaBanner();
+      this._updateCreateModalProducerSuggestion();
+      this.closeSuggestProducerModal();
+      if (typeof utils !== 'undefined' && typeof utils.showToast === 'function') {
+        utils.showToast(`Parceiro "${alreadyExisting.name}" já estava cadastrado e foi vinculado!`, 'info');
+      }
+      return;
+    }
+
+    this._savingSuggestedProducer = true;
+    if (errorEl) errorEl.style.display = 'none';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Salvando...';
+    }
+
+    try {
+      const res = await app.apiRequest('/api/clients', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, cities, notes, fluxo_especie })
+      });
+
+      const savedData = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(savedData.error || 'Erro ao criar produtor no banco.');
+      }
+
+      if (!Array.isArray(this._clientsList)) this._clientsList = [];
+      const existingIdx = this._clientsList.findIndex(c => String(c.id) === String(savedData.id));
+      if (existingIdx >= 0) {
+        this._clientsList[existingIdx] = savedData;
+      } else {
+        this._clientsList.push(savedData);
+      }
+      this._clientsList.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+
+      // Atualizar também a lista de eventos da Logística na tela caso haja outros eventos do mesmo produtor
+      if (this._selectedLogisticaEvent) {
+        this._selectedLogisticaEvent.matchedClientName = savedData.name;
+      }
+
+      this.reloadClientsDropdown(savedData.id);
+      this._selectPartner(savedData.name, false, false);
+      this._updateLogisticaBanner();
+      this._updateCreateModalProducerSuggestion();
+
+      if (window.clientesModule && typeof clientesModule.loadClients === 'function') {
+        clientesModule.loadClients();
+      }
+
+      this.closeSuggestProducerModal();
+
+      const msg = `Produtor "${savedData.name}" criado com os dados da Logística e vinculado ao troco!`;
+      if (typeof utils !== 'undefined' && typeof utils.showToast === 'function') {
+        utils.showToast(msg, 'success');
+      } else if (typeof app.showToast === 'function') {
+        app.showToast(msg);
+      }
+    } catch (err) {
+      console.error('Erro ao criar produtor sugerido:', err);
+      if (errorEl) {
+        errorEl.textContent = err.message || 'Falha na comunicação com o servidor.';
+        errorEl.style.display = 'block';
+      }
+    } finally {
+      this._savingSuggestedProducer = false;
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = '✅ Criar Produtor e Vincular';
+      }
+    }
   },
 
   _updateLogisticaBanner() {
     const banner = document.getElementById('ct-logisticaSelectedBanner');
     if (!banner) return;
     const ev = this._selectedLogisticaEvent;
+    const prodAlertEl = document.getElementById('ct-logisticaBannerProducerAlert');
     if (!ev) {
       banner.style.display = 'none';
+      if (prodAlertEl) {
+        prodAlertEl.style.display = 'none';
+        prodAlertEl.innerHTML = '';
+      }
       return;
     }
     const nameEl = document.getElementById('ct-logisticaBannerName');
@@ -1751,6 +2140,9 @@ const calculoTrocoModule = {
       nameEl.textContent = `${multiTag}${ev.eventName}${ev.eventDateBr ? ' (' + ev.eventDateBr + ')' : ''}`;
     }
     if (metaEl) {
+      const cityText = (ev.eventCityRaw || ev.eventCity)
+        ? ` • Cidade: ${ev.eventCityRaw || ev.eventCity}`
+        : '';
       const clientText = ev.clientName
         ? (ev.matchedClientName
             ? ` • Parceiro: ${ev.matchedClientName}`
@@ -1759,7 +2151,26 @@ const calculoTrocoModule = {
       const mgrText = (ev.matchedManagers && ev.matchedManagers.length > 0)
         ? ` • Gerente(s): ${ev.matchedManagers.map(m => m.name).join(', ')}`
         : '';
-      metaEl.textContent = `Linha Troco: ${ev.trocoQty} • Caixas DUO: ${ev.caixasDuo} • TAB: ${ev.caixasKilo} • Bilheteria: ${ev.bilheteria} • Estacion.: ${ev.estacionamento || 0}${clientText}${mgrText}`;
+      metaEl.textContent = `Linha Troco: ${ev.trocoQty} • Caixas DUO: ${ev.caixasDuo} • TAB: ${ev.caixasKilo} • Bilheteria: ${ev.bilheteria} • Estacion.: ${ev.estacionamento || 0}${cityText}${clientText}${mgrText}`;
+    }
+    if (prodAlertEl) {
+      if (this._hasUnmatchedLogisticaProducer()) {
+        const cityBadge = ev.eventCity ? ` (${this._esc(ev.eventCity)})` : '';
+        prodAlertEl.innerHTML = `
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; padding: 0.42rem 0.6rem; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 6px;">
+            <span style="font-size: 0.78rem; color: var(--text-color);">
+              ⚠️ Produtor <strong style="color: #d97706;">${this._esc(ev.clientName)}</strong>${cityBadge} ainda não está no banco.
+            </span>
+            <button type="button" class="no-cooldown" onclick="calculoTrocoModule.openSuggestProducerModal()" style="padding: 0.25rem 0.65rem; background: #00b050; color: #fff; border: none; border-radius: 5px; font-size: 0.75rem; font-weight: 700; cursor: pointer; white-space: nowrap;">
+              ➕ Criar Produtor com Dados da Logística
+            </button>
+          </div>
+        `;
+        prodAlertEl.style.display = 'block';
+      } else {
+        prodAlertEl.style.display = 'none';
+        prodAlertEl.innerHTML = '';
+      }
     }
     banner.style.display = 'block';
   },
