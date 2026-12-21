@@ -44,21 +44,44 @@ build/
 out/
 APD_510_T88V_EWM/
 
-# Temporary / Agent files
+# Temporary / Agent scripts, patches & dumps
 scratch/
 .gemini/
 *.bak
+*.tmp
+*.temp
+*.orig
 *backup*
 public_deprecated*
-fix_*.js
-_fix*.js
-patch_*.js
-_patch*.js
-debug_*.js
-check_*.js
-_check*.js
+fix.js
+fix[0-9]*.js
+fix_*
+_fix*
+patch.js
+patch[0-9]*.js
+patch_*
+_patch*
+unpatch_*
+debug_*
+_debug*
+check.js
+check[0-9]*.js
+check_*
+_check*
+db_check.js
+test.js
+test[0-9]*.js
+test_*
+test-*.js
+testLabel.js
+puppeteer_test.js
+inject_debug.js
 diff*.txt
 dossie_raw.json
+output.txt
+logs.txt
+endpoints.txt
+recovered.txt
 planilha_analysis.txt
 index_head.html
 
