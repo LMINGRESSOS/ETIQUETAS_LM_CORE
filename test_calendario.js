@@ -1,1 +1,0 @@
-const calendario = { test: function() { console.log("test called from file"); } };

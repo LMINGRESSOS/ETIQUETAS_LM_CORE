@@ -49,6 +49,18 @@ scratch/
 .gemini/
 *.bak
 *backup*
+public_deprecated*
+fix_*.js
+_fix*.js
+patch_*.js
+_patch*.js
+debug_*.js
+check_*.js
+_check*.js
+diff*.txt
+dossie_raw.json
+planilha_analysis.txt
+index_head.html
 
 # Excel files and other large binaries (unless tracked by LFS)
 *.xlsx

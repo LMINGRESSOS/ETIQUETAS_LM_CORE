@@ -8,8 +8,11 @@ const dashboard = {
     deleteLabelId: null, // ID da etiqueta sendo deletada (para modal de justificativa)
     deleteGroupId: null, // ID do grupo (lote) sendo deletado
 
-    // Mapeia tipo de nota para valor em reais
+    // Mapeia tipo de nota para valor em reais (delegado para utils centralizado)
     getLabelValue(type) {
+        if (typeof utils !== 'undefined' && typeof utils.getLabelValue === 'function') {
+            return utils.getLabelValue(type);
+        }
         if (!type) return 0;
         type = String(type).toLowerCase();
         if (type === '2') return 200;
@@ -21,6 +24,9 @@ const dashboard = {
     },
 
     formatCurrency(value) {
+        if (typeof utils !== 'undefined' && typeof utils.formatCurrency === 'function') {
+            return utils.formatCurrency(value);
+        }
         return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     },
 

@@ -361,3 +361,51 @@ utils.renderManagerSelector = function(containerId, selectedIds = [], onChangeCa
 
 // Add generateUUID
 utils.generateUUID = function() { return typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) { var r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); }); };
+
+// Configuracao centralizada e padronizada de Tipos de Nota / Moeda
+utils.NOTE_TYPES_CONFIG = {
+    '2':             { key: 'tipo_2',             label: 'Tipo 2',        value: 200, color: '#3498db', textColor: '#3498db' },
+    '5':             { key: 'tipo_5',             label: 'Tipo 5',        value: 300, color: '#9b59b6', textColor: '#9b59b6' },
+    '10':            { key: 'tipo_10',            label: 'Tipo 10',       value: 300, color: '#722f37', textColor: '#c0545e' },
+    'bloco':         { key: 'tipo_bloco',         label: 'Bloco',         value: 250, color: '#e67e22', textColor: '#e67e22' },
+    'moedas':        { key: 'tipo_moedas',        label: 'Moedas',        value: 50,  color: '#f1c40f', textColor: '#f1c40f' },
+    'moedas_miudas': { key: 'tipo_moedas_miudas', label: 'Moedas Miúdas', value: 10,  color: '#2ecc71', textColor: '#2ecc71' }
+};
+
+utils.getLabelValue = function(type) {
+    if (!type) return 0;
+    const normalized = String(type).toLowerCase().trim();
+    if (normalized === 'moeda') return 50;
+    if (normalized === 'moedas miudas') return 10;
+    return utils.NOTE_TYPES_CONFIG[normalized] ? utils.NOTE_TYPES_CONFIG[normalized].value : 0;
+};
+
+utils.formatCurrency = function(value) {
+    return (Number(value) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+};
+
+utils.escapeHtml = function(text) {
+    if (typeof app !== 'undefined' && typeof app.escapeHtml === 'function') {
+        return app.escapeHtml(text);
+    }
+    if (text === null || text === undefined) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+};
+
+utils.formatNumberBr = function(num) {
+    const n = Number(num) || 0;
+    return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
+
+utils.parseAmountValue = function(str) {
+    if (typeof str === 'number') return isNaN(str) ? 0 : str;
+    if (!str) return 0;
+    const cleaned = String(str).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
+    const val = parseFloat(cleaned);
+    return isNaN(val) ? 0 : val;
+};
