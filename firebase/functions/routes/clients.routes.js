@@ -11,7 +11,8 @@ function normalizeFluxoEspecie(raw) {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
-        .trim();
+        .replace(/\s+/g, '');
+    if (clean === 'muitoalto') return 'Muito Alto';
     if (clean === 'alto') return 'Alto';
     if (clean === 'baixo') return 'Baixo';
     return 'Médio';

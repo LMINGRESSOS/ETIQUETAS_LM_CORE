@@ -16,7 +16,15 @@ const calculoTrocoModule = {
     K11: 'alto',
     K12: 'medio',
     K13: 'baixo',
-    K14: 'muitobaixo'
+    K14: 'muitobaixo',
+    K15: 'muitoalto'
+  },
+
+  // Aplica +40% sobre o valor do fluxo Alto respeitando o múltiplo de blocagem (sem valores quebrados)
+  _scaleMuitoAlto(val, multiple) {
+    if (!val || val <= 0) return 0;
+    const exactBlocks = Number(((val * 7) / (multiple * 5)).toFixed(8));
+    return Math.max(1, Math.round(exactBlocks)) * multiple;
   },
 
   // Escapa texto para uso seguro em innerHTML e atributos (inclui aspas)
@@ -101,6 +109,7 @@ const calculoTrocoModule = {
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Fluxo Espécie</label>
               <input type="text" id="ct-b3" value="Médio" placeholder="Digite..." autocomplete="off" list="fluxoEspecieList" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
               <datalist id="fluxoEspecieList">
+                <option value="Muito Alto"></option>
                 <option value="Alto"></option>
                 <option value="Médio"></option>
                 <option value="Baixo"></option>
@@ -376,6 +385,7 @@ const calculoTrocoModule = {
           <div class="input-group" style="margin-bottom: 0.65rem;">
             <label style="font-size: 0.8rem;">Fluxo Espécie do Produtor</label>
             <select id="ct-suggestProdFluxo" style="width: 100%; padding: 0.52rem 0.6rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-size: 0.88rem; box-sizing: border-box;">
+              <option value="Muito Alto">Muito Alto</option>
               <option value="Alto">Alto</option>
               <option value="Médio" selected>Médio</option>
               <option value="Baixo">Baixo</option>
@@ -465,7 +475,7 @@ const calculoTrocoModule = {
           }
         }
         const pFluxo = this._normalizePartnerFluxo(c.fluxo_especie);
-        const fluxoColor = pFluxo === 'Alto' ? '#f59e0b' : (pFluxo === 'Baixo' ? '#10b981' : '#3b82f6');
+        const fluxoColor = pFluxo === 'Muito Alto' ? '#ef4444' : (pFluxo === 'Alto' ? '#f59e0b' : (pFluxo === 'Baixo' ? '#10b981' : '#3b82f6'));
         return `<div class="ct-partner-option" data-index="${i}" data-name="${this._esc(c.name)}" 
           style="padding:0.5rem 0.8rem; font-size:0.85rem; cursor:pointer; transition:background 0.1s; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:0.5rem;"
           onmouseenter="this.style.background='var(--bg-hover, rgba(59,130,246,0.1))'" 
@@ -515,7 +525,8 @@ const calculoTrocoModule = {
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
-      .trim();
+      .replace(/\s+/g, '');
+    if (clean === 'muitoalto') return 'Muito Alto';
     if (clean === 'alto') return 'Alto';
     if (clean === 'baixo') return 'Baixo';
     return 'Médio';
@@ -829,6 +840,8 @@ const calculoTrocoModule = {
     const b15 = this.getStr('ct-b15');
 
     const K = this.vars;
+    const isMuitoAlto = (b3 === K.K15);
+    const isAltoBase = (b3 === K.K11 || isMuitoAlto);
 
     let isMaisDias = document.getElementById('ct-chkMaisDias') && document.getElementById('ct-chkMaisDias').checked;
     let factorMaisDias = (b3 === K.K12 && isMaisDias) ? 0.57 : 1;
@@ -852,7 +865,7 @@ const calculoTrocoModule = {
     let exprA = 0;
     if (b5 > 0) {
       if (b3 === K.K12) exprA = this.vlookup(b5, 12) / 4;
-      else if (b3 === K.K11) exprA = this.vlookup(b5, 24) / 4;
+      else if (isAltoBase) exprA = this.vlookup(b5, 24) / 4;
       else if (b3 === K.K13 && b10 === 1) exprA = this.vlookup(b5, 36) / 4;
       else if (b3 === K.K14 && b10 === 1) exprA = this.vlookup(b5, 36) / 2;
     }
@@ -872,6 +885,9 @@ const calculoTrocoModule = {
     if (b5 === 1) {
       i3 += 10;
     }
+    if (isMuitoAlto) {
+      i3 = this._scaleMuitoAlto(i3, 10);
+    }
     
     i3 *= factorMaisDias;
     
@@ -882,13 +898,16 @@ const calculoTrocoModule = {
     // --- Row 4: Moeda 0.50 (mesma proporção para Caixas DUO + TAB) ---
     let i4 = 0;
     if (b3 === K.K12) i4 = b10 === 0.5 ? this.vlookup(totalCaixas, 12)/2 : 0;
-    else if (b3 === K.K11) i4 = b10 === 0.5 ? this.vlookup(totalCaixas, 24)/2 : 0;
+    else if (isAltoBase) i4 = b10 === 0.5 ? this.vlookup(totalCaixas, 24)/2 : 0;
     else if (b3 === K.K13) i4 = b10 === 0.5 ? this.vlookup(totalCaixas, 36)/2 : 0;
     else if (b3 === K.K14) i4 = b10 === 0.5 ? this.vlookup(totalCaixas, 36)/2 : 0;
     
     if (totalCaixas > 0 && hasCard(0.5)) {
       const v = this.vlookup(Math.floor(totalCaixas/2) === 0 ? 1 : Math.floor(totalCaixas/2), 24);
       i4 += countCards(0.5) * v;
+    }
+    if (isMuitoAlto) {
+      i4 = this._scaleMuitoAlto(i4, 50);
     }
     i4 *= factorMaisDias;
     results.moeda050.qtd = i4;
@@ -898,12 +917,15 @@ const calculoTrocoModule = {
     // --- Row 5: Moeda 1.00 (mesma proporção para Caixas DUO + TAB) ---
     let i5 = 0;
     if (b3 === K.K12) i5 = (b10 === 1 ? this.vlookup(totalCaixas, 12) : 0) + (b10 === 0.5 ? this.vlookup(totalCaixas, 12)/2 : 0);
-    else if (b3 === K.K11) i5 = (b10 === 1 ? this.vlookup(totalCaixas, 24) : 0) + (b10 === 0.5 ? this.vlookup(totalCaixas, 24)/2 : 0);
+    else if (isAltoBase) i5 = (b10 === 1 ? this.vlookup(totalCaixas, 24) : 0) + (b10 === 0.5 ? this.vlookup(totalCaixas, 24)/2 : 0);
     else if (b3 === K.K13) i5 = (b10 === 1 ? this.vlookup(totalCaixas, 36) : 0) + (b10 === 0.5 ? this.vlookup(totalCaixas, 36)/2 : 0);
     else if (b3 === K.K14) i5 = (b10 === 1 ? this.vlookup(totalCaixas, 48) : 0) + (b10 === 0.5 ? this.vlookup(totalCaixas, 48)/2 : 0);
 
     if (totalCaixas > 0 && hasCard(1)) i5 += countCards(1) * this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 24);
     if (totalCaixas > 0 && b15 === 'Sim') i5 += this.vlookup(Math.floor(totalCaixas/3)===0?1:Math.floor(totalCaixas/3), 24);
+    if (isMuitoAlto) {
+      i5 = this._scaleMuitoAlto(i5, 50);
+    }
     
     i5 *= factorMaisDias;
     results.moeda100.qtd = i5;
@@ -913,11 +935,14 @@ const calculoTrocoModule = {
     // --- Row 6: Nota 2 (mesma proporção para Caixas DUO + TAB) ---
     let i6 = 0;
     if (b3 === K.K12) i6 = (totalCaixas > 0 && hasCard(2)) ? this.vlookup(totalCaixas, 3) + countCards(2)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 3) : this.vlookup(totalCaixas, 3);
-    else if (b3 === K.K11) i6 = (totalCaixas > 0 && hasCard(2)) ? this.vlookup(totalCaixas, 15) + countCards(2)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 15) : this.vlookup(totalCaixas, 15);
+    else if (isAltoBase) i6 = (totalCaixas > 0 && hasCard(2)) ? this.vlookup(totalCaixas, 15) + countCards(2)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 15) : this.vlookup(totalCaixas, 15);
     else if (b3 === K.K13) i6 = (totalCaixas > 0 && hasCard(2)) ? this.vlookup(totalCaixas, 27) + countCards(2)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 27) : this.vlookup(totalCaixas, 27);
     else if (b3 === K.K14) i6 = (totalCaixas > 0 && hasCard(2)) ? this.vlookup(totalCaixas, 39) + countCards(2)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 39) : this.vlookup(totalCaixas, 39);
 
     if (totalCaixas > 0 && b15 === 'Sim') i6 += this.vlookup(Math.floor(totalCaixas/3)===0?1:Math.floor(totalCaixas/3), 27);
+    if (isMuitoAlto) {
+      i6 = this._scaleMuitoAlto(i6, K.K6);
+    }
     
     i6 *= factorMaisDias;
     results.nota2.qtd = i6;
@@ -927,16 +952,19 @@ const calculoTrocoModule = {
     // --- Row 7: Nota 5 (mesma proporção para Caixas DUO + TAB) ---
     let i7 = 0;
     if (b3 === K.K12) i7 = (totalCaixas > 0 && hasCard(5)) ? this.vlookup(totalCaixas, 6) + countCards(5)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 6) : this.vlookup(totalCaixas, 6);
-    else if (b3 === K.K11) i7 = (totalCaixas > 0 && hasCard(5)) ? this.vlookup(totalCaixas, 18) + countCards(5)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 18) : this.vlookup(totalCaixas, 18);
+    else if (isAltoBase) i7 = (totalCaixas > 0 && hasCard(5)) ? this.vlookup(totalCaixas, 18) + countCards(5)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 18) : this.vlookup(totalCaixas, 18);
     else if (b3 === K.K13) i7 = (totalCaixas > 0 && hasCard(5)) ? this.vlookup(totalCaixas, 30) + countCards(5)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 30) : this.vlookup(totalCaixas, 30);
     else if (b3 === K.K14) i7 = (totalCaixas > 0 && hasCard(5)) ? this.vlookup(totalCaixas, 42) + countCards(5)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 42) : this.vlookup(totalCaixas, 42);
 
-    if (b3 === K.K12 || b3 === K.K11 || b3 === K.K14) {
+    if (b3 === K.K12 || isAltoBase || b3 === K.K14) {
        if (b6 > 0 && b8 > 0 && b8/2 !== Math.floor(b8/2)) i7 += K.K7 * b6;
        if (b7 > 0 && b9 > 0 && b9/2 !== Math.floor(b9/2)) i7 += K.K7 * b7;
     }
     if (totalCaixas > 0 && b15 === 'Sim') i7 += this.vlookup(Math.floor(totalCaixas/3)===0?1:Math.floor(totalCaixas/3), 30);
     if (totalCaixas === 0) i7 += K.K7 * b6;
+    if (isMuitoAlto) {
+      i7 = this._scaleMuitoAlto(i7, K.K7);
+    }
     
     i7 *= factorMaisDias;
     results.nota5.qtd = i7;
@@ -946,16 +974,19 @@ const calculoTrocoModule = {
     // --- Row 8: Nota 10 (mesma proporção para Caixas DUO + TAB) ---
     let i8 = 0;
     if (b3 === K.K12) i8 = (totalCaixas > 0 && hasCard(10)) ? this.vlookup(totalCaixas, 9) + countCards(10)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 9) : this.vlookup(totalCaixas, 9);
-    else if (b3 === K.K11) i8 = (totalCaixas > 0 && hasCard(10)) ? this.vlookup(totalCaixas, 21) + countCards(10)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 21) : this.vlookup(totalCaixas, 21);
+    else if (isAltoBase) i8 = (totalCaixas > 0 && hasCard(10)) ? this.vlookup(totalCaixas, 21) + countCards(10)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 21) : this.vlookup(totalCaixas, 21);
     else if (b3 === K.K13) i8 = (totalCaixas > 0 && hasCard(10)) ? this.vlookup(totalCaixas, 33) + countCards(10)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 33) : this.vlookup(totalCaixas, 33);
     else if (b3 === K.K14) i8 = (totalCaixas > 0 && hasCard(10)) ? this.vlookup(totalCaixas, 45) + countCards(10)*this.vlookup(Math.floor(totalCaixas/2)===0?1:Math.floor(totalCaixas/2), 45) : this.vlookup(totalCaixas, 45);
 
-    if (b3 === K.K12 || b3 === K.K11 || b3 === K.K14) {
+    if (b3 === K.K12 || isAltoBase || b3 === K.K14) {
        if (b6 > 0 && b8 > 0 && b8/2 === Math.floor(b8/2)) i8 += K.K8 * b6;
        if (b7 > 0 && b9 > 0 && b9/2 === Math.floor(b9/2)) i8 += K.K8 * b7;
     }
     if (totalCaixas > 0 && b15 === 'Sim') i8 += this.vlookup(Math.floor(totalCaixas/3)===0?1:Math.floor(totalCaixas/3), 33);
     if (totalCaixas === 0) i8 += K.K7 * b7;
+    if (isMuitoAlto) {
+      i8 = this._scaleMuitoAlto(i8, K.K8);
+    }
     
     i8 *= factorMaisDias;
     results.nota10.qtd = i8;

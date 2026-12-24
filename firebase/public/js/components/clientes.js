@@ -26,7 +26,8 @@ const clientesModule = {
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .toLowerCase()
-            .trim();
+            .replace(/\s+/g, '');
+        if (clean === 'muitoalto') return 'Muito Alto';
         if (clean === 'alto') return 'Alto';
         if (clean === 'baixo') return 'Baixo';
         return 'Médio';
@@ -34,6 +35,7 @@ const clientesModule = {
 
     getFluxoColor(fluxo) {
         const norm = this.normalizeFluxo(fluxo);
+        if (norm === 'Muito Alto') return '#ef4444';
         if (norm === 'Alto') return '#f59e0b';
         if (norm === 'Baixo') return '#10b981';
         return '#3b82f6';
@@ -73,6 +75,7 @@ const clientesModule = {
                             Fluxo Espécie:
                         </span>
                         <select id="cliente-fluxo-sel-${client.id}" onchange="clientesModule.updateClientFluxo('${client.id}', this.value)" style="padding: 0.25rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); border-left: 3px solid ${fluxoColor}; background: var(--bg-surface, var(--bg-card)); color: var(--text-color); font-size: 0.8rem; font-weight: 700; cursor: pointer;">
+                            <option value="Muito Alto" ${fluxo === 'Muito Alto' ? 'selected' : ''}>Muito Alto</option>
                             <option value="Alto" ${fluxo === 'Alto' ? 'selected' : ''}>Alto</option>
                             <option value="Médio" ${fluxo === 'Médio' ? 'selected' : ''}>Médio</option>
                             <option value="Baixo" ${fluxo === 'Baixo' ? 'selected' : ''}>Baixo</option>
