@@ -1,7 +1,10 @@
 const clientesModule = {
+    FLUXO_ORDER: ['Muito Alto', 'Alto', 'Médio', 'Baixo'],
     clientsData: [],
     selectedClient: null,
     clientAssemblies: [],
+    activeFluxoFilter: 'todos',
+    collapsedFluxoGroups: new Set(),
 
     init() {
         this.loadClients();
@@ -41,6 +44,54 @@ const clientesModule = {
         return '#3b82f6';
     },
 
+    setFluxoFilter(filterValue) {
+        const next = (!filterValue || filterValue === 'todos' || this.activeFluxoFilter === filterValue)
+            ? 'todos'
+            : this.normalizeFluxo(filterValue);
+        this.activeFluxoFilter = next;
+        if (next !== 'todos') {
+            this.collapsedFluxoGroups.delete(next);
+        }
+        this.renderClientsList();
+    },
+
+    toggleFluxoGroup(fluxoLevel) {
+        const norm = this.normalizeFluxo(fluxoLevel);
+        if (this.collapsedFluxoGroups.has(norm)) {
+            this.collapsedFluxoGroups.delete(norm);
+        } else {
+            this.collapsedFluxoGroups.add(norm);
+        }
+        this.renderClientsList();
+    },
+
+    _renderClientCardHtml(client, fluxo, fluxoColor) {
+        const safeName = app.escapeHtml(client.name || '');
+        const jsName = safeName.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        return `
+            <div class="card cliente-card" onclick="b2b.showPartner('${client.id}', '${jsName}')">
+                <div>
+                    <h3 style="margin: 0 0 0.45rem 0; color: var(--primary);">${safeName}</h3>
+                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">
+                        📍 ${app.escapeHtml(client.cities || 'Local não informado')}
+                    </p>
+                </div>
+                <div class="cliente-card-footer" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()">
+                    <span style="font-size: 0.76rem; font-weight: 600; color: var(--text-muted); display: inline-flex; align-items: center; gap: 0.35rem;">
+                        <span id="cliente-fluxo-dot-${client.id}" class="clientes-fluxo-dot" style="background: ${fluxoColor};"></span>
+                        Fluxo Espécie:
+                    </span>
+                    <select id="cliente-fluxo-sel-${client.id}" class="cliente-fluxo-select" onchange="clientesModule.updateClientFluxo('${client.id}', this.value)" style="border-left: 3px solid ${fluxoColor};">
+                        <option value="Muito Alto" ${fluxo === 'Muito Alto' ? 'selected' : ''}>Muito Alto</option>
+                        <option value="Alto" ${fluxo === 'Alto' ? 'selected' : ''}>Alto</option>
+                        <option value="Médio" ${fluxo === 'Médio' ? 'selected' : ''}>Médio</option>
+                        <option value="Baixo" ${fluxo === 'Baixo' ? 'selected' : ''}>Baixo</option>
+                    </select>
+                </div>
+            </div>
+        `;
+    },
+
     renderClientsList() {
         const container = document.getElementById('clientes-list-container');
         if (!container) return;
@@ -54,53 +105,110 @@ const clientesModule = {
             return;
         }
 
-        let html = '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem;">';
-        
+        // Agrupar parceiros na ordem: Muito Alto -> Alto -> Médio -> Baixo
+        const grouped = {
+            'Muito Alto': [],
+            'Alto': [],
+            'Médio': [],
+            'Baixo': []
+        };
+
         this.clientsData.forEach(client => {
-            const safeName = app.escapeHtml(client.name || '');
-            const jsName = safeName.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
             const fluxo = this.normalizeFluxo(client.fluxo_especie);
-            const fluxoColor = this.getFluxoColor(fluxo);
-            html += `
-                <div class="card" style="cursor: pointer; transition: transform 0.2s; display: flex; flex-direction: column; justify-content: space-between; gap: 0.75rem;" onclick="b2b.showPartner('${client.id}', '${jsName}')">
-                    <div>
-                        <h3 style="margin: 0 0 0.45rem 0; color: var(--primary);">${safeName}</h3>
-                        <p style="margin: 0; font-size: 0.85rem; color: var(--text-secondary);">
-                            📍 ${app.escapeHtml(client.cities || 'Local não informado')}
-                        </p>
-                    </div>
-                    <div onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--border-color);">
-                        <span style="font-size: 0.76rem; font-weight: 600; color: var(--text-muted); display: inline-flex; align-items: center; gap: 0.35rem;">
-                            <span id="cliente-fluxo-dot-${client.id}" style="width: 8px; height: 8px; border-radius: 50%; background: ${fluxoColor}; display: inline-block;"></span>
-                            Fluxo Espécie:
-                        </span>
-                        <select id="cliente-fluxo-sel-${client.id}" onchange="clientesModule.updateClientFluxo('${client.id}', this.value)" style="padding: 0.25rem 0.5rem; border-radius: 6px; border: 1px solid var(--border-color); border-left: 3px solid ${fluxoColor}; background: var(--bg-surface, var(--bg-card)); color: var(--text-color); font-size: 0.8rem; font-weight: 700; cursor: pointer;">
-                            <option value="Muito Alto" ${fluxo === 'Muito Alto' ? 'selected' : ''}>Muito Alto</option>
-                            <option value="Alto" ${fluxo === 'Alto' ? 'selected' : ''}>Alto</option>
-                            <option value="Médio" ${fluxo === 'Médio' ? 'selected' : ''}>Médio</option>
-                            <option value="Baixo" ${fluxo === 'Baixo' ? 'selected' : ''}>Baixo</option>
-                        </select>
-                    </div>
-                </div>
-            `;
+            grouped[fluxo].push(client);
         });
 
+        // Ordenar alfabeticamente os parceiros dentro de cada grupo de fluxo
+        this.FLUXO_ORDER.forEach(level => {
+            grouped[level].sort((a, b) =>
+                String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR', { sensitivity: 'base' })
+            );
+        });
+
+        // Barra superior de resumo e filtro rapido na ordem Muito Alto -> Baixo
+        let html = '<div class="clientes-fluxo-pills">';
+        const isAllActive = this.activeFluxoFilter === 'todos';
+        html += `
+            <button type="button" class="clientes-fluxo-pill no-cooldown ${isAllActive ? 'active' : ''}" style="--pill-color: var(--primary);" onclick="clientesModule.setFluxoFilter('todos')">
+                <span>Todos</span>
+                <span class="clientes-fluxo-count">${this.clientsData.length}</span>
+            </button>
+        `;
+        this.FLUXO_ORDER.forEach(level => {
+            const color = this.getFluxoColor(level);
+            const count = grouped[level].length;
+            const isActive = this.activeFluxoFilter === level;
+            html += `
+                <button type="button" class="clientes-fluxo-pill no-cooldown ${isActive ? 'active' : ''}" style="--pill-color: ${color};" onclick="clientesModule.setFluxoFilter('${level}')">
+                    <span class="clientes-fluxo-dot" style="background: ${color};"></span>
+                    <span>${level}</span>
+                    <span class="clientes-fluxo-count">${count}</span>
+                </button>
+            `;
+        });
         html += '</div>';
+
+        // Renderizar secoes agrupadas de Muito Alto para Baixo
+        const levelsToRender = this.activeFluxoFilter === 'todos'
+            ? this.FLUXO_ORDER.filter(level => grouped[level].length > 0)
+            : [this.activeFluxoFilter];
+
+        html += '<div class="clientes-groups-wrapper">';
+        levelsToRender.forEach(level => {
+            const list = grouped[level] || [];
+            const color = this.getFluxoColor(level);
+            const isCollapsed = this.collapsedFluxoGroups.has(level);
+            const countLabel = `${list.length} ${list.length === 1 ? 'parceiro' : 'parceiros'}`;
+
+            html += `
+                <div class="clientes-group-section">
+                    <div class="clientes-group-header" style="--group-color: ${color};" onclick="clientesModule.toggleFluxoGroup('${level}')" title="Clique para expandir ou recolher este grupo">
+                        <div class="clientes-group-title-wrap">
+                            <span class="clientes-fluxo-dot" style="background: ${color}; width: 10px; height: 10px;"></span>
+                            <h3 class="clientes-group-title">Fluxo ${level}</h3>
+                            <span class="clientes-group-badge" style="background: ${color}20; color: ${color}; border-color: ${color}45;">${countLabel}</span>
+                        </div>
+                        <i class="fas fa-chevron-${isCollapsed ? 'right' : 'down'}" style="font-size: 0.8rem; color: var(--text-muted);"></i>
+                    </div>
+            `;
+
+            if (!isCollapsed) {
+                if (list.length === 0) {
+                    html += `
+                        <div style="padding: 1.25rem; text-align: center; color: var(--text-muted); font-size: 0.88rem; background: var(--bg-tertiary); border: 1px dashed var(--border-color); border-radius: var(--radius-md);">
+                            Nenhum parceiro classificado com Fluxo ${level}.
+                        </div>
+                    `;
+                } else {
+                    html += '<div class="clientes-grid">';
+                    list.forEach(client => {
+                        html += this._renderClientCardHtml(client, level, color);
+                    });
+                    html += '</div>';
+                }
+            }
+
+            html += '</div>';
+        });
+        html += '</div>';
+
         container.innerHTML = html;
     },
 
     async updateClientFluxo(id, newFluxo) {
         if (!id) return;
         const normalized = this.normalizeFluxo(newFluxo);
-        const color = this.getFluxoColor(normalized);
+        const target = this.clientsData.find(c => String(c.id) === String(id));
+        const previousFluxo = target ? this.normalizeFluxo(target.fluxo_especie) : 'Médio';
 
-        const cardSel = document.getElementById(`cliente-fluxo-sel-${id}`);
-        const cardDot = document.getElementById(`cliente-fluxo-dot-${id}`);
-        if (cardSel) {
-            cardSel.value = normalized;
-            cardSel.style.borderLeftColor = color;
+        if (target) target.fluxo_especie = normalized;
+        if (this.selectedClient && String(this.selectedClient.id) === String(id)) {
+            this.selectedClient.fluxo_especie = normalized;
         }
-        if (cardDot) cardDot.style.background = color;
+
+        const prevScrollY = window.scrollY;
+        this.renderClientsList();
+        window.scrollTo(0, prevScrollY);
 
         const b2bSel = document.getElementById('b2bPartnerFluxoSelect');
         if (b2bSel && window.b2b && String(b2b.currentClientId) === String(id)) {
@@ -114,12 +222,6 @@ const clientesModule = {
                 body: JSON.stringify({ fluxo_especie: normalized })
             });
             if (!res.ok) throw new Error('Falha ao salvar fluxo do parceiro');
-
-            const target = this.clientsData.find(c => String(c.id) === String(id));
-            if (target) target.fluxo_especie = normalized;
-            if (this.selectedClient && String(this.selectedClient.id) === String(id)) {
-                this.selectedClient.fluxo_especie = normalized;
-            }
 
             if (window.calculoTrocoModule) {
                 if (Array.isArray(calculoTrocoModule._clientsList)) {
@@ -141,6 +243,14 @@ const clientesModule = {
             }
         } catch (err) {
             console.error('Erro ao atualizar fluxo do parceiro:', err);
+            if (target) target.fluxo_especie = previousFluxo;
+            if (this.selectedClient && String(this.selectedClient.id) === String(id)) {
+                this.selectedClient.fluxo_especie = previousFluxo;
+            }
+            if (b2bSel && window.b2b && String(b2b.currentClientId) === String(id)) {
+                b2bSel.value = previousFluxo;
+            }
+            this.renderClientsList();
             alert('Não foi possível salvar o fluxo do parceiro.');
             await this.loadClients();
         }
