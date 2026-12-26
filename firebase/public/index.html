@@ -1086,8 +1086,7 @@
             <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
               <input type="month" id="blocagemMonth" class="form-control" onchange="blocagem.load()" style="padding: 0.4rem 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); font-weight: 600; cursor: pointer; color: var(--text-primary); background-color: var(--bg-surface); width: auto;" title="Selecionar Mês">
               <button class="btn no-cooldown" onclick="blocagem.openAuditoriaModal()" style="background: linear-gradient(135deg, #f59e0b, #d97706); color: #0a0a0a; font-weight: 700; border: none;" title="Zerar Blocagem, contabilizar somente as etiquetas bipadas e mudar as demais para consumidas">🔍 Auditoria</button>
-              <button class="btn btn-primary no-cooldown" onclick="blocagem.openBalancoModal()" title="Sincronizar quantidade física real do Cofre/Gaveta">⚖️ Balanço do Cofre</button>
-              <button class="btn btn-secondary no-cooldown" onclick="blocagem.openBaixaModal()" title="Dar baixa em pacotes abertos/desmanchados no cofre">📦 Baixa no Cofre</button>
+              <button class="btn btn-secondary no-cooldown" onclick="blocagem.openBaixaModal()" title="Dar baixa em pacotes no cofre bipando a etiqueta">📦 Baixa no Cofre</button>
               <button class="btn btn-secondary" onclick="blocagem.downloadTemplate()" title="Baixar modelo em Excel">📥 Baixar Modelo</button>
               <button class="btn btn-secondary" onclick="blocagem.openUpload()" title="Importar previsão via Excel">📤 Importar Previsão</button>
               <button class="btn btn-secondary" onclick="blocagem.load()" title="Atualizar">🔄</button>
@@ -2094,7 +2093,7 @@
   <script src="/js/components/userManagement.js?v=20261120_1010"></script>
   <script src="/js/components/auditLogs.js?v=20261120_1010"></script>
   <script src="/js/components/calculator.js?v=20261120_1010"></script>
-  <script src="/js/components/blocagem.js?v=20261226_1950"></script>
+  <script src="/js/components/blocagem.js?v=20261226_2005"></script>
   <script src="/js/components/etiqueta.js?v=20261122_1545"></script>
   <script src="/js/components/mainDashboard.js?v=20261127_1440"></script>
   <script src="/js/components/fluxo.js?v=20261122_1922"></script>

@@ -12,8 +12,8 @@ const blocagem = {
     currentMonth: '',
     previsao: null,
     lastData: null,
-    baixaMode: 'scan',
-    baixaScannedCodes: [],
+    baixaScannedLabels: [],
+    _baixaSubmitting: false,
     auditoriaScannedLabels: [],
     auditoriaTypeFilter: null,
     _auditoriaCatalogById: new Map(),
@@ -167,7 +167,7 @@ const blocagem = {
 
         cardsContainer.innerHTML = cardsHtml;
 
-        // Info da previsão + info do último balanço do cofre
+        // Info da previsão + info da última auditoria
         const infoEl = document.getElementById('blocagemPrevisaoInfo');
         if (infoEl) {
             let previsaoText = '';
@@ -178,23 +178,19 @@ const blocagem = {
                 previsaoText = `<span style="color: var(--warning, #f59e0b);">⚠️ Nenhuma previsão importada para ${this.getMonthLabel(selectedMonth)}</span>`;
             }
 
-            let balancoText = '';
-            if (balancoInfo && balancoInfo.calibrated_at) {
+            let auditoriaText = '';
+            if (balancoInfo && balancoInfo.calibrated_at && balancoInfo.mode === 'auditoria') {
                 const bDate = new Date(balancoInfo.calibrated_at);
                 const dateFmt = `${bDate.toLocaleDateString('pt-BR')} às ${bDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-                if (balancoInfo.mode === 'auditoria') {
-                    balancoText = `<span style="color: var(--success, #10b981);">🔍 Última auditoria por leitura: <strong>${dateFmt}</strong> por <strong>${app.escapeHtml(balancoInfo.calibrated_by || '—')}</strong></span>`;
-                } else {
-                    balancoText = `<span style="color: var(--success, #10b981);">⚖️ Último balanço do cofre: <strong>${dateFmt}</strong> por <strong>${app.escapeHtml(balancoInfo.calibrated_by || '—')}</strong></span>`;
-                }
+                auditoriaText = `<span style="color: var(--success, #10b981);">🔍 Última auditoria por leitura: <strong>${dateFmt}</strong> por <strong>${app.escapeHtml(balancoInfo.calibrated_by || '—')}</strong></span>`;
             } else {
-                balancoText = `<span style="color: var(--text-secondary);">💡 Use <strong>🔍 Auditoria</strong> para zerar e ler apenas etiquetas reais, <strong>⚖️ Balanço</strong> ou <strong>📦 Baixa</strong>.</span>`;
+                auditoriaText = `<span style="color: var(--text-secondary);">💡 Use <strong>🔍 Auditoria</strong> para zerar e contabilizar apenas etiquetas lidas e <strong>📦 Baixa no Cofre</strong> bipando a etiqueta.</span>`;
             }
 
             infoEl.innerHTML = `
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; font-size: 0.82rem; background: var(--bg-tertiary, #171717); border: 1px solid var(--border-color, #262626); padding: 0.65rem 1rem; border-radius: 8px;">
                     ${previsaoText}
-                    ${balancoText}
+                    ${auditoriaText}
                 </div>
             `;
         }
@@ -237,100 +233,46 @@ const blocagem = {
         `;
     },
 
-    // === Modais de Balanço do Cofre e Baixa de Pacote (anexados direto ao document.body) ===
+    // === Modais de Baixa no Cofre (somente leitura de etiqueta) e Auditoria (anexados direto ao document.body) ===
     _ensureModals() {
-        if (!document.getElementById('blocagemBalancoModal')) {
-            const balancoModal = document.createElement('div');
-            balancoModal.id = 'blocagemBalancoModal';
-            balancoModal.className = 'modal';
-            balancoModal.innerHTML = `
-                <div class="modal-content" style="max-width: 620px;">
-                    <div class="modal-header">
-                        <h2>⚖️ Balanço Físico do Cofre / Gaveta</h2>
-                        <button class="close-btn no-cooldown" onclick="blocagem.closeBalancoModal()">&times;</button>
-                    </div>
-                    <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 1rem;">
-                        Informe quantos pacotes fechados estão fisicamente guardados no <strong>Cofre / Gaveta</strong> agora. Os pacotes <strong>Em Montagem (na rua)</strong> são somados automaticamente ao Total no Troco.
-                    </p>
-                    <div style="display: flex; gap: 0.5rem; margin-bottom: 0.9rem; flex-wrap: wrap;">
-                        <button type="button" class="btn btn-secondary no-cooldown" style="font-size: 0.8rem; padding: 0.35rem 0.75rem;" onclick="blocagem.zeroBalancoInputs()">🧹 Zerar Tudo no Cofre</button>
-                        <button type="button" class="btn btn-secondary no-cooldown" style="font-size: 0.8rem; padding: 0.35rem 0.75rem;" onclick="blocagem.resetBalancoInputs()">↩️ Restaurar Contagem Atual</button>
-                    </div>
-                    <div style="overflow-x: auto; border: 1px solid var(--border-color, #262626); border-radius: 8px; margin-bottom: 1rem;">
-                        <table style="margin: 0; width: 100%;">
-                            <thead>
-                                <tr>
-                                    <th>Tipo</th>
-                                    <th style="text-align: center;">Qtd. no Cofre</th>
-                                    <th style="text-align: center;">+ Em Montagem</th>
-                                    <th style="text-align: center;">= Total no Troco</th>
-                                </tr>
-                            </thead>
-                            <tbody id="blocagemBalancoRows"></tbody>
-                        </table>
-                    </div>
-                    <div class="input-group" style="margin-bottom: 1.25rem;">
-                        <label style="font-size: 0.85rem; color: var(--text-secondary);">Observação (opcional)</label>
-                        <input type="text" id="blocagemBalancoNotes" class="form-control" placeholder="Ex: CONFERÊNCIA FÍSICA DO COFRE" maxlength="250">
-                    </div>
-                    <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
-                        <button type="button" class="btn btn-secondary no-cooldown" onclick="blocagem.closeBalancoModal()">Cancelar</button>
-                        <button type="button" class="btn btn-primary" onclick="blocagem.saveBalanco()">✅ Salvar Balanço</button>
-                    </div>
-                </div>
-            `;
-            document.body.appendChild(balancoModal);
-        }
-
         if (!document.getElementById('blocagemBaixaModal')) {
             const baixaModal = document.createElement('div');
             baixaModal.id = 'blocagemBaixaModal';
             baixaModal.className = 'modal';
             baixaModal.innerHTML = `
-                <div class="modal-content" style="max-width: 580px;">
+                <div class="modal-content" style="max-width: 640px; width: 95%;">
                     <div class="modal-header">
                         <h2>📦 Baixa de Pacote no Cofre</h2>
                         <button class="close-btn no-cooldown" onclick="blocagem.closeBaixaModal()">&times;</button>
                     </div>
-                    <p style="color: var(--text-muted); font-size: 0.88rem; margin-bottom: 0.9rem;">
-                        Registre pacotes que foram abertos/desmanchados no cofre (para depósito, pagamento, troca de notas ou descarte de etiqueta).
+                    <p style="color: var(--text-muted); font-size: 0.86rem; margin-bottom: 0.85rem;">
+                        Bipe a(s) etiqueta(s) dos pacotes que foram abertos/desmanchados no cofre (para depósito, pagamento, troca de notas ou descarte). A baixa é realizada exclusivamente pela leitura da etiqueta.
                     </p>
-                    <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
-                        <button type="button" id="btnBaixaTabScan" class="btn btn-primary no-cooldown" style="flex: 1; padding: 0.45rem;" onclick="blocagem.switchBaixaTab('scan')">🔫 Bipar Etiqueta(s)</button>
-                        <button type="button" id="btnBaixaTabQty" class="btn btn-secondary no-cooldown" style="flex: 1; padding: 0.45rem;" onclick="blocagem.switchBaixaTab('qty')">🔢 Por Quantidade</button>
-                    </div>
 
-                    <div id="blocagemBaixaScanPane">
-                        <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem;">
-                            <input type="text" id="blocagemBaixaScanInput" class="form-control" placeholder="Bipe o QR/código ou digite o #ID da etiqueta e tecle Enter..." autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault(); blocagem.addBaixaCode();}">
-                            <button type="button" class="btn btn-secondary no-cooldown" onclick="blocagem.addBaixaCode()">+ Adicionar</button>
+                    <div style="border: 2px dashed var(--primary, #6366f1); border-radius: 10px; background: var(--bg-tertiary, #171717); padding: 0.8rem; margin-bottom: 0.75rem;">
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                            <input type="text" id="blocagemBaixaScanInput" class="form-control"
+                                placeholder="Clique aqui e bipe a etiqueta para dar baixa..."
+                                style="flex: 1; font-size: 0.98rem; font-weight: 700; padding: 0.55rem 0.8rem;"
+                                autocomplete="off"
+                                onkeydown="if(event.key==='Enter'){event.preventDefault(); blocagem.addBaixaCode();}">
+                            <button type="button" class="btn btn-primary no-cooldown" style="padding: 0.55rem 1rem; font-weight: 700; white-space: nowrap;" onclick="blocagem.addBaixaCode()">+ Ler Etiqueta</button>
                         </div>
-                        <div id="blocagemBaixaScannedList" style="max-height: 180px; overflow-y: auto; border: 1px solid var(--border-color, #262626); border-radius: 8px; padding: 0.6rem; background: var(--bg-tertiary, #171717); margin-bottom: 1rem; font-size: 0.85rem;"></div>
-                    </div>
-
-                    <div id="blocagemBaixaQtyPane" style="display: none; margin-bottom: 1rem;">
-                        <div style="overflow-x: auto; border: 1px solid var(--border-color, #262626); border-radius: 8px;">
-                            <table style="margin: 0; width: 100%;">
-                                <thead>
-                                    <tr>
-                                        <th>Tipo</th>
-                                        <th style="text-align: center;">Disponível no Cofre</th>
-                                        <th style="text-align: center;">Qtd. a Dar Baixa</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="blocagemBaixaQtyRows"></tbody>
-                            </table>
+                        <div id="blocagemBaixaFeedback" style="margin-top: 0.45rem; min-height: 1.2rem; font-size: 0.82rem; color: var(--text-muted);">
+                            Bipe a etiqueta física que será baixada do cofre.
                         </div>
                     </div>
 
-                    <div class="input-group" style="margin-bottom: 1.25rem;">
+                    <div id="blocagemBaixaScannedList" style="max-height: 210px; overflow-y: auto; border: 1px solid var(--border-color, #262626); border-radius: 8px; padding: 0.6rem; background: var(--bg-tertiary, #171717); margin-bottom: 1rem; font-size: 0.85rem;"></div>
+
+                    <div class="input-group" style="margin-bottom: 1.2rem;">
                         <label style="font-size: 0.85rem; color: var(--text-secondary);">Motivo da Baixa</label>
                         <input type="text" id="blocagemBaixaReason" class="form-control" placeholder="Ex: DEPÓSITO BANCÁRIO / TROCA DE NOTAS / PACOTE ABERTO" maxlength="250">
                     </div>
 
                     <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
                         <button type="button" class="btn btn-secondary no-cooldown" onclick="blocagem.closeBaixaModal()">Cancelar</button>
-                        <button type="button" class="btn btn-primary" onclick="blocagem.submitBaixa()">✅ Confirmar Baixa</button>
+                        <button type="button" id="btnSubmitBaixaCofre" class="btn btn-primary no-cooldown" onclick="blocagem.submitBaixa()">✅ Confirmar Baixa</button>
                     </div>
                 </div>
             `;
@@ -419,109 +361,17 @@ const blocagem = {
         }
     },
 
-    openBalancoModal() {
-        this._ensureModals();
-        if (!this.lastData) {
-            this.load().then(() => this.openBalancoModal());
-            return;
-        }
-        this.resetBalancoInputs();
-        const notesEl = document.getElementById('blocagemBalancoNotes');
-        if (notesEl) notesEl.value = '';
-        document.getElementById('blocagemBalancoModal').classList.add('active');
-    },
-
-    closeBalancoModal() {
-        const modal = document.getElementById('blocagemBalancoModal');
-        if (modal) modal.classList.remove('active');
-    },
-
-    resetBalancoInputs() {
-        const cofre = (this.lastData && this.lastData.cofre) ? this.lastData.cofre : {};
-        const montada = (this.lastData && this.lastData.montada) ? this.lastData.montada : {};
-        const tbody = document.getElementById('blocagemBalancoRows');
-        if (!tbody) return;
-
-        let html = '';
-        for (const cfg of Object.values(this.typeConfig)) {
-            const cVal = Number(cofre[cfg.key]) || 0;
-            const mVal = Number(montada[cfg.key]) || 0;
-            html += `
-                <tr>
-                    <td>
-                        <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: ${cfg.color}; margin-right: 0.45rem;"></span>
-                        <strong>${cfg.label}</strong>
-                    </td>
-                    <td style="text-align: center;">
-                        <input type="number" min="0" step="1" id="balancoInput_${cfg.key}" value="${cVal}"
-                            class="form-control" style="width: 95px; margin: 0 auto; text-align: center; font-weight: 700; padding: 0.35rem;"
-                            oninput="blocagem.updateBalancoPreviewRow('${cfg.key}', ${mVal})">
-                    </td>
-                    <td style="text-align: center; font-weight: 700; color: ${mVal > 0 ? '#f59e0b' : 'var(--text-muted)'};">+ ${mVal}</td>
-                    <td style="text-align: center; font-weight: 700; font-size: 1.05rem; color: var(--text-primary);" id="balancoTotal_${cfg.key}">${cVal + mVal}</td>
-                </tr>
-            `;
-        }
-        tbody.innerHTML = html;
-    },
-
-    zeroBalancoInputs() {
-        const montada = (this.lastData && this.lastData.montada) ? this.lastData.montada : {};
-        for (const cfg of Object.values(this.typeConfig)) {
-            const input = document.getElementById(`balancoInput_${cfg.key}`);
-            const mVal = Number(montada[cfg.key]) || 0;
-            if (input) {
-                input.value = '0';
-                this.updateBalancoPreviewRow(cfg.key, mVal);
-            }
-        }
-    },
-
-    updateBalancoPreviewRow(key, montadaVal) {
-        const input = document.getElementById(`balancoInput_${key}`);
-        const totalEl = document.getElementById(`balancoTotal_${key}`);
-        if (!input || !totalEl) return;
-        const cVal = Math.max(0, parseInt(input.value, 10) || 0);
-        totalEl.textContent = String(cVal + montadaVal);
-    },
-
-    async saveBalanco() {
-        const payload = {};
-        for (const cfg of Object.values(this.typeConfig)) {
-            const input = document.getElementById(`balancoInput_${cfg.key}`);
-            const val = input ? parseInt(input.value, 10) : 0;
-            if (Number.isNaN(val) || val < 0) {
-                alert(`Informe uma quantidade válida (>= 0) para ${cfg.label}.`);
-                return;
-            }
-            payload[cfg.key] = val;
-        }
-        const notesEl = document.getElementById('blocagemBalancoNotes');
-        payload.notes = notesEl ? notesEl.value.trim() : '';
-
-        try {
-            const response = await app.apiRequest('/api/blocagem/balanco', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            if (!response.ok) {
-                const err = await response.json().catch(() => ({}));
-                alert('Erro ao salvar balanço: ' + (err.error || 'Erro desconhecido'));
-                return;
-            }
-
-            if (app.invalidateCacheFor) app.invalidateCacheFor('/api/blocagem');
-            this.closeBalancoModal();
-            if (typeof utils !== 'undefined' && utils.showToast) {
-                utils.showToast('Balanço do cofre atualizado com sucesso!', 'success');
-            }
-            await this.load();
-        } catch (error) {
-            console.error('Erro ao salvar balanço:', error);
-            alert('Falha ao salvar balanço: ' + (error.message || 'Erro desconhecido'));
-        }
+    _setBaixaFeedback(messageHtml, level = 'neutral') {
+        const el = document.getElementById('blocagemBaixaFeedback');
+        if (!el) return;
+        const colors = {
+            neutral: 'var(--text-muted)',
+            success: 'var(--success, #10b981)',
+            warn: '#f59e0b',
+            error: 'var(--error, #ef4444)'
+        };
+        el.style.color = colors[level] || colors.neutral;
+        el.innerHTML = messageHtml;
     },
 
     openBaixaModal() {
@@ -530,146 +380,175 @@ const blocagem = {
             this.load().then(() => this.openBaixaModal());
             return;
         }
-        this.baixaScannedCodes = [];
+        this.baixaScannedLabels = [];
         this.renderBaixaScannedList();
-        this.renderBaixaQtyRows();
         const reasonEl = document.getElementById('blocagemBaixaReason');
         if (reasonEl) reasonEl.value = '';
-        this.switchBaixaTab('scan');
+        this._prefetchAuditoriaCatalog();
+        this._setBaixaFeedback('Bipe a etiqueta física que será baixada do cofre.', 'neutral');
         document.getElementById('blocagemBaixaModal').classList.add('active');
         setTimeout(() => {
             const scanInput = document.getElementById('blocagemBaixaScanInput');
-            if (scanInput) scanInput.focus();
+            if (scanInput) {
+                scanInput.value = '';
+                scanInput.focus();
+            }
         }, 80);
     },
 
     closeBaixaModal() {
+        if (this._baixaSubmitting) return;
         const modal = document.getElementById('blocagemBaixaModal');
         if (modal) modal.classList.remove('active');
     },
 
-    switchBaixaTab(mode) {
-        this.baixaMode = mode === 'qty' ? 'qty' : 'scan';
-        const scanPane = document.getElementById('blocagemBaixaScanPane');
-        const qtyPane = document.getElementById('blocagemBaixaQtyPane');
-        const btnScan = document.getElementById('btnBaixaTabScan');
-        const btnQty = document.getElementById('btnBaixaTabQty');
-
-        if (this.baixaMode === 'scan') {
-            if (scanPane) scanPane.style.display = 'block';
-            if (qtyPane) qtyPane.style.display = 'none';
-            if (btnScan) btnScan.className = 'btn btn-primary no-cooldown';
-            if (btnQty) btnQty.className = 'btn btn-secondary no-cooldown';
-            setTimeout(() => {
-                const scanInput = document.getElementById('blocagemBaixaScanInput');
-                if (scanInput) scanInput.focus();
-            }, 50);
-        } else {
-            if (scanPane) scanPane.style.display = 'none';
-            if (qtyPane) qtyPane.style.display = 'block';
-            if (btnScan) btnScan.className = 'btn btn-secondary no-cooldown';
-            if (btnQty) btnQty.className = 'btn btn-primary no-cooldown';
-        }
-    },
-
-    addBaixaCode() {
+    async addBaixaCode() {
         const input = document.getElementById('blocagemBaixaScanInput');
-        if (!input) return;
-        const raw = input.value.trim().replace(/^#/, '');
-        if (!raw) return;
-
-        if (!this.baixaScannedCodes.includes(raw)) {
-            this.baixaScannedCodes.unshift(raw);
-        }
+        if (!input || this._baixaSubmitting) return;
+        const rawValue = input.value.trim();
         input.value = '';
-        this.renderBaixaScannedList();
         input.focus();
+        if (!rawValue) return;
+
+        const tokens = rawValue
+            .split(/[\r\n;\t ]+/)
+            .map(s => s.split(',')[0].trim().replace(/^#/, ''))
+            .filter(Boolean);
+
+        if (tokens.length === 0) return;
+
+        for (const token of tokens) {
+            try {
+                const resolved = await this._resolveAuditoriaToken(token);
+                if (!resolved) {
+                    this._playAuditoriaBeep('error');
+                    this._setBaixaFeedback(`❌ Etiqueta <strong>"${app.escapeHtml(token)}"</strong> não encontrada no sistema!`, 'error');
+                    continue;
+                }
+
+                const normType = this._normalizeNoteType(resolved.note_type);
+                const cfg = normType ? this.typeConfig[normType] : null;
+                if (!cfg) {
+                    this._playAuditoriaBeep('error');
+                    this._setBaixaFeedback(`❌ Etiqueta <strong>#${resolved.id}</strong> possui tipo inválido.`, 'error');
+                    continue;
+                }
+
+                const numId = Number(resolved.id);
+                if (this.baixaScannedLabels.some(item => Number(item.id) === numId)) {
+                    this._playAuditoriaBeep('warn');
+                    this._setBaixaFeedback(`⚠️ Etiqueta <strong>#${numId}</strong> (${cfg.label}) já está na fila de baixa!`, 'warn');
+                    continue;
+                }
+
+                const st = resolved.status ? String(resolved.status).toLowerCase().trim() : 'aguardando';
+                if (st === 'montada') {
+                    this._playAuditoriaBeep('warn');
+                    this._setBaixaFeedback(`⚠️ Etiqueta <strong>#${numId}</strong> está montada no evento "${app.escapeHtml(resolved.event_name || 'Ativo')}" — desmonte primeiro!`, 'warn');
+                    continue;
+                }
+                if (st === 'consumida' || st === 'desfeita') {
+                    this._playAuditoriaBeep('warn');
+                    this._setBaixaFeedback(`⚠️ Etiqueta <strong>#${numId}</strong> já está consumida/baixada e não consta no cofre!`, 'warn');
+                    continue;
+                }
+
+                this.baixaScannedLabels.unshift({
+                    id: numId,
+                    code: resolved.code || String(numId),
+                    note_type: normType
+                });
+                this._playAuditoriaBeep('success');
+                const valFmt = cfg.unitValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                this._setBaixaFeedback(`✅ Adicionada para baixa: <strong>#${numId}</strong> (${app.escapeHtml(resolved.code || String(numId))}) — <strong>${cfg.label}</strong> (${valFmt})`, 'success');
+            } catch (err) {
+                console.error('Erro ao validar etiqueta para baixa:', err);
+                this._playAuditoriaBeep('error');
+                this._setBaixaFeedback(`❌ Erro ao validar etiqueta "${app.escapeHtml(token)}".`, 'error');
+            }
+        }
+
+        this.renderBaixaScannedList();
     },
 
-    removeBaixaCode(idx) {
-        this.baixaScannedCodes.splice(idx, 1);
+    removeBaixaCode(labelId) {
+        const numId = Number(labelId);
+        this.baixaScannedLabels = this.baixaScannedLabels.filter(item => Number(item.id) !== numId);
         this.renderBaixaScannedList();
+        const scanInput = document.getElementById('blocagemBaixaScanInput');
+        if (scanInput) scanInput.focus();
     },
 
     renderBaixaScannedList() {
         const container = document.getElementById('blocagemBaixaScannedList');
         if (!container) return;
 
-        if (this.baixaScannedCodes.length === 0) {
-            container.innerHTML = `<div style="color: var(--text-muted); text-align: center; padding: 0.75rem;">Nenhuma etiqueta bipada ainda.</div>`;
+        if (this.baixaScannedLabels.length === 0) {
+            container.innerHTML = `<div style="color: var(--text-muted); text-align: center; padding: 0.9rem;">Nenhuma etiqueta bipada para baixa ainda.</div>`;
             return;
         }
 
-        let html = `<div style="margin-bottom: 0.4rem; color: var(--text-secondary); font-weight: 600;">Etiquetas na fila (${this.baixaScannedCodes.length}):</div>`;
-        this.baixaScannedCodes.forEach((code, idx) => {
+        let totalVal = 0;
+        for (const item of this.baixaScannedLabels) {
+            const cfg = this.typeConfig[item.note_type];
+            if (cfg) totalVal += cfg.unitValue;
+        }
+        const totalFmt = totalVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+        let html = `
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; color: var(--text-secondary); font-weight: 700;">
+                <span>Etiquetas na fila (${this.baixaScannedLabels.length})</span>
+                <span style="color: var(--text-primary);">${totalFmt}</span>
+            </div>
+        `;
+        this.baixaScannedLabels.forEach((item) => {
+            const cfg = this.typeConfig[item.note_type] || { label: item.note_type, color: '#888', unitValue: 0 };
+            const titleColor = cfg.textColor || cfg.color;
+            const valFmt = cfg.unitValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             html += `
-                <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0.5rem; background: var(--bg-secondary, #0a0a0a); border-radius: 6px; margin-bottom: 0.3rem;">
-                    <span style="font-family: monospace; font-weight: 600;">${app.escapeHtml(code)}</span>
-                    <button type="button" class="btn btn-secondary no-cooldown" style="padding: 0.15rem 0.5rem; font-size: 0.75rem; color: var(--error, #ef4444);" onclick="blocagem.removeBaixaCode(${idx})">Remover</button>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; background: var(--bg-secondary, #0a0a0a); border-radius: 6px; margin-bottom: 0.35rem; border-left: 3px solid ${cfg.color};">
+                    <div>
+                        <span style="font-family: monospace; font-weight: 700;">#${item.id}</span>
+                        <span style="color: var(--text-muted); font-family: monospace; font-size: 0.78rem;">(${app.escapeHtml(item.code)})</span>
+                        <span style="margin-left: 0.45rem; font-weight: 700; color: ${titleColor};">${cfg.label}</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.6rem;">
+                        <span style="font-weight: 600; font-size: 0.82rem;">${valFmt}</span>
+                        <button type="button" class="btn btn-secondary no-cooldown" style="padding: 0.15rem 0.5rem; font-size: 0.75rem; color: var(--error, #ef4444);" onclick="blocagem.removeBaixaCode(${item.id})">Remover</button>
+                    </div>
                 </div>
             `;
         });
         container.innerHTML = html;
     },
 
-    renderBaixaQtyRows() {
-        const cofre = (this.lastData && this.lastData.cofre) ? this.lastData.cofre : {};
-        const tbody = document.getElementById('blocagemBaixaQtyRows');
-        if (!tbody) return;
-
-        let html = '';
-        for (const cfg of Object.values(this.typeConfig)) {
-            const cVal = Number(cofre[cfg.key]) || 0;
-            html += `
-                <tr>
-                    <td>
-                        <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: ${cfg.color}; margin-right: 0.45rem;"></span>
-                        <strong>${cfg.label}</strong>
-                    </td>
-                    <td style="text-align: center; font-weight: 700; color: var(--text-secondary);">${cVal}</td>
-                    <td style="text-align: center;">
-                        <input type="number" min="0" max="${cVal}" step="1" id="baixaQty_${cfg.key}" value="0"
-                            class="form-control" style="width: 90px; margin: 0 auto; text-align: center; font-weight: 700; padding: 0.3rem;"
-                            ${cVal === 0 ? 'disabled' : ''}>
-                    </td>
-                </tr>
-            `;
-        }
-        tbody.innerHTML = html;
-    },
-
     async submitBaixa() {
+        if (this._baixaSubmitting) return;
+
+        // Se o usuário bipou algo no campo e clicou direto em Confirmar sem teclar Enter, processar primeiro
+        const pendingInput = document.getElementById('blocagemBaixaScanInput');
+        if (pendingInput && pendingInput.value.trim()) {
+            await this.addBaixaCode();
+        }
+
+        if (this.baixaScannedLabels.length === 0) {
+            alert('Bipe pelo menos uma etiqueta para realizar a baixa no cofre.');
+            return;
+        }
+
         const reasonEl = document.getElementById('blocagemBaixaReason');
         const reason = reasonEl ? reasonEl.value.trim() : '';
-        const payload = { reason: reason || 'DESMANCHE NO COFRE' };
+        const payload = {
+            codes: this.baixaScannedLabels.map(item => item.code || String(item.id)),
+            reason: reason || 'DESMANCHE NO COFRE'
+        };
 
-        if (this.baixaMode === 'scan') {
-            // Se o usuário digitou/bipou algo no campo e clicou direto em Confirmar sem teclar Enter, incluir também
-            const pendingInput = document.getElementById('blocagemBaixaScanInput');
-            if (pendingInput && pendingInput.value.trim()) {
-                this.addBaixaCode();
-            }
-            if (this.baixaScannedCodes.length === 0) {
-                alert('Bipe ou informe pelo menos uma etiqueta para dar baixa.');
-                return;
-            }
-            payload.codes = [...this.baixaScannedCodes];
-        } else {
-            const quantities = {};
-            let totalQty = 0;
-            for (const cfg of Object.values(this.typeConfig)) {
-                const input = document.getElementById(`baixaQty_${cfg.key}`);
-                const q = input ? (parseInt(input.value, 10) || 0) : 0;
-                if (q > 0) {
-                    quantities[cfg.key] = q;
-                    totalQty += q;
-                }
-            }
-            if (totalQty <= 0) {
-                alert('Informe a quantidade de pacotes a dar baixa em pelo menos um tipo.');
-                return;
-            }
-            payload.quantities = quantities;
+        const submitBtn = document.getElementById('btnSubmitBaixaCofre');
+        const originalText = submitBtn ? submitBtn.innerHTML : '✅ Confirmar Baixa';
+        this._baixaSubmitting = true;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '⏳ Processando...';
         }
 
         try {
@@ -685,18 +564,33 @@ const blocagem = {
                 return;
             }
 
-            if (app.invalidateCacheFor) app.invalidateCacheFor('/api/blocagem');
+            this._auditoriaCatalogById.clear();
+            this._auditoriaCatalogByCode.clear();
+            if (app.invalidateCacheFor) {
+                app.invalidateCacheFor('/api/blocagem');
+                app.invalidateCacheFor('/api/labels');
+            }
+            if (typeof montagem !== 'undefined') montagem.labelsCache = null;
+            if (typeof desmontagem !== 'undefined') desmontagem.labelsCache = null;
+
+            this._baixaSubmitting = false;
             this.closeBaixaModal();
             await this.load();
 
             if (Array.isArray(result.errors) && result.errors.length > 0) {
-                alert(`Baixa processada (${result.processedCount || 0} pacote(s)), porém com avisos:\n\n- ${result.errors.join('\n- ')}`);
+                alert(`Baixa processada (${result.processedCount || 0} etiqueta(s)), porém com avisos:\n\n- ${result.errors.join('\n- ')}`);
             } else if (typeof utils !== 'undefined' && utils.showToast) {
-                utils.showToast(`Baixa de ${result.processedCount || 0} pacote(s) registrada no cofre!`, 'success');
+                utils.showToast(`Baixa de ${result.processedCount || 0} etiqueta(s) registrada no cofre!`, 'success');
             }
         } catch (error) {
             console.error('Erro ao registrar baixa:', error);
             alert('Falha ao registrar baixa: ' + (error.message || 'Erro desconhecido'));
+        } finally {
+            this._baixaSubmitting = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalText;
+            }
         }
     },
 

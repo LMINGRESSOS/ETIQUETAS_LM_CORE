@@ -232,84 +232,22 @@ async function computeTrocoStock() {
         tipo_moedas_miudas: []
     };
 
-    let manualOffset = emptyCounts();
     let balancoInfo = null;
 
-    if (balancoRow && balancoRow.calibrated_at) {
-        const calibratedMs = parseDateMs(balancoRow.calibrated_at);
-        const parsedOffset = safeJsonParse(balancoRow.manual_offset, {});
-        for (const k of TYPE_KEYS) {
-            manualOffset[k] = Math.max(0, parseInt(parsedOffset[k], 10) || 0);
-        }
-
-        const keptIdsArr = safeJsonParse(balancoRow.kept_active_ids, []);
-        const keptSet = new Set(Array.isArray(keptIdsArr) ? keptIdsArr.map(Number) : []);
-
+    if (balancoRow && balancoRow.calibrated_at && balancoRow.mode === 'auditoria') {
         for (const row of drawerLabels) {
             const key = normalizeTypeKey(row.note_type);
             if (key) drawerByType[key].push(row);
         }
 
-        // Auto-conciliação 1-para-1 (apenas para Balanço manual por quantidade; na Auditoria todas as etiquetas não lidas já viraram consumidas)
-        let balancoChanged = false;
-        const displacedDrawerIds = new Set();
-
-        if (balancoRow.mode !== 'auditoria') {
-            for (const row of [...validMontadas, ...drawerLabels]) {
-                const idNum = Number(row.id);
-                if (keptSet.has(idNum)) continue;
-
-                const printMs = getLabelPrintMs(row);
-                const isPreBalancoLabel = calibratedMs > 0 && printMs > 0 && printMs < (calibratedMs - 60 * 1000);
-                if (!isPreBalancoLabel) continue;
-
-                const key = normalizeTypeKey(row.note_type);
-                if (!key) continue;
-
-                keptSet.add(idNum);
-                balancoChanged = true;
-
-                if (manualOffset[key] > 0) {
-                    manualOffset[key]--;
-                } else {
-                    // Substituir o slot de gaveta pré-balanço mais antigo do mesmo tipo para não duplicar estoque
-                    const candidatesToSwap = drawerByType[key]
-                        .filter(d => Number(d.id) !== idNum && !displacedDrawerIds.has(Number(d.id)) && keptSet.has(Number(d.id)))
-                        .sort((a, b) => getLabelActivityMs(a) - getLabelActivityMs(b));
-                    if (candidatesToSwap.length > 0) {
-                        const victim = candidatesToSwap[0];
-                        const victimId = Number(victim.id);
-                        displacedDrawerIds.add(victimId);
-                        keptSet.delete(victimId);
-                    }
-                }
-            }
-        }
-
-        if (displacedDrawerIds.size > 0) {
-            for (const k of TYPE_KEYS) {
-                drawerByType[k] = drawerByType[k].filter(d => !displacedDrawerIds.has(Number(d.id)));
-            }
-            await runInChunks(displacedDrawerIds, 15, async (id) => {
-                await db.run("UPDATE labels SET status = 'desfeita', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
-            });
-        }
-
-        if (balancoChanged) {
-            await db.run(
-                'UPDATE blocagem_balanco SET manual_offset = ?, kept_active_ids = ? WHERE scope = ?',
-                [JSON.stringify(manualOffset), JSON.stringify(Array.from(keptSet)), 'troco']
-            );
-        }
-
         balancoInfo = {
-            mode: balancoRow.mode || 'balanco',
+            mode: 'auditoria',
             calibrated_at: balancoRow.calibrated_at,
             calibrated_by: balancoRow.calibrated_by || null,
             notes: balancoRow.notes || null
         };
     } else {
-        // Sem balanço manual salvo: considerar no Cofre apenas etiquetas com giro operacional recente (<= 14 dias)
+        // Sem auditoria salva: considerar no Cofre apenas etiquetas com giro operacional recente (<= 14 dias)
         const nowMs = Date.now();
         const maxIdleMs = COFRE_DEFAULT_MAX_IDLE_DAYS * 24 * 60 * 60 * 1000;
         for (const row of drawerLabels) {
@@ -325,7 +263,7 @@ async function computeTrocoStock() {
     const sistemaCounts = emptyCounts();
 
     for (const k of TYPE_KEYS) {
-        cofreCounts[k] = Math.max(0, drawerByType[k].length + (manualOffset[k] || 0));
+        cofreCounts[k] = drawerByType[k].length;
         sistemaCounts[k] = cofreCounts[k] + montadaCounts[k];
     }
 
@@ -334,7 +272,7 @@ async function computeTrocoStock() {
         cofre: cofreCounts,
         montada: montadaCounts,
         balanco: balancoInfo,
-        _internal: { validMontadas, drawerByType, manualOffset, balancoRow }
+        _internal: { validMontadas, drawerByType, balancoRow }
     };
 }
 
@@ -399,149 +337,22 @@ router.get('/status', async (req, res) => {
     }
 });
 
-// POST /api/blocagem/balanco
-// Sincroniza a quantidade física real do Cofre/Gaveta por tipo (mantendo Em Montagem intacto)
-router.post('/balanco', async (req, res) => {
-    try {
-        const targetCofre = emptyCounts();
-        for (const k of TYPE_KEYS) {
-            const raw = req.body[k];
-            const val = raw === '' || raw === undefined || raw === null ? 0 : parseInt(raw, 10);
-            if (Number.isNaN(val) || val < 0 || val > 50000) {
-                return res.status(400).json({ error: `Quantidade inválida para ${k}` });
-            }
-            targetCofre[k] = val;
-        }
-
-        const notes = req.body.notes ? String(req.body.notes).trim().slice(0, 300) : null;
-
-        const candidates = await fetchCandidateTrocoLabels();
-        const { validMontadas, drawerLabels } = await filterValidMontadaAndDrawer(candidates);
-
-        const drawerAllByType = {
-            tipo_2: [],
-            tipo_5: [],
-            tipo_10: [],
-            tipo_bloco: [],
-            tipo_moedas: [],
-            tipo_moedas_miudas: []
-        };
-
-        for (const row of drawerLabels) {
-            const key = normalizeTypeKey(row.note_type);
-            if (key) drawerAllByType[key].push(row);
-        }
-
-        const newManualOffset = emptyCounts();
-        const keptActiveIds = validMontadas.map(l => Number(l.id));
-        const idsToMarkDesfeita = [];
-        const idsToNormalizeAguardando = [];
-
-        for (const k of TYPE_KEYS) {
-            const sorted = drawerAllByType[k].sort((a, b) => getLabelActivityMs(b) - getLabelActivityMs(a));
-            const desired = targetCofre[k];
-
-            if (sorted.length > desired) {
-                const kept = sorted.slice(0, desired);
-                const excess = sorted.slice(desired);
-
-                for (const item of kept) {
-                    keptActiveIds.push(Number(item.id));
-                    if (!item.status) idsToNormalizeAguardando.push(Number(item.id));
-                }
-                for (const item of excess) {
-                    idsToMarkDesfeita.push(Number(item.id));
-                }
-                newManualOffset[k] = 0;
-            } else {
-                for (const item of sorted) {
-                    keptActiveIds.push(Number(item.id));
-                    if (!item.status) idsToNormalizeAguardando.push(Number(item.id));
-                }
-                newManualOffset[k] = desired - sorted.length;
-            }
-        }
-
-        if (idsToMarkDesfeita.length > 0) {
-            await runInChunks(idsToMarkDesfeita, 20, async (id) => {
-                await db.run("UPDATE labels SET status = 'desfeita', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
-            });
-        }
-
-        if (idsToNormalizeAguardando.length > 0) {
-            await runInChunks(idsToNormalizeAguardando, 20, async (id) => {
-                await db.run("UPDATE labels SET status = 'aguardando', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
-            });
-        }
-
-        const calibratedAt = new Date().toISOString();
-        const existingBalanco = await db.get('SELECT * FROM blocagem_balanco WHERE scope = ?', ['troco']);
-
-        if (existingBalanco) {
-            await db.run(
-                'UPDATE blocagem_balanco SET mode = ?, calibrated_at = ?, calibrated_by = ?, notes = ?, cofre_informado = ?, manual_offset = ?, kept_active_ids = ? WHERE scope = ?',
-                [
-                    'balanco',
-                    calibratedAt,
-                    req.user.username,
-                    notes,
-                    JSON.stringify(targetCofre),
-                    JSON.stringify(newManualOffset),
-                    JSON.stringify(keptActiveIds),
-                    'troco'
-                ]
-            );
-        } else {
-            await db.run(
-                'INSERT INTO blocagem_balanco (scope, mode, calibrated_at, calibrated_by, notes, cofre_informado, manual_offset, kept_active_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [
-                    'troco',
-                    'balanco',
-                    calibratedAt,
-                    req.user.username,
-                    notes,
-                    JSON.stringify(targetCofre),
-                    JSON.stringify(newManualOffset),
-                    JSON.stringify(keptActiveIds)
-                ]
-            );
-        }
-
-        await Promise.all([
-            db.run(
-                'INSERT INTO blocagem_historico (action_type, details, reason, created_by_username, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)',
-                ['balanco', JSON.stringify(targetCofre), notes || 'Balanço físico do cofre', req.user.username]
-            ),
-            db.run(
-                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                [req.user.id, 'balanco_cofre', 'blocagem', 1, JSON.stringify({ cofre: targetCofre, desfeitas_ajustadas: idsToMarkDesfeita.length, notes })]
-            )
-        ]);
-
-        const stock = await computeTrocoStock();
-        res.json({
-            success: true,
-            message: 'Balanço do cofre salvo com sucesso',
-            sistema: stock.sistema,
-            cofre: stock.cofre,
-            montada: stock.montada,
-            balanco: stock.balanco
-        });
-    } catch (error) {
-        console.error('Erro ao salvar balanço da blocagem:', error);
-        res.status(500).json({ error: 'Erro ao salvar balanço do cofre' });
-    }
-});
-
 // POST /api/blocagem/baixa
-// Dá baixa em pacotes abertos/desmanchados no cofre (por bipagem de códigos OU por quantidade)
+// Dá baixa em pacotes abertos/desmanchados no cofre (exclusivamente por bipagem/leitura da etiqueta)
 router.post('/baixa', async (req, res) => {
     try {
-        const { codes, quantities, reason } = req.body;
+        const { codes, quantities, reason } = req.body || {};
+        if (quantities !== undefined) {
+            return res.status(400).json({ error: 'A baixa por quantidade não é permitida. Bipe as etiquetas para realizar a baixa no cofre.' });
+        }
+        if (!Array.isArray(codes) || codes.length === 0) {
+            return res.status(400).json({ error: 'É obrigatório bipar pelo menos uma etiqueta para realizar a baixa no cofre.' });
+        }
+
         const cleanReason = reason ? String(reason).trim().slice(0, 300) : 'Desmanche no cofre';
 
         const stock = await computeTrocoStock();
-        const { validMontadas, drawerByType, manualOffset, balancoRow } = stock._internal;
+        const { validMontadas, balancoRow } = stock._internal;
         const validMontadaIdSet = new Set(validMontadas.map(l => Number(l.id)));
 
         const keptIdsArr = balancoRow ? safeJsonParse(balancoRow.kept_active_ids, []) : [];
@@ -551,124 +362,81 @@ router.post('/baixa', async (req, res) => {
         const processedByType = emptyCounts();
         let processedCount = 0;
         const errors = [];
-        const idsToMarkDesfeita = new Set();
+        const idsToMarkConsumida = new Set();
 
-        // Modo 1: Baixa por código / bipagem
-        if (Array.isArray(codes) && codes.length > 0) {
-            const uniqueInputs = [...new Set(codes.map(c => String(c || '').trim()).filter(Boolean))];
+        const uniqueInputs = [...new Set(codes.map(c => String(c || '').split(',')[0].trim().replace(/^#/, '')).filter(Boolean))];
 
-            for (const rawInput of uniqueInputs) {
-                let label = null;
-                if (/^\d+$/.test(rawInput)) {
-                    label = await db.get('SELECT * FROM labels WHERE id = ?', [parseInt(rawInput, 10)]);
-                } else {
-                    label = await db.get('SELECT * FROM labels WHERE code = ?', [rawInput]);
+        for (const rawInput of uniqueInputs) {
+            let label = null;
+            if (/^\d+$/.test(rawInput)) {
+                label = await db.get('SELECT * FROM labels WHERE id = ?', [parseInt(rawInput, 10)]);
+            } else {
+                label = await db.get('SELECT * FROM labels WHERE code = ?', [rawInput]);
+                if (!label && rawInput.toUpperCase() !== rawInput) {
+                    label = await db.get('SELECT * FROM labels WHERE code = ?', [rawInput.toUpperCase()]);
                 }
-
-                if (!label || label.deleted_at) {
-                    errors.push(`Etiqueta não encontrada: ${rawInput}`);
-                    continue;
-                }
-
-                const labelId = Number(label.id);
-                if (validMontadaIdSet.has(labelId)) {
-                    errors.push(`Etiqueta #${labelId} está montada no evento "${label.event_name || 'Ativo'}" — desmonte primeiro.`);
-                    continue;
-                }
-
-                const key = normalizeTypeKey(label.note_type);
-                if (!key) {
-                    errors.push(`Tipo inválido na etiqueta #${labelId}`);
-                    continue;
-                }
-
-                const inCurrentDrawer = drawerByType[key].some(d => Number(d.id) === labelId && !idsToMarkDesfeita.has(Number(d.id)));
-                if (inCurrentDrawer) {
-                    idsToMarkDesfeita.add(labelId);
-                    drawerByType[key] = drawerByType[key].filter(d => Number(d.id) !== labelId);
-                    if (keptSet.delete(labelId)) balancoTouched = true;
-                } else if (isDrawerStatus(label.status)) {
-                    // Estava em status de gaveta porém fora da janela de 14d (sem balanço) -> baixar mesmo assim
-                    idsToMarkDesfeita.add(labelId);
-                    if (manualOffset[key] > 0) {
-                        manualOffset[key]--;
-                        balancoTouched = true;
-                    }
-                } else {
-                    // Pacote físico com etiqueta antiga já marcada desfeita/consumida -> abater 1 do estoque do cofre desse tipo
-                    if (manualOffset[key] > 0) {
-                        manualOffset[key]--;
-                        balancoTouched = true;
-                    } else if (drawerByType[key].length > 0) {
-                        const oldest = [...drawerByType[key]].sort((a, b) => getLabelActivityMs(a) - getLabelActivityMs(b))[0];
-                        idsToMarkDesfeita.add(Number(oldest.id));
-                        drawerByType[key] = drawerByType[key].filter(d => Number(d.id) !== Number(oldest.id));
-                        if (keptSet.delete(Number(oldest.id))) balancoTouched = true;
-                    } else {
-                        errors.push(`Etiqueta #${labelId} já estava baixada e o cofre de ${key.replace('tipo_', '').toUpperCase()} já está zerado.`);
-                        continue;
+                if (!label) {
+                    const idPrefixMatch = rawInput.match(/^(\d+)[uU]/);
+                    if (idPrefixMatch) {
+                        label = await db.get('SELECT * FROM labels WHERE id = ?', [parseInt(idPrefixMatch[1], 10)]);
                     }
                 }
+            }
 
-                processedByType[key]++;
-                processedCount++;
+            if (!label || label.deleted_at) {
+                errors.push(`Etiqueta não encontrada: ${rawInput}`);
+                continue;
+            }
 
+            const labelId = Number(label.id);
+            if (idsToMarkConsumida.has(labelId)) {
+                continue;
+            }
+
+            if (validMontadaIdSet.has(labelId)) {
+                errors.push(`Etiqueta #${labelId} está montada no evento "${label.event_name || 'Ativo'}" — desmonte primeiro.`);
+                continue;
+            }
+
+            const key = normalizeTypeKey(label.note_type);
+            if (!key) {
+                errors.push(`Tipo inválido na etiqueta #${labelId}`);
+                continue;
+            }
+
+            if (!isDrawerStatus(label.status)) {
+                errors.push(`Etiqueta #${labelId} já foi consumida/baixada anteriormente e não está ativa no cofre.`);
+                continue;
+            }
+
+            idsToMarkConsumida.add(labelId);
+            if (keptSet.delete(labelId)) balancoTouched = true;
+            processedByType[key]++;
+            processedCount++;
+
+            await db.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                [req.user.id, 'baixa_cofre', 'label', labelId, JSON.stringify({ code: label.code, note_type: label.note_type, reason: cleanReason })]
+            );
+        }
+
+        if (idsToMarkConsumida.size > 0) {
+            await runInChunks(idsToMarkConsumida, 20, async (id) => {
                 await db.run(
-                    'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
-                    [req.user.id, 'baixa_cofre', 'label', labelId, JSON.stringify({ code: label.code, note_type: label.note_type, reason: cleanReason })]
+                    "UPDATE labels SET status = 'consumida', event_id = NULL, event_name = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    [id]
                 );
-            }
-        }
-
-        // Modo 2: Baixa por quantidade de pacotes por tipo
-        if (quantities && typeof quantities === 'object') {
-            for (const k of TYPE_KEYS) {
-                const reqQty = parseInt(quantities[k], 10) || 0;
-                if (reqQty <= 0) continue;
-
-                const availableInCofre = drawerByType[k].length + (manualOffset[k] || 0);
-                if (availableInCofre <= 0) {
-                    errors.push(`Cofre sem saldo disponível para ${k.replace('tipo_', '').toUpperCase()}.`);
-                    continue;
-                }
-
-                const effectiveQty = Math.min(reqQty, availableInCofre);
-                const fromOffset = Math.min(effectiveQty, manualOffset[k] || 0);
-                if (fromOffset > 0) {
-                    manualOffset[k] -= fromOffset;
-                    balancoTouched = true;
-                }
-
-                const fromLabels = effectiveQty - fromOffset;
-                if (fromLabels > 0) {
-                    const sortedOldestFirst = [...drawerByType[k]].sort((a, b) => getLabelActivityMs(a) - getLabelActivityMs(b));
-                    const chosen = sortedOldestFirst.slice(0, fromLabels);
-                    const chosenSet = new Set(chosen.map(c => Number(c.id)));
-                    for (const id of chosenSet) {
-                        idsToMarkDesfeita.add(id);
-                        if (keptSet.delete(id)) balancoTouched = true;
-                    }
-                    drawerByType[k] = drawerByType[k].filter(d => !chosenSet.has(Number(d.id)));
-                }
-
-                processedByType[k] += effectiveQty;
-                processedCount += effectiveQty;
-            }
-        }
-
-        if (idsToMarkDesfeita.size > 0) {
-            await runInChunks(idsToMarkDesfeita, 20, async (id) => {
-                await db.run("UPDATE labels SET status = 'desfeita', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [id]);
             });
         }
 
         if (balancoRow && balancoTouched) {
             await db.run(
-                'UPDATE blocagem_balanco SET manual_offset = ?, kept_active_ids = ? WHERE scope = ?',
-                [JSON.stringify(manualOffset), JSON.stringify(Array.from(keptSet)), 'troco']
+                'UPDATE blocagem_balanco SET kept_active_ids = ? WHERE scope = ?',
+                [JSON.stringify(Array.from(keptSet)), 'troco']
             );
         }
 
+        const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
         if (processedCount > 0) {
             await Promise.all([
                 db.run(
@@ -678,7 +446,8 @@ router.post('/baixa', async (req, res) => {
                 db.run(
                     'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
                     [req.user.id, 'baixa_cofre_lote', 'blocagem', 1, JSON.stringify({ processedCount, processedByType, reason: cleanReason })]
-                )
+                ),
+                db.invalidateCache(`blocagem_status_${currentMonth}`)
             ]);
         }
 
