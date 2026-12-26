@@ -14,6 +14,13 @@ const blocagem = {
     lastData: null,
     baixaMode: 'scan',
     baixaScannedCodes: [],
+    auditoriaScannedLabels: [],
+    auditoriaTypeFilter: null,
+    _auditoriaCatalogById: new Map(),
+    _auditoriaCatalogByCode: new Map(),
+    _auditoriaCatalogPromise: null,
+    _auditoriaSubmitting: false,
+    _audioCtx: null,
 
     init() {
         const now = new Date();
@@ -175,9 +182,13 @@ const blocagem = {
             if (balancoInfo && balancoInfo.calibrated_at) {
                 const bDate = new Date(balancoInfo.calibrated_at);
                 const dateFmt = `${bDate.toLocaleDateString('pt-BR')} às ${bDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-                balancoText = `<span style="color: var(--success, #10b981);">⚖️ Último balanço do cofre: <strong>${dateFmt}</strong> por <strong>${app.escapeHtml(balancoInfo.calibrated_by || '—')}</strong></span>`;
+                if (balancoInfo.mode === 'auditoria') {
+                    balancoText = `<span style="color: var(--success, #10b981);">🔍 Última auditoria por leitura: <strong>${dateFmt}</strong> por <strong>${app.escapeHtml(balancoInfo.calibrated_by || '—')}</strong></span>`;
+                } else {
+                    balancoText = `<span style="color: var(--success, #10b981);">⚖️ Último balanço do cofre: <strong>${dateFmt}</strong> por <strong>${app.escapeHtml(balancoInfo.calibrated_by || '—')}</strong></span>`;
+                }
             } else {
-                balancoText = `<span style="color: var(--text-secondary);">💡 Use <strong>⚖️ Balanço do Cofre</strong> para sincronizar a gaveta física e <strong>📦 Baixa no Cofre</strong> quando abrir pacotes.</span>`;
+                balancoText = `<span style="color: var(--text-secondary);">💡 Use <strong>🔍 Auditoria</strong> para zerar e ler apenas etiquetas reais, <strong>⚖️ Balanço</strong> ou <strong>📦 Baixa</strong>.</span>`;
             }
 
             infoEl.innerHTML = `
@@ -324,6 +335,87 @@ const blocagem = {
                 </div>
             `;
             document.body.appendChild(baixaModal);
+        }
+
+        if (!document.getElementById('blocagemAuditoriaModal')) {
+            const auditoriaModal = document.createElement('div');
+            auditoriaModal.id = 'blocagemAuditoriaModal';
+            auditoriaModal.className = 'modal';
+            auditoriaModal.innerHTML = `
+                <div class="modal-content" style="max-width: 860px; width: 95%;">
+                    <div class="modal-header">
+                        <h2>🔍 Auditoria de Blocagem</h2>
+                        <button class="close-btn no-cooldown" onclick="blocagem.closeAuditoriaModal()">&times;</button>
+                    </div>
+
+                    <div style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); border-left: 4px solid #f59e0b; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.85rem; color: var(--text-primary); line-height: 1.4;">
+                        Ao finalizar a auditoria, o sistema <strong>zera o módulo de Blocagem</strong>, contabiliza <strong>somente as etiquetas lidas abaixo</strong> e altera o status de <strong>todas as demais etiquetas não lidas</strong> para <strong>Consumidas</strong>.
+                    </div>
+
+                    <div style="border: 2px dashed var(--primary, #6366f1); border-radius: 10px; background: var(--bg-tertiary, #171717); padding: 0.85rem; margin-bottom: 0.65rem;">
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                            <input type="text" id="blocagemAuditoriaScanInput" class="form-control"
+                                placeholder="Clique aqui e bipe o QR Code ou digite o #ID / código da etiqueta e tecle Enter..."
+                                style="flex: 1; font-size: 1rem; font-weight: 700; padding: 0.6rem 0.85rem;"
+                                autocomplete="off"
+                                onkeydown="if(event.key==='Enter'){event.preventDefault(); blocagem.handleAuditoriaScanSubmit();}">
+                            <button type="button" class="btn btn-primary no-cooldown" style="padding: 0.6rem 1.1rem; font-weight: 700; white-space: nowrap;" onclick="blocagem.handleAuditoriaScanSubmit()">+ Ler Etiqueta</button>
+                        </div>
+                        <div id="blocagemAuditoriaFeedback" style="margin-top: 0.5rem; min-height: 1.25rem; font-size: 0.83rem; color: var(--text-muted);">
+                            Pronto para leitura. Bipe as etiquetas físicas que devem permanecer na Blocagem.
+                        </div>
+                    </div>
+
+                    <div id="blocagemAuditoriaSummaryGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 0.5rem; margin-bottom: 0.9rem;"></div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                        <div style="font-size: 0.92rem; font-weight: 700; color: var(--text-primary);">
+                            Etiquetas Lidas (<span id="blocagemAuditoriaCount">0</span>)
+                            <span id="blocagemAuditoriaActiveFilterBadge" style="display: none; font-size: 0.75rem; margin-left: 0.4rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--bg-tertiary, #171717); border: 1px solid var(--border-color, #262626); cursor: pointer;" onclick="blocagem.setAuditoriaTypeFilter(null)"></span>
+                        </div>
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                            <input type="text" id="blocagemAuditoriaSearch" class="form-control" placeholder="🔍 Filtrar lidas..." style="width: 175px; padding: 0.3rem 0.6rem; font-size: 0.82rem;" oninput="blocagem.renderAuditoriaList()">
+                            <button type="button" class="btn btn-secondary no-cooldown" style="padding: 0.3rem 0.65rem; font-size: 0.8rem;" onclick="blocagem.clearAuditoriaList()">🧹 Limpar Lista</button>
+                        </div>
+                    </div>
+
+                    <div style="max-height: 230px; overflow-y: auto; border: 1px solid var(--border-color, #262626); border-radius: 8px; background: var(--bg-tertiary, #171717); margin-bottom: 0.9rem;">
+                        <table style="margin: 0; width: 100%; font-size: 0.86rem;">
+                            <thead>
+                                <tr style="position: sticky; top: 0; background: var(--bg-secondary, #0a0a0a); z-index: 1;">
+                                    <th style="padding: 0.45rem 0.6rem; text-align: center; width: 50px;">#</th>
+                                    <th style="padding: 0.45rem 0.6rem;">ID / Código</th>
+                                    <th style="padding: 0.45rem 0.6rem;">Tipo</th>
+                                    <th style="padding: 0.45rem 0.6rem; text-align: right;">Valor</th>
+                                    <th style="padding: 0.45rem 0.6rem; text-align: center; width: 90px;">Ação</th>
+                                </tr>
+                            </thead>
+                            <tbody id="blocagemAuditoriaTableBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div id="blocagemAuditoriaMountedBox" style="display: none; background: var(--bg-tertiary, #171717); border: 1px solid var(--border-color, #262626); border-radius: 8px; padding: 0.65rem 0.85rem; margin-bottom: 0.85rem;">
+                        <label style="display: flex; align-items: flex-start; gap: 0.55rem; cursor: pointer; margin: 0; font-size: 0.84rem; color: var(--text-primary);">
+                            <input type="checkbox" id="blocagemAuditoriaKeepMounted" style="margin-top: 0.2rem; cursor: pointer;">
+                            <span>
+                                Preservar ativas as <strong id="blocagemAuditoriaMountedQty" style="color: #f59e0b;">0</strong> etiqueta(s) que estão atualmente <strong>Em Montagem (na rua)</strong>
+                                <small style="display: block; color: var(--text-muted); margin-top: 0.15rem;">Desmarcado (padrão): zera 100% da Blocagem, contabiliza somente as etiquetas lidas acima e muda todas as demais para consumidas.</small>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="input-group" style="margin-bottom: 1.1rem;">
+                        <label style="font-size: 0.82rem; color: var(--text-secondary);">Observação da Auditoria (opcional)</label>
+                        <input type="text" id="blocagemAuditoriaNotes" class="form-control" placeholder="Ex: AUDITORIA COMPLETA POR LEITURA DE ETIQUETAS" maxlength="250">
+                    </div>
+
+                    <div style="display: flex; gap: 0.75rem; justify-content: flex-end; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-secondary no-cooldown" onclick="blocagem.closeAuditoriaModal()">Cancelar</button>
+                        <button type="button" id="btnSubmitAuditoria" class="btn no-cooldown" style="background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; font-weight: 700; border: none; padding: 0.55rem 1.25rem;" onclick="blocagem.submitAuditoria()">✅ Finalizar Auditoria</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(auditoriaModal);
         }
     },
 
@@ -605,6 +697,555 @@ const blocagem = {
         } catch (error) {
             console.error('Erro ao registrar baixa:', error);
             alert('Falha ao registrar baixa: ' + (error.message || 'Erro desconhecido'));
+        }
+    },
+
+    // === Auditoria da Blocagem (Zerar + Contabilizar somente etiquetas lidas + Demais -> Consumidas) ===
+    _normalizeNoteType(noteType) {
+        const t = String(noteType || '').toLowerCase().trim();
+        if (t === '2' || t === 'tipo_2') return '2';
+        if (t === '5' || t === 'tipo_5') return '5';
+        if (t === '10' || t === 'tipo_10') return '10';
+        if (t === 'bloco' || t === 'tipo_bloco') return 'bloco';
+        if (t === 'moedas' || t === 'tipo_moedas') return 'moedas';
+        if (t === 'moedas_miudas' || t === 'moedas miudas' || t === 'moedas miúdas' || t === 'tipo_moedas_miudas') return 'moedas_miudas';
+        return null;
+    },
+
+    _ingestAuditoriaCatalog(list) {
+        if (!Array.isArray(list)) return;
+        this._auditoriaCatalogById = new Map();
+        this._auditoriaCatalogByCode = new Map();
+        for (const item of list) {
+            if (!item || item.deleted_at) continue;
+            this._upsertAuditoriaCatalogItem(item);
+        }
+    },
+
+    _upsertAuditoriaCatalogItem(item) {
+        if (!item || item.id === undefined || item.id === null) return;
+        const idStr = String(Number(item.id));
+        this._auditoriaCatalogById.set(idStr, item);
+        if (item.code) {
+            this._auditoriaCatalogByCode.set(String(item.code).trim().toLowerCase(), item);
+        }
+    },
+
+    async _prefetchAuditoriaCatalog() {
+        // Semear imediatamente de caches já carregados em Montagem/Desmontagem se existirem
+        if (this._auditoriaCatalogById.size === 0) {
+            if (typeof montagem !== 'undefined' && Array.isArray(montagem.labelsCache) && montagem.labelsCache.length > 0) {
+                this._ingestAuditoriaCatalog(montagem.labelsCache);
+            } else if (typeof desmontagem !== 'undefined' && Array.isArray(desmontagem.labelsCache) && desmontagem.labelsCache.length > 0) {
+                this._ingestAuditoriaCatalog(desmontagem.labelsCache);
+            }
+        }
+
+        if (this._auditoriaCatalogPromise) return this._auditoriaCatalogPromise;
+        this._auditoriaCatalogPromise = app.apiRequest('/api/labels?view=montagem')
+            .then(res => (res && res.ok) ? res.json() : null)
+            .then(data => {
+                if (Array.isArray(data)) {
+                    this._ingestAuditoriaCatalog(data);
+                }
+                return data;
+            })
+            .catch(err => console.warn('Aviso ao pré-carregar catálogo para auditoria:', err))
+            .finally(() => {
+                this._auditoriaCatalogPromise = null;
+            });
+        return this._auditoriaCatalogPromise;
+    },
+
+    _saveAuditoriaDraft() {
+        try {
+            sessionStorage.setItem('blocagem_auditoria_draft', JSON.stringify(this.auditoriaScannedLabels));
+        } catch (e) {}
+    },
+
+    _loadAuditoriaDraft() {
+        try {
+            const raw = sessionStorage.getItem('blocagem_auditoria_draft');
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                this.auditoriaScannedLabels = parsed.filter(x => x && x.id && this._normalizeNoteType(x.note_type));
+            }
+        } catch (e) {}
+    },
+
+    _clearAuditoriaDraft() {
+        try {
+            sessionStorage.removeItem('blocagem_auditoria_draft');
+        } catch (e) {}
+    },
+
+    _playAuditoriaBeep(kind) {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!this._audioCtx) this._audioCtx = new AudioCtx();
+            if (this._audioCtx.state === 'suspended') {
+                this._audioCtx.resume().catch(() => {});
+            }
+            const ctx = this._audioCtx;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            const now = ctx.currentTime;
+            if (kind === 'success') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, now);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+                osc.start(now);
+                osc.stop(now + 0.12);
+            } else if (kind === 'warn') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(340, now);
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.start(now);
+                osc.stop(now + 0.23);
+            } else {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(175, now);
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            }
+        } catch (e) {}
+    },
+
+    _setAuditoriaFeedback(messageHtml, level = 'neutral') {
+        const el = document.getElementById('blocagemAuditoriaFeedback');
+        if (!el) return;
+        const colors = {
+            neutral: 'var(--text-muted)',
+            success: 'var(--success, #10b981)',
+            warn: '#f59e0b',
+            error: 'var(--error, #ef4444)'
+        };
+        el.style.color = colors[level] || colors.neutral;
+        el.innerHTML = messageHtml;
+    },
+
+    openAuditoriaModal() {
+        this._ensureModals();
+        if (!this.lastData) {
+            this.load().then(() => this.openAuditoriaModal());
+            return;
+        }
+
+        if (this.auditoriaScannedLabels.length === 0) {
+            this._loadAuditoriaDraft();
+        }
+        this.auditoriaTypeFilter = null;
+
+        const searchEl = document.getElementById('blocagemAuditoriaSearch');
+        if (searchEl) searchEl.value = '';
+
+        const keepMountedEl = document.getElementById('blocagemAuditoriaKeepMounted');
+        if (keepMountedEl) keepMountedEl.checked = false;
+
+        const montadaCounts = (this.lastData && this.lastData.montada) ? this.lastData.montada : {};
+        let totalMontada = 0;
+        for (const cfg of Object.values(this.typeConfig)) {
+            totalMontada += Number(montadaCounts[cfg.key]) || 0;
+        }
+        const mountedBox = document.getElementById('blocagemAuditoriaMountedBox');
+        const mountedQty = document.getElementById('blocagemAuditoriaMountedQty');
+        if (mountedBox && mountedQty) {
+            mountedQty.textContent = String(totalMontada);
+            mountedBox.style.display = totalMontada > 0 ? 'block' : 'none';
+        }
+
+        this._prefetchAuditoriaCatalog();
+        this.renderAuditoriaModalState();
+        this._setAuditoriaFeedback(
+            this.auditoriaScannedLabels.length > 0
+                ? `📋 Lista em andamento restaurada (${this.auditoriaScannedLabels.length} etiqueta(s)). Continue bipando ou clique em Limpar Lista para recomeçar.`
+                : 'Pronto para leitura. Bipe as etiquetas físicas que devem permanecer na Blocagem.',
+            'neutral'
+        );
+
+        document.getElementById('blocagemAuditoriaModal').classList.add('active');
+        setTimeout(() => {
+            const scanInput = document.getElementById('blocagemAuditoriaScanInput');
+            if (scanInput) {
+                scanInput.value = '';
+                scanInput.focus();
+            }
+        }, 80);
+    },
+
+    closeAuditoriaModal() {
+        if (this._auditoriaSubmitting) return;
+        const modal = document.getElementById('blocagemAuditoriaModal');
+        if (modal) modal.classList.remove('active');
+    },
+
+    async _resolveAuditoriaToken(rawToken) {
+        const clean = String(rawToken || '').split(',')[0].trim().replace(/^#/, '');
+        if (!clean) return null;
+
+        const lower = clean.toLowerCase();
+        let found = this._auditoriaCatalogByCode.get(lower) || null;
+        if (!found && /^\d+$/.test(clean)) {
+            found = this._auditoriaCatalogById.get(String(parseInt(clean, 10))) || null;
+        }
+        if (!found) {
+            const prefixMatch = clean.match(/^(\d+)[uU]/);
+            if (prefixMatch) {
+                found = this._auditoriaCatalogById.get(String(parseInt(prefixMatch[1], 10))) || null;
+            }
+        }
+
+        if (found) return found;
+
+        // Fallback direto no backend caso o catálogo ainda esteja carregando ou a etiqueta seja recém-criada
+        const res = await app.apiRequest(`/api/blocagem/lookup-label?q=${encodeURIComponent(clean)}`);
+        if (res && res.ok) {
+            const data = await res.json();
+            if (data && data.id) {
+                this._upsertAuditoriaCatalogItem(data);
+                return data;
+            }
+        }
+        return null;
+    },
+
+    async handleAuditoriaScanSubmit() {
+        const input = document.getElementById('blocagemAuditoriaScanInput');
+        if (!input || this._auditoriaSubmitting) return;
+
+        const rawValue = input.value.trim();
+        input.value = '';
+        input.focus();
+        if (!rawValue) return;
+
+        // Suportar tanto leitura unitária (scanner) quanto colagem de múltiplos códigos separados por quebra de linha/espaço/;
+        const tokens = rawValue
+            .split(/[\r\n;\t ]+/)
+            .map(s => s.split(',')[0].trim().replace(/^#/, ''))
+            .filter(Boolean);
+
+        if (tokens.length === 0) return;
+
+        let addedCount = 0;
+        let dupCount = 0;
+        let notFoundList = [];
+        let lastAdded = null;
+
+        for (const token of tokens) {
+            try {
+                const resolved = await this._resolveAuditoriaToken(token);
+                if (!resolved) {
+                    notFoundList.push(token);
+                    continue;
+                }
+
+                const normType = this._normalizeNoteType(resolved.note_type);
+                const cfg = normType ? this.typeConfig[normType] : null;
+                if (!cfg) {
+                    notFoundList.push(token);
+                    continue;
+                }
+
+                const numId = Number(resolved.id);
+                if (this.auditoriaScannedLabels.some(item => Number(item.id) === numId)) {
+                    dupCount++;
+                    lastAdded = { duplicate: true, id: numId, code: resolved.code, label: cfg.label };
+                    continue;
+                }
+
+                const entry = {
+                    id: numId,
+                    code: resolved.code || String(numId),
+                    note_type: normType,
+                    scannedAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                };
+                this.auditoriaScannedLabels.unshift(entry);
+                addedCount++;
+                lastAdded = { duplicate: false, entry, cfg };
+            } catch (err) {
+                console.error('Erro ao consultar etiqueta na auditoria:', err);
+                notFoundList.push(token);
+            }
+        }
+
+        this._saveAuditoriaDraft();
+        this.renderAuditoriaModalState();
+
+        if (tokens.length === 1) {
+            if (addedCount === 1 && lastAdded && !lastAdded.duplicate) {
+                this._playAuditoriaBeep('success');
+                const valFmt = lastAdded.cfg.unitValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                this._setAuditoriaFeedback(
+                    `✅ Lida: <strong>#${lastAdded.entry.id}</strong> (${app.escapeHtml(lastAdded.entry.code)}) — <strong>${lastAdded.cfg.label}</strong> (${valFmt})`,
+                    'success'
+                );
+            } else if (dupCount === 1 && lastAdded && lastAdded.duplicate) {
+                this._playAuditoriaBeep('warn');
+                this._setAuditoriaFeedback(
+                    `⚠️ Etiqueta <strong>#${lastAdded.id}</strong> (${lastAdded.label}) já foi lida nesta auditoria!`,
+                    'warn'
+                );
+            } else {
+                this._playAuditoriaBeep('error');
+                this._setAuditoriaFeedback(
+                    `❌ Etiqueta <strong>"${app.escapeHtml(tokens[0])}"</strong> não encontrada no sistema!`,
+                    'error'
+                );
+            }
+        } else {
+            if (notFoundList.length > 0) {
+                this._playAuditoriaBeep('warn');
+                this._setAuditoriaFeedback(
+                    `📋 Lote processado: <strong>${addedCount}</strong> adicionada(s), <strong>${dupCount}</strong> duplicada(s), <strong>${notFoundList.length}</strong> não encontrada(s) (${app.escapeHtml(notFoundList.slice(0, 5).join(', '))}).`,
+                    'warn'
+                );
+            } else {
+                this._playAuditoriaBeep('success');
+                this._setAuditoriaFeedback(
+                    `✅ Lote processado: <strong>${addedCount}</strong> etiqueta(s) adicionada(s)${dupCount > 0 ? ` (${dupCount} duplicada(s) ignorada(s))` : ''}.`,
+                    'success'
+                );
+            }
+        }
+    },
+
+    removeAuditoriaLabel(labelId) {
+        const numId = Number(labelId);
+        this.auditoriaScannedLabels = this.auditoriaScannedLabels.filter(item => Number(item.id) !== numId);
+        this._saveAuditoriaDraft();
+        this.renderAuditoriaModalState();
+        const scanInput = document.getElementById('blocagemAuditoriaScanInput');
+        if (scanInput) scanInput.focus();
+    },
+
+    clearAuditoriaList() {
+        if (this.auditoriaScannedLabels.length === 0) return;
+        if (!confirm(`Deseja limpar todas as ${this.auditoriaScannedLabels.length} etiqueta(s) bipadas da lista atual?`)) {
+            return;
+        }
+        this.auditoriaScannedLabels = [];
+        this.auditoriaTypeFilter = null;
+        this._clearAuditoriaDraft();
+        this.renderAuditoriaModalState();
+        this._setAuditoriaFeedback('🧹 Lista limpa. Bipe as etiquetas físicas para iniciar nova contagem.', 'neutral');
+        const scanInput = document.getElementById('blocagemAuditoriaScanInput');
+        if (scanInput) scanInput.focus();
+    },
+
+    setAuditoriaTypeFilter(typeKey) {
+        this.auditoriaTypeFilter = this.auditoriaTypeFilter === typeKey ? null : typeKey;
+        this.renderAuditoriaModalState();
+    },
+
+    renderAuditoriaModalState() {
+        const countsByType = {};
+        for (const type of Object.keys(this.typeConfig)) {
+            countsByType[type] = 0;
+        }
+        let totalValue = 0;
+
+        for (const item of this.auditoriaScannedLabels) {
+            const norm = this._normalizeNoteType(item.note_type);
+            if (norm && this.typeConfig[norm]) {
+                countsByType[norm]++;
+                totalValue += this.typeConfig[norm].unitValue;
+            }
+        }
+
+        const summaryGrid = document.getElementById('blocagemAuditoriaSummaryGrid');
+        if (summaryGrid) {
+            let html = '';
+            for (const [type, cfg] of Object.entries(this.typeConfig)) {
+                const count = countsByType[type] || 0;
+                const isSelected = this.auditoriaTypeFilter === type;
+                const titleColor = cfg.textColor || cfg.color;
+                html += `
+                    <div onclick="blocagem.setAuditoriaTypeFilter('${type}')" title="Clique para filtrar ${cfg.label}"
+                        style="cursor: pointer; user-select: none; background: ${isSelected ? 'rgba(99, 102, 241, 0.16)' : 'var(--bg-tertiary, #171717)'}; border: 1px solid ${isSelected ? cfg.color : 'var(--border-color, #262626)'}; border-left: 3px solid ${cfg.color}; border-radius: 8px; padding: 0.5rem 0.65rem;">
+                        <div style="font-size: 0.7rem; font-weight: 700; color: ${titleColor}; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${cfg.label}</div>
+                        <div style="font-size: 1.35rem; font-weight: 700; color: var(--text-primary); line-height: 1.15; margin-top: 0.1rem;">${count}</div>
+                    </div>
+                `;
+            }
+
+            const totalValFmt = totalValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            html += `
+                <div onclick="blocagem.setAuditoriaTypeFilter(null)" title="Mostrar todas"
+                    style="cursor: pointer; user-select: none; background: linear-gradient(135deg, var(--primary, #6366f1), #7c3aed); border-radius: 8px; padding: 0.5rem 0.65rem; color: #fff;">
+                    <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; opacity: 0.92;">Total Lido</div>
+                    <div style="font-size: 1.35rem; font-weight: 700; line-height: 1.15; margin-top: 0.1rem;">${this.auditoriaScannedLabels.length}</div>
+                    <div style="font-size: 0.7rem; opacity: 0.9; margin-top: 0.05rem;">${totalValFmt}</div>
+                </div>
+            `;
+            summaryGrid.innerHTML = html;
+        }
+
+        const countEl = document.getElementById('blocagemAuditoriaCount');
+        if (countEl) countEl.textContent = String(this.auditoriaScannedLabels.length);
+
+        const badgeEl = document.getElementById('blocagemAuditoriaActiveFilterBadge');
+        if (badgeEl) {
+            if (this.auditoriaTypeFilter && this.typeConfig[this.auditoriaTypeFilter]) {
+                badgeEl.style.display = 'inline-block';
+                badgeEl.textContent = `Filtro: ${this.typeConfig[this.auditoriaTypeFilter].label} ✕`;
+            } else {
+                badgeEl.style.display = 'none';
+            }
+        }
+
+        this.renderAuditoriaList();
+    },
+
+    renderAuditoriaList() {
+        const tbody = document.getElementById('blocagemAuditoriaTableBody');
+        if (!tbody) return;
+
+        const searchEl = document.getElementById('blocagemAuditoriaSearch');
+        const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+
+        const filtered = this.auditoriaScannedLabels.filter(item => {
+            if (this.auditoriaTypeFilter && item.note_type !== this.auditoriaTypeFilter) return false;
+            if (!q) return true;
+            const cfg = this.typeConfig[item.note_type];
+            const labelName = cfg ? cfg.label.toLowerCase() : '';
+            return String(item.id).includes(q)
+                || String(item.code || '').toLowerCase().includes(q)
+                || labelName.includes(q);
+        });
+
+        if (filtered.length === 0) {
+            const emptyMsg = this.auditoriaScannedLabels.length === 0
+                ? 'Nenhuma etiqueta lida ainda — a Blocagem iniciará zerada (0) e somará apenas o que você bipar.'
+                : 'Nenhuma etiqueta lida corresponde ao filtro atual.';
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 1.25rem;">${emptyMsg}</td></tr>`;
+            return;
+        }
+
+        const totalLen = filtered.length;
+        let html = '';
+        filtered.forEach((item, idx) => {
+            const cfg = this.typeConfig[item.note_type] || { label: item.note_type, color: '#888', unitValue: 0 };
+            const titleColor = cfg.textColor || cfg.color;
+            const valFmt = cfg.unitValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            html += `
+                <tr>
+                    <td style="padding: 0.4rem 0.6rem; text-align: center; color: var(--text-muted); font-size: 0.78rem;">${totalLen - idx}</td>
+                    <td style="padding: 0.4rem 0.6rem; font-family: monospace; font-weight: 700;">
+                        #${item.id} <span style="color: var(--text-muted); font-weight: 400; font-size: 0.8rem;">(${app.escapeHtml(item.code)})</span>
+                    </td>
+                    <td style="padding: 0.4rem 0.6rem;">
+                        <span style="display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: ${cfg.color}; margin-right: 0.4rem;"></span>
+                        <strong style="color: ${titleColor};">${cfg.label}</strong>
+                    </td>
+                    <td style="padding: 0.4rem 0.6rem; text-align: right; font-weight: 600;">${valFmt}</td>
+                    <td style="padding: 0.4rem 0.6rem; text-align: center;">
+                        <button type="button" class="btn btn-secondary no-cooldown" style="padding: 0.15rem 0.55rem; font-size: 0.75rem; color: var(--error, #ef4444);" onclick="blocagem.removeAuditoriaLabel(${item.id})">Remover</button>
+                    </td>
+                </tr>
+            `;
+        });
+        tbody.innerHTML = html;
+    },
+
+    async submitAuditoria() {
+        if (this._auditoriaSubmitting) return;
+
+        // Se houver algum código digitado no input sem Enter, processar primeiro
+        const pendingInput = document.getElementById('blocagemAuditoriaScanInput');
+        if (pendingInput && pendingInput.value.trim()) {
+            await this.handleAuditoriaScanSubmit();
+        }
+
+        const scannedCount = this.auditoriaScannedLabels.length;
+        const keepMountedEl = document.getElementById('blocagemAuditoriaKeepMounted');
+        const keepMounted = Boolean(keepMountedEl && keepMountedEl.checked);
+        const notesEl = document.getElementById('blocagemAuditoriaNotes');
+        const notes = notesEl ? notesEl.value.trim() : '';
+
+        let confirmMsg = '';
+        if (scannedCount === 0 && !keepMounted) {
+            confirmMsg = 'ATENÇÃO: Nenhuma etiqueta foi lida!\n\n' +
+                'Ao confirmar, o módulo de Blocagem será totalmente ZERADO (0 etiquetas) e TODAS as etiquetas do sistema terão o status alterado para CONSUMIDAS.\n\n' +
+                'Deseja realmente zerar toda a Blocagem?';
+        } else {
+            confirmMsg = `Confirmar Auditoria da Blocagem?\n\n` +
+                `• Etiquetas lidas que serão contabilizadas no Cofre: ${scannedCount}\n` +
+                (keepMounted ? `• Etiquetas Em Montagem na rua: serão preservadas\n` : `• Etiquetas Em Montagem não lidas: também virarão CONSUMIDAS (Blocagem 100% zerada antes da leitura)\n`) +
+                `• Todas as demais etiquetas não lidas terão o status alterado para CONSUMIDAS.\n\n` +
+                `Deseja finalizar a auditoria agora?`;
+        }
+
+        if (!confirm(confirmMsg)) return;
+
+        const submitBtn = document.getElementById('btnSubmitAuditoria');
+        const originalBtnText = submitBtn ? submitBtn.innerHTML : '✅ Finalizar Auditoria';
+        this._auditoriaSubmitting = true;
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '⏳ Processando Auditoria...';
+        }
+
+        try {
+            const labelIds = this.auditoriaScannedLabels.map(item => Number(item.id));
+            const response = await app.apiRequest('/api/blocagem/auditoria', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    label_ids: labelIds,
+                    keep_mounted: keepMounted,
+                    notes: notes || 'AUDITORIA POR LEITURA DE ETIQUETAS'
+                })
+            });
+
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                alert('Erro ao realizar auditoria: ' + (result.error || 'Erro desconhecido'));
+                return;
+            }
+
+            this.auditoriaScannedLabels = [];
+            this.auditoriaTypeFilter = null;
+            this._clearAuditoriaDraft();
+            this._auditoriaCatalogById.clear();
+            this._auditoriaCatalogByCode.clear();
+
+            if (app.invalidateCacheFor) {
+                app.invalidateCacheFor('/api/blocagem');
+                app.invalidateCacheFor('/api/labels');
+            }
+            if (typeof montagem !== 'undefined') montagem.labelsCache = null;
+            if (typeof desmontagem !== 'undefined') desmontagem.labelsCache = null;
+
+            this._auditoriaSubmitting = false;
+            this.closeAuditoriaModal();
+            if (notesEl) notesEl.value = '';
+
+            await this.load();
+
+            const msg = `Auditoria concluída! ${result.auditedCount || 0} etiqueta(s) contabilizada(s) na Blocagem e ${result.consumedCount || 0} etiqueta(s) não lida(s) alterada(s) para consumidas.`;
+            if (typeof utils !== 'undefined' && utils.showToast) {
+                utils.showToast(msg, 'success');
+            } else {
+                alert(msg);
+            }
+        } catch (error) {
+            console.error('Erro ao finalizar auditoria:', error);
+            alert('Falha ao finalizar auditoria: ' + (error.message || 'Erro desconhecido'));
+        } finally {
+            this._auditoriaSubmitting = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnText;
+            }
         }
     },
 

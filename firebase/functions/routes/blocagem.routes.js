@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { FieldValue } = require('firebase-admin/firestore');
 const db = require('../database');
 const auth = require('../auth');
 
@@ -70,6 +71,20 @@ async function runInChunks(items, chunkSize, fn) {
     const arr = Array.from(items);
     for (let i = 0; i < arr.length; i += chunkSize) {
         await Promise.all(arr.slice(i, i + chunkSize).map(fn));
+    }
+}
+
+async function commitBatchUpdates(updates) {
+    if (!updates || updates.length === 0) return;
+    const fdb = db.db;
+    const BATCH_SIZE = 400;
+    for (let i = 0; i < updates.length; i += BATCH_SIZE) {
+        const batch = fdb.batch();
+        const slice = updates.slice(i, i + BATCH_SIZE);
+        for (const item of slice) {
+            batch.update(item.ref, item.data);
+        }
+        await batch.commit();
     }
 }
 
@@ -235,36 +250,38 @@ async function computeTrocoStock() {
             if (key) drawerByType[key].push(row);
         }
 
-        // Auto-conciliação 1-para-1 caso um pacote físico antigo (pré-balanço) do fundo da gaveta seja bipado na montagem/desmontagem
+        // Auto-conciliação 1-para-1 (apenas para Balanço manual por quantidade; na Auditoria todas as etiquetas não lidas já viraram consumidas)
         let balancoChanged = false;
         const displacedDrawerIds = new Set();
 
-        for (const row of [...validMontadas, ...drawerLabels]) {
-            const idNum = Number(row.id);
-            if (keptSet.has(idNum)) continue;
+        if (balancoRow.mode !== 'auditoria') {
+            for (const row of [...validMontadas, ...drawerLabels]) {
+                const idNum = Number(row.id);
+                if (keptSet.has(idNum)) continue;
 
-            const printMs = getLabelPrintMs(row);
-            const isPreBalancoLabel = calibratedMs > 0 && printMs > 0 && printMs < (calibratedMs - 60 * 1000);
-            if (!isPreBalancoLabel) continue;
+                const printMs = getLabelPrintMs(row);
+                const isPreBalancoLabel = calibratedMs > 0 && printMs > 0 && printMs < (calibratedMs - 60 * 1000);
+                if (!isPreBalancoLabel) continue;
 
-            const key = normalizeTypeKey(row.note_type);
-            if (!key) continue;
+                const key = normalizeTypeKey(row.note_type);
+                if (!key) continue;
 
-            keptSet.add(idNum);
-            balancoChanged = true;
+                keptSet.add(idNum);
+                balancoChanged = true;
 
-            if (manualOffset[key] > 0) {
-                manualOffset[key]--;
-            } else {
-                // Substituir o slot de gaveta pré-balanço mais antigo do mesmo tipo para não duplicar estoque
-                const candidatesToSwap = drawerByType[key]
-                    .filter(d => Number(d.id) !== idNum && !displacedDrawerIds.has(Number(d.id)) && keptSet.has(Number(d.id)))
-                    .sort((a, b) => getLabelActivityMs(a) - getLabelActivityMs(b));
-                if (candidatesToSwap.length > 0) {
-                    const victim = candidatesToSwap[0];
-                    const victimId = Number(victim.id);
-                    displacedDrawerIds.add(victimId);
-                    keptSet.delete(victimId);
+                if (manualOffset[key] > 0) {
+                    manualOffset[key]--;
+                } else {
+                    // Substituir o slot de gaveta pré-balanço mais antigo do mesmo tipo para não duplicar estoque
+                    const candidatesToSwap = drawerByType[key]
+                        .filter(d => Number(d.id) !== idNum && !displacedDrawerIds.has(Number(d.id)) && keptSet.has(Number(d.id)))
+                        .sort((a, b) => getLabelActivityMs(a) - getLabelActivityMs(b));
+                    if (candidatesToSwap.length > 0) {
+                        const victim = candidatesToSwap[0];
+                        const victimId = Number(victim.id);
+                        displacedDrawerIds.add(victimId);
+                        keptSet.delete(victimId);
+                    }
                 }
             }
         }
@@ -286,6 +303,7 @@ async function computeTrocoStock() {
         }
 
         balancoInfo = {
+            mode: balancoRow.mode || 'balanco',
             calibrated_at: balancoRow.calibrated_at,
             calibrated_by: balancoRow.calibrated_by || null,
             notes: balancoRow.notes || null
@@ -461,8 +479,9 @@ router.post('/balanco', async (req, res) => {
 
         if (existingBalanco) {
             await db.run(
-                'UPDATE blocagem_balanco SET calibrated_at = ?, calibrated_by = ?, notes = ?, cofre_informado = ?, manual_offset = ?, kept_active_ids = ? WHERE scope = ?',
+                'UPDATE blocagem_balanco SET mode = ?, calibrated_at = ?, calibrated_by = ?, notes = ?, cofre_informado = ?, manual_offset = ?, kept_active_ids = ? WHERE scope = ?',
                 [
+                    'balanco',
                     calibratedAt,
                     req.user.username,
                     notes,
@@ -474,9 +493,10 @@ router.post('/balanco', async (req, res) => {
             );
         } else {
             await db.run(
-                'INSERT INTO blocagem_balanco (scope, calibrated_at, calibrated_by, notes, cofre_informado, manual_offset, kept_active_ids) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO blocagem_balanco (scope, mode, calibrated_at, calibrated_by, notes, cofre_informado, manual_offset, kept_active_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     'troco',
+                    'balanco',
                     calibratedAt,
                     req.user.username,
                     notes,
@@ -676,6 +696,284 @@ router.post('/baixa', async (req, res) => {
     } catch (error) {
         console.error('Erro ao registrar baixa no cofre:', error);
         res.status(500).json({ error: 'Erro ao registrar baixa no cofre' });
+    }
+});
+
+// GET /api/blocagem/lookup-label?q=...
+// Busca rápida de uma etiqueta (por código QR, prefixo ID+U ou ID numérico) para o scanner de Auditoria
+router.get('/lookup-label', async (req, res) => {
+    try {
+        const raw = String(req.query.q || '').split(',')[0].trim().replace(/^#/, '');
+        if (!raw) {
+            return res.status(400).json({ error: 'Informe o código ou ID da etiqueta' });
+        }
+
+        let label = null;
+
+        if (/^\d+$/.test(raw)) {
+            label = await db.get('SELECT id, code, note_type, status, event_id, event_name, deleted_at, generation_datetime FROM labels WHERE id = ?', [parseInt(raw, 10)]);
+        } else {
+            label = await db.get('SELECT id, code, note_type, status, event_id, event_name, deleted_at, generation_datetime FROM labels WHERE code = ?', [raw]);
+            if (!label && raw.toUpperCase() !== raw) {
+                label = await db.get('SELECT id, code, note_type, status, event_id, event_name, deleted_at, generation_datetime FROM labels WHERE code = ?', [raw.toUpperCase()]);
+            }
+            if (!label) {
+                const idPrefixMatch = raw.match(/^(\d+)[uU]/);
+                if (idPrefixMatch) {
+                    label = await db.get('SELECT id, code, note_type, status, event_id, event_name, deleted_at, generation_datetime FROM labels WHERE id = ?', [parseInt(idPrefixMatch[1], 10)]);
+                }
+            }
+        }
+
+        if (!label || label.deleted_at) {
+            return res.status(404).json({ error: `Etiqueta "${raw}" não encontrada` });
+        }
+
+        const typeKey = normalizeTypeKey(label.note_type);
+        if (!typeKey) {
+            return res.status(400).json({ error: `Etiqueta #${label.id} possui tipo inválido (${label.note_type})` });
+        }
+
+        res.json({
+            id: Number(label.id),
+            code: label.code || String(label.id),
+            note_type: label.note_type,
+            type_key: typeKey,
+            status: label.status || 'aguardando',
+            event_name: label.event_name || null
+        });
+    } catch (error) {
+        console.error('Erro ao buscar etiqueta para auditoria:', error);
+        res.status(500).json({ error: 'Erro ao consultar etiqueta' });
+    }
+});
+
+// POST /api/blocagem/auditoria
+// Zera o módulo de Blocagem, contabiliza somente as etiquetas lidas pelo usuário e muda todas as demais não lidas para 'consumida'
+router.post('/auditoria', async (req, res) => {
+    try {
+        const { label_ids, codes, keep_mounted, notes } = req.body || {};
+        if (!Array.isArray(label_ids) && !Array.isArray(codes)) {
+            return res.status(400).json({ error: 'Envie a lista de etiquetas lidas (label_ids ou codes)' });
+        }
+
+        const preserveMounted = Boolean(keep_mounted);
+        const cleanNotes = notes ? String(notes).trim().slice(0, 300) : 'Auditoria por leitura de etiquetas';
+
+        // Carregar projeção leve de todas as etiquetas para garantir que 100% das não lidas virem 'consumida'
+        const snap = await db.db.collection('labels')
+            .select('_numericId', 'code', 'note_type', 'status', 'event_id', 'event_name', 'deleted_at')
+            .get();
+
+        const byId = new Map();
+        const byCodeLower = new Map();
+        const rawMontadaCandidates = [];
+
+        for (const docSnap of snap.docs) {
+            const data = docSnap.data() || {};
+            if (data.deleted_at !== null && data.deleted_at !== undefined) continue;
+
+            const rawId = data._numericId !== undefined && data._numericId !== null ? data._numericId : data.id;
+            const numId = Number(rawId);
+            if (!Number.isFinite(numId) || numId <= 0) continue;
+
+            const item = { ref: docSnap.ref, id: numId, data };
+            byId.set(numId, item);
+            if (data.code) {
+                byCodeLower.set(String(data.code).trim().toLowerCase(), item);
+            }
+
+            const st = data.status ? String(data.status).toLowerCase().trim() : '';
+            if (st === 'montada') {
+                rawMontadaCandidates.push({
+                    id: numId,
+                    note_type: data.note_type,
+                    status: 'montada',
+                    event_id: data.event_id || null,
+                    event_name: data.event_name || null
+                });
+            }
+        }
+
+        const auditedIdSet = new Set();
+        const notFoundInputs = [];
+
+        if (Array.isArray(label_ids)) {
+            for (const rawId of label_ids) {
+                const numId = Number(rawId);
+                if (Number.isFinite(numId) && byId.has(numId)) {
+                    auditedIdSet.add(numId);
+                } else if (rawId !== null && rawId !== undefined && String(rawId).trim() !== '') {
+                    notFoundInputs.push(String(rawId));
+                }
+            }
+        }
+
+        if (Array.isArray(codes)) {
+            for (const rawEntry of codes) {
+                const q = String(rawEntry || '').split(',')[0].trim().replace(/^#/, '');
+                if (!q) continue;
+
+                let matched = byCodeLower.get(q.toLowerCase()) || null;
+                if (!matched && /^\d+$/.test(q)) {
+                    matched = byId.get(parseInt(q, 10)) || null;
+                }
+                if (!matched) {
+                    const idPrefixMatch = q.match(/^(\d+)[uU]/);
+                    if (idPrefixMatch) {
+                        matched = byId.get(parseInt(idPrefixMatch[1], 10)) || null;
+                    }
+                }
+
+                if (matched) {
+                    auditedIdSet.add(matched.id);
+                } else {
+                    notFoundInputs.push(q);
+                }
+            }
+        }
+
+        const preservedMontadaIdSet = new Set();
+        if (preserveMounted && rawMontadaCandidates.length > 0) {
+            const { validMontadas } = await filterValidMontadaAndDrawer(rawMontadaCandidates);
+            for (const m of validMontadas) {
+                const mId = Number(m.id);
+                if (!auditedIdSet.has(mId) && byId.has(mId)) {
+                    preservedMontadaIdSet.add(mId);
+                }
+            }
+        }
+
+        const auditedByType = emptyCounts();
+        const batchUpdates = [];
+        let auditedCount = 0;
+        let consumedCount = 0;
+
+        for (const item of byId.values()) {
+            if (auditedIdSet.has(item.id)) {
+                const key = normalizeTypeKey(item.data.note_type);
+                if (key) auditedByType[key]++;
+                auditedCount++;
+
+                batchUpdates.push({
+                    ref: item.ref,
+                    data: {
+                        status: 'em reutilizacao',
+                        event_id: null,
+                        event_name: null,
+                        updated_at: FieldValue.serverTimestamp()
+                    }
+                });
+            } else if (preservedMontadaIdSet.has(item.id)) {
+                // Preservar etiqueta que está efetivamente Em Montagem na rua quando solicitado
+                continue;
+            } else {
+                const currentStatus = item.data.status ? String(item.data.status).toLowerCase().trim() : '';
+                if (currentStatus !== 'consumida' || item.data.event_id || item.data.event_name) {
+                    if (currentStatus !== 'consumida') consumedCount++;
+                    batchUpdates.push({
+                        ref: item.ref,
+                        data: {
+                            status: 'consumida',
+                            event_id: null,
+                            event_name: null,
+                            updated_at: FieldValue.serverTimestamp()
+                        }
+                    });
+                }
+            }
+        }
+
+        await commitBatchUpdates(batchUpdates);
+
+        const calibratedAt = new Date().toISOString();
+        const zeroOffsets = emptyCounts();
+        const keptActiveIds = [...auditedIdSet, ...preservedMontadaIdSet];
+        const existingBalanco = await db.get('SELECT * FROM blocagem_balanco WHERE scope = ?', ['troco']);
+
+        if (existingBalanco) {
+            await db.run(
+                'UPDATE blocagem_balanco SET mode = ?, calibrated_at = ?, calibrated_by = ?, notes = ?, cofre_informado = ?, manual_offset = ?, kept_active_ids = ? WHERE scope = ?',
+                [
+                    'auditoria',
+                    calibratedAt,
+                    req.user.username,
+                    cleanNotes,
+                    JSON.stringify(auditedByType),
+                    JSON.stringify(zeroOffsets),
+                    JSON.stringify(keptActiveIds),
+                    'troco'
+                ]
+            );
+        } else {
+            await db.run(
+                'INSERT INTO blocagem_balanco (scope, mode, calibrated_at, calibrated_by, notes, cofre_informado, manual_offset, kept_active_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    'troco',
+                    'auditoria',
+                    calibratedAt,
+                    req.user.username,
+                    cleanNotes,
+                    JSON.stringify(auditedByType),
+                    JSON.stringify(zeroOffsets),
+                    JSON.stringify(keptActiveIds)
+                ]
+            );
+        }
+
+        const currentMonth = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }).slice(0, 7);
+        await Promise.all([
+            db.run(
+                'INSERT INTO blocagem_historico (action_type, details, reason, created_by_username, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)',
+                [
+                    'auditoria',
+                    JSON.stringify({
+                        auditedCount,
+                        consumedCount,
+                        preservedMontadaCount: preservedMontadaIdSet.size,
+                        byType: auditedByType
+                    }),
+                    cleanNotes,
+                    req.user.username
+                ]
+            ),
+            db.run(
+                'INSERT INTO audit_logs (user_id, action, entity_type, entity_id, changes) VALUES (?, ?, ?, ?, ?)',
+                [
+                    req.user.id,
+                    'auditoria_blocagem',
+                    'blocagem',
+                    1,
+                    JSON.stringify({
+                        auditedCount,
+                        consumedCount,
+                        preservedMontadaCount: preservedMontadaIdSet.size,
+                        auditedByType,
+                        keep_mounted: preserveMounted,
+                        notes: cleanNotes
+                    })
+                ]
+            ),
+            db.invalidateCache(`blocagem_status_${currentMonth}`)
+        ]);
+
+        const stock = await computeTrocoStock();
+        res.json({
+            success: true,
+            message: 'Auditoria da blocagem concluída com sucesso',
+            auditedCount,
+            consumedCount,
+            preservedMontadaCount: preservedMontadaIdSet.size,
+            auditedByType,
+            warnings: notFoundInputs,
+            sistema: stock.sistema,
+            cofre: stock.cofre,
+            montada: stock.montada,
+            balanco: stock.balanco
+        });
+    } catch (error) {
+        console.error('Erro ao realizar auditoria da blocagem:', error);
+        res.status(500).json({ error: 'Erro ao realizar auditoria da blocagem' });
     }
 });
 
