@@ -621,8 +621,8 @@ const montagem = {
         filteredData.sort((a, b) => {
             const aLabels = a.scanned_labels ? JSON.parse(a.scanned_labels) : [];
             const bLabels = b.scanned_labels ? JSON.parse(b.scanned_labels) : [];
-            const aIsConcluded = a.status !== 'parcial' && aLabels.length > 0;
-            const bIsConcluded = b.status !== 'parcial' && bLabels.length > 0;
+            const aIsConcluded = a.status === 'concluido' || (a.status !== 'parcial' && aLabels.length > 0);
+            const bIsConcluded = b.status === 'concluido' || (b.status !== 'parcial' && bLabels.length > 0);
             if (aIsConcluded !== bIsConcluded) return aIsConcluded ? 1 : -1;
             return getEventDate(a) - getEventDate(b);
         });
@@ -675,7 +675,7 @@ const montagem = {
             if (isConcluded) {
                 statusHtml = '<span style="color: var(--success-color); font-weight: 600;">✔️ Concluído</span>';
             } else if (isParcial) {
-                statusHtml = '<span style="color: var(--primary); font-weight: 600;">🔄 Parcial</span>';
+                statusHtml = '<span style="color: var(--primary); font-weight: 600;">🔄 Montagem Parcial</span>';
             }
 
             const editBtnTitle = isParcial ? 'Continuar Montagem' : 'Editar Montagem';
@@ -908,7 +908,7 @@ const montagem = {
                             <tr class="row-sub-item" style="background-color: var(--bg-secondary);">
                                 <td colspan="2"><span style="display:inline-block; width: 1.5rem; text-align: right; margin-right: 0.5rem; color: var(--text-muted);">&#8627;</span><strong>#${item.actualId}</strong> <small class="text-muted">(${item.code === '-' ? '-' : item.code}) <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer; margin-left: 4px; color: var(--primary); vertical-align: middle;" onclick="app.copyToClipboard('${item.code}')" title="Copiar código"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></small></td>
                                 <td><strong>${item.noteType}</strong></td>
-                                <td><strong>Caixa ${item.boxId}</strong></td>
+                                <td><strong>Caixa ${item.boxId}${isParcial && item.boxId > boxes ? ' (Aberta)' : ''}</strong></td>
                                 <td style="color: var(--text-muted);">${dashboard.formatCurrency(item.valor)}</td>
                                 <td style="text-align: center;"><span style="color: ${statusColor}; font-weight: bold; font-size: 0.85rem;">${statusText}</span></td>
                                 <td colspan="3"></td>
@@ -1379,6 +1379,12 @@ const montagem = {
                         }
                     } catch(e) {}
                 }
+                if ((!this.manager_ids || this.manager_ids.length === 0) && a.manager_ids) {
+                    try {
+                        const parsedMgrs = typeof a.manager_ids === 'string' ? JSON.parse(a.manager_ids) : a.manager_ids;
+                        if (Array.isArray(parsedMgrs)) this.manager_ids = parsedMgrs;
+                    } catch(e) {}
+                }
 
                 document.getElementById('btnStartMontagem').classList.add('hidden');
                 document.getElementById('montagemHistoryContainer').classList.add('hidden');
@@ -1514,7 +1520,8 @@ const montagem = {
             aguardando.forEach(a => {
                 const opt = document.createElement('option');
                 opt.value = a.id;
-                opt.textContent = `${a.event_name} (${a.client_name || 'Sem Parceiro'}) - ${dashboard.formatCurrency(a.total_value)}`;
+                const statusSuffix = a.status === 'parcial' ? ' [Montagem Parcial]' : '';
+                opt.textContent = `${a.event_name} (${a.client_name || 'Sem Parceiro'})${statusSuffix} - ${dashboard.formatCurrency(a.total_value)}`;
                 select.appendChild(opt);
             });
         }
@@ -3242,9 +3249,11 @@ const montagem = {
             });
         }
 
-        // Ao finalizar, itens da caixa aberta (box indefinido, ex: após reabrir caixa) recebem o número da última caixa
+        // Ao finalizar, itens da caixa aberta recebem o número da última caixa;
+        // em salvamento parcial, mantêm (this.boxCount + 1) para continuarem na caixa aberta ao retomar
         const closesOpenBox = finalize && finalBoxCount > this.boxCount;
-        const resolveBox = (b) => (closesOpenBox && (!b || b > this.boxCount)) ? finalBoxCount : b;
+        const openBoxNumber = closesOpenBox ? finalBoxCount : (this.boxCount + 1);
+        const resolveBox = (b) => (!b || b > this.boxCount) ? openBoxNumber : b;
 
         const payload = {
             event_id: this.eventId,
@@ -3273,8 +3282,13 @@ const montagem = {
             payload.event_parameters.previsaoMeta = this.previsaoMeta;
         }
 
-        if (this.manager_ids && this.manager_ids.length > 0) {
-            payload.event_parameters.manager_ids = this.manager_ids;
+        if (Array.isArray(this.manager_ids)) {
+            payload.manager_ids = this.manager_ids;
+            if (this.manager_ids.length > 0) {
+                payload.event_parameters.manager_ids = this.manager_ids;
+            } else {
+                delete payload.event_parameters.manager_ids;
+            }
         }
 
         payload.event_parameters.looseChangeEntries = this.looseChangeEntries.map(e => ({ value: e.value, box: resolveBox(e.box) }));
@@ -3292,17 +3306,28 @@ const montagem = {
             if (!this.editingId && method === 'POST') {
                 const data = await response.json();
                 this.editingId = data.assemblyId;
+                if (data.event_id && !this.eventId) this.eventId = data.event_id;
             }
-            // Etiquetas salvas agora estão 'montada' nesta montagem: registrar na sessão e atualizar o cache do scanner
-            if (!this._sessionLabelIds) this._sessionLabelIds = new Set();
+            // Sincronizar etiquetas salvas ('montada') e etiquetas removidas nesta edição ('aguardando') na sessão e no cache O(1)
+            const previousSessionIds = this._sessionLabelIds ? new Set(this._sessionLabelIds) : new Set();
             const savedIds = new Set(this.scannedLabels.map(l => String(l.id)));
-            savedIds.forEach(id => this._sessionLabelIds.add(id));
+            const releasedIds = new Set([...previousSessionIds].filter(id => !savedIds.has(id)));
+            this._sessionLabelIds = new Set(savedIds);
             if (this.labelsCache) {
-                this.labelsCache.forEach(l => {
-                    if (savedIds.has(String(l.id))) {
-                        l.status = 'montada';
-                        l.event_name = this.eventName;
-                        l.event_id = this.eventId || null;
+                savedIds.forEach(id => {
+                    const cached = this._labelsById ? this._labelsById.get(id) : this.labelsCache.find(l => String(l.id) === id);
+                    if (cached) {
+                        cached.status = 'montada';
+                        cached.event_name = this.eventName;
+                        cached.event_id = this.eventId || null;
+                    }
+                });
+                releasedIds.forEach(id => {
+                    const cached = this._labelsById ? this._labelsById.get(id) : this.labelsCache.find(l => String(l.id) === id);
+                    if (cached && cached.status === 'montada') {
+                        cached.status = 'aguardando';
+                        cached.event_name = null;
+                        cached.event_id = null;
                     }
                 });
             }
@@ -3310,6 +3335,87 @@ const montagem = {
         } else {
             const data = await response.json();
             throw new Error(data.error || 'Erro ao salvar montagem');
+        }
+    },
+
+    async salvarParcial() {
+        if (this._salvandoParcial || this._concluindo) return;
+
+        const loose_change = this.getLooseChangeTotal();
+        const hadSavedLabels = this._sessionLabelIds && this._sessionLabelIds.size > 0;
+
+        if (this.scannedLabels.length === 0 && loose_change === 0 && !hadSavedLabels) {
+            alert('Leia ao menos uma etiqueta ou adicione troco avulso para salvar a montagem parcial.');
+            return;
+        }
+
+        if (!this.eventName) {
+            const name = prompt('Digite o nome do evento (obrigatório para salvar a montagem parcial):');
+            if (!name || !name.trim()) return;
+            this.eventName = name.trim();
+            const eventNameEl = document.getElementById('montagemEventName');
+            if (eventNameEl) eventNameEl.textContent = this.eventName;
+        }
+
+        this._salvandoParcial = true;
+        const btn = document.getElementById('btnSalvarParcialMontagem');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '⏳ Salvando...';
+        }
+
+        app.showLoading('Salvando montagem parcial...');
+
+        try {
+            await this.salvarMontagem('parcial', false);
+
+            app.hideLoading();
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '⏸ Salvar Parcial';
+            }
+
+            this.isScanning = false;
+            this._salvandoParcial = false;
+
+            const scannerInput = document.getElementById('montagemScannerInput');
+            if (scannerInput) {
+                scannerInput.value = '';
+                scannerInput.onkeydown = null;
+                scannerInput.onkeyup = null;
+                scannerInput.oninput = null;
+            }
+
+            const trocoInput = document.getElementById('montagemTrocoAvulsoInput');
+            if (trocoInput) trocoInput.value = '';
+
+            const searchInput = document.getElementById('montagemSearchLidas');
+            if (searchInput) searchInput.value = '';
+
+            document.getElementById('btnStartMontagem').classList.remove('hidden');
+            document.getElementById('montagemHistoryContainer').classList.remove('hidden');
+            document.getElementById('montagemContent').classList.add('hidden');
+
+            const activeHeader = document.getElementById('montagemActiveHeader');
+            if (activeHeader) activeHeader.classList.add('hidden');
+
+            const prevHeader = document.getElementById('montagemPrevisaoHeader');
+            if (prevHeader) prevHeader.classList.add('hidden');
+
+            this.loadAssemblies();
+
+            setTimeout(() => {
+                alert('Montagem parcial salva com sucesso!');
+            }, 50);
+        } catch (error) {
+            this._salvandoParcial = false;
+            app.hideLoading();
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '⏸ Salvar Parcial';
+            }
+            console.error('Erro ao salvar montagem parcial:', error);
+            alert('Falha ao salvar montagem parcial: ' + error.message);
         }
     },
 
