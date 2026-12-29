@@ -21,6 +21,7 @@ const blacklistRoutes = require('./routes/blacklist.routes');
 const calendarioRoutes = require('./routes/calendario.routes');
 const extratoRoutes = require('./routes/extrato.routes');
 const logisticaRoutes = require('./routes/logistica.routes');
+const auditoriaRoutes = require('./routes/auditoria.routes');
 
 const app = express();
 
@@ -99,6 +100,7 @@ app.use('/api/blacklist', blacklistRoutes);
 app.use('/api/calendario', calendarioRoutes);
 app.use('/api/extrato', extratoRoutes);
 app.use('/api/logistica', logisticaRoutes);
+app.use('/api/auditoria', auditoriaRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

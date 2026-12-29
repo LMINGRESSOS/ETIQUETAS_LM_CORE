@@ -390,7 +390,7 @@ const app = {
         
         // Carregar aba pela URL ou dashboard por padrão
         const pathView = window.location.pathname.replace('/', '').replace('.html', '') || 'dashboard';
-        const validViews = ['dashboard','etiqueta','labels','montagem','blocagem','fluxo','calculoTroco','clientes','blacklist','calendario','users','logs','extratoFinanceiro'];
+        const validViews = ['dashboard','etiqueta','labels','montagem','blocagem','auditoria','fluxo','calculoTroco','clientes','blacklist','calendario','users','logs','extratoFinanceiro'];
         const initialView = validViews.includes(pathView) ? pathView : 'dashboard';
         this.switchTab(initialView);
         this.startBlocagemAlert();
@@ -443,6 +443,7 @@ const app = {
             labels: 'Desmontagem',
             montagem: 'Montagem',
             blocagem: 'Blocagem',
+            auditoria: 'Auditoria do Cofre',
             fluxo: 'Fluxo',
             extratoFinanceiro: 'Extrato Financeiro',
             calculoTroco: 'Cálculo de Troco',
@@ -473,6 +474,8 @@ const app = {
             montagem.init();
         } else if (viewName === 'blocagem') {
             blocagem.load();
+        } else if (viewName === 'auditoria') {
+            if (typeof auditoria !== 'undefined') auditoria.init();
         } else if (viewName === 'fluxo') {
             fluxo.load();
         } else if (viewName === 'extratoFinanceiro') {

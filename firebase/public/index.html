@@ -75,6 +75,11 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
           </span> <span class="nav-item-text">Blocagem</span>
         </button>
+        <button class="nav-item" data-view="auditoria" onclick="app.switchTab('auditoria')">
+          <span class="nav-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+          </span> <span class="nav-item-text">Auditoria</span>
+        </button>
         <button class="nav-item" data-view="calculoTroco" onclick="app.switchTab('calculoTroco')">
           <span class="nav-icon">
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/><path d="M4 14h2M4 10h2M18 10h2M18 14h2"/></svg>
@@ -1126,6 +1131,285 @@
         </div>
       </div>
 
+      <!-- View: Auditoria do Cofre -->
+      <div id="auditoriaView" class="view-content hidden">
+        <div class="card">
+          <!-- Cabeçalho do Módulo -->
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.15rem; flex-wrap: wrap; gap: 0.85rem;">
+            <div>
+              <h2 style="margin: 0; display: flex; align-items: center; gap: 0.5rem;">🛡️ Auditoria do Cofre</h2>
+              <p style="margin: 0.15rem 0 0 0; font-size: 0.83rem; color: var(--text-muted);">Conferência física por bipagem com voz, valores sem etiqueta, etiquetas perdidas e histórico de relatórios.</p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
+              <div class="aud-mode-tabs">
+                <button type="button" id="auditoriaTabBtnExecucao" class="aud-mode-tab active no-cooldown" onclick="auditoria.switchMainTab('execucao')">
+                  🔍 Realizar Auditoria
+                </button>
+                <button type="button" id="auditoriaTabBtnHistorico" class="aud-mode-tab no-cooldown" onclick="auditoria.switchMainTab('historico')">
+                  📚 Relatórios Salvos
+                  <span id="auditoriaSavedCountBadge" style="display: none; font-size: 0.72rem; padding: 0.08rem 0.45rem; border-radius: 999px; background: rgba(255,255,255,0.16); color: #fff; font-weight: 700;">0</span>
+                </button>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm no-cooldown" style="padding: 0.55rem 0.8rem;" onclick="auditoria.loadContext(true)" title="Atualizar dados do Cofre">🔄</button>
+            </div>
+          </div>
+
+          <!-- SEÇÃO 1: EXECUÇÃO DE NOVA AUDITORIA -->
+          <div id="auditoriaSectionExecucao">
+            <!-- Contexto Rápido (Última Auditoria + Numerário em Rua) -->
+            <div id="auditoriaContextBanner" style="font-size: 0.8rem; background: var(--bg-tertiary, #171717); border: 1px solid var(--border-color, #262626); border-radius: 8px; padding: 0.6rem 0.95rem; margin-bottom: 1rem;">
+              Carregando contexto do cofre...
+            </div>
+
+            <!-- 5 KPIs Ao Vivo -->
+            <div class="aud-kpi-grid">
+              <div class="aud-kpi-card" style="border-left-color: var(--primary, #6366f1);">
+                <div class="aud-kpi-label">🏦 Valor Previsto no Cofre</div>
+                <div id="audKpiExpectedVal" class="aud-kpi-value">R$ 0,00</div>
+                <div id="audKpiExpectedSub" class="aud-kpi-sub">0 etiqueta(s) ativa(s) no cofre</div>
+              </div>
+              <div class="aud-kpi-card" style="border-left-color: var(--success, #10b981);">
+                <div class="aud-kpi-label">🏷️ Valores Lidos (Etiquetas)</div>
+                <div id="audKpiScannedVal" class="aud-kpi-value" style="color: #34d399;">R$ 0,00</div>
+                <div id="audKpiScannedSub" class="aud-kpi-sub">0 etiqueta(s) válida(s)</div>
+              </div>
+              <div class="aud-kpi-card" style="border-left-color: #f59e0b;">
+                <div class="aud-kpi-label">💵 Valores Sem Etiqueta</div>
+                <div id="audKpiUnlabeledVal" class="aud-kpi-value" style="color: #fbbf24;">R$ 0,00</div>
+                <div id="audKpiUnlabeledSub" class="aud-kpi-sub">0 un. em 0 tipo(s) s/ etiqueta</div>
+              </div>
+              <div class="aud-kpi-card" style="border-left-color: #8b5cf6;">
+                <div class="aud-kpi-label">💰 Total Físico Apurado</div>
+                <div id="audKpiPhysicalVal" class="aud-kpi-value">R$ 0,00</div>
+                <div id="audKpiPhysicalSub" class="aud-kpi-sub">Lidos + Sem Etiqueta</div>
+              </div>
+              <div id="audKpiDivergenceCard" class="aud-kpi-card" style="border-left-color: var(--success, #10b981);">
+                <div class="aud-kpi-label">⚖️ Divergência Atual</div>
+                <div id="audKpiDivergenceVal" class="aud-kpi-value">R$ 0,00</div>
+                <div id="audKpiDivergenceSub" class="aud-kpi-sub">Aguardando leitura</div>
+              </div>
+            </div>
+
+            <!-- Faixa Enxuta de Identificação do Responsável e Referência do Previsto -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; background: var(--bg-secondary, #0a0a0a); border: 1px solid var(--border-color, #262626); border-radius: 10px; padding: 0.85rem 1rem; margin-bottom: 1rem;">
+              <div class="input-group" style="margin-bottom: 0;">
+                <label style="font-size: 0.78rem; margin-bottom: 0.3rem;">👤 Responsável pela Auditoria *</label>
+                <input type="text" id="auditoriaResponsibleInput" list="auditoriaResponsiblesList" placeholder="Informe o nome do responsável..." autocomplete="off" oninput="auditoria._saveDraft()" style="padding: 0.52rem 0.75rem; font-weight: 700;">
+                <datalist id="auditoriaResponsiblesList"></datalist>
+              </div>
+              <div class="input-group" style="margin-bottom: 0;">
+                <label style="font-size: 0.78rem; margin-bottom: 0.3rem;">🎯 Base do Valor Previsto no Cofre</label>
+                <select id="auditoriaReferenceMode" onchange="auditoria.onReferenceModeChange()" style="padding: 0.52rem 0.75rem;">
+                  <option value="estoque_cofre" selected>Estoque Ativo do Cofre (Etiquetas no Sistema)</option>
+                  <option value="extrato_liquido">Saldo Líquido do Extrato Financeiro (Extrato − Rua)</option>
+                  <option value="previsao_blocagem">Meta Mensal de Blocagem (Previsão)</option>
+                  <option value="personalizado">Valor Previsto Personalizado (Manual)</option>
+                </select>
+              </div>
+              <div id="auditoriaAdditionalExpectedGroup" class="input-group" style="margin-bottom: 0;">
+                <label style="font-size: 0.78rem; margin-bottom: 0.3rem;" title="Use se houver fundo fixo ou cédulas altas previstas no cofre além das etiquetas">➕ Fundo Previsto Adicional s/ Etiqueta (R$)</label>
+                <input type="number" id="auditoriaAdditionalExpectedInput" min="0" step="0.01" placeholder="0,00 (opcional)" oninput="auditoria._saveDraft(); auditoria.renderLiveWorkspace();" style="padding: 0.52rem 0.75rem;">
+              </div>
+              <div id="auditoriaCustomExpectedGroup" class="input-group" style="margin-bottom: 0; display: none;">
+                <label style="font-size: 0.78rem; margin-bottom: 0.3rem;">✏️ Valor Total Previsto no Cofre (R$) *</label>
+                <input type="number" id="auditoriaCustomExpectedInput" min="0" step="0.01" placeholder="Informe o valor previsto em R$..." oninput="auditoria._saveDraft(); auditoria.renderLiveWorkspace();" style="padding: 0.52rem 0.75rem; font-weight: 700;">
+              </div>
+            </div>
+
+            <!-- Progresso por Tipo de Bloco (Clique para Filtrar) -->
+            <div id="auditoriaTypeProgressStrip" class="aud-type-strip"></div>
+
+            <!-- Área Operacional em 2 Colunas: Bipagem com Voz (Esquerda) + Valores Sem Etiqueta & Finalização (Direita) -->
+            <div class="aud-workspace-grid">
+              <!-- Coluna Esquerda: Bipagem de Etiquetas -->
+              <div class="aud-panel">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+                  <h3 style="margin: 0; font-size: 1.02rem; display: flex; align-items: center; gap: 0.45rem;">
+                    📡 Bipagem de Etiquetas
+                  </h3>
+                  <div style="display: flex; gap: 0.4rem; align-items: center;">
+                    <button type="button" id="auditoriaVoiceToggleBtn" class="btn btn-secondary btn-sm no-cooldown" style="padding: 0.28rem 0.65rem; font-size: 0.78rem; border: 1px solid var(--success, #10b981); color: var(--success, #10b981);" onclick="auditoria.toggleVoice()">🔊 Voz Ativa</button>
+                    <button type="button" class="btn btn-secondary btn-sm no-cooldown" style="padding: 0.28rem 0.6rem; font-size: 0.78rem;" onclick="auditoria.testVoice()" title="Testar síntese de voz do navegador">▶️ Testar</button>
+                  </div>
+                </div>
+
+                <!-- Input do Leitor QR / Código de Barras -->
+                <div style="border: 2px dashed var(--primary, #6366f1); border-radius: 10px; background: var(--bg-tertiary, #171717); padding: 0.8rem; margin-bottom: 0.85rem;">
+                  <div style="display: flex; gap: 0.5rem; align-items: center;">
+                    <input type="text" id="auditoriaScanInput" class="form-control"
+                      placeholder="Clique aqui e bipe o QR Code ou digite o #ID / código da etiqueta e tecle Enter..."
+                      autocomplete="off"
+                      style="flex: 1; font-size: 0.98rem; font-weight: 700; padding: 0.6rem 0.85rem;"
+                      onkeydown="if(event.key==='Enter'){event.preventDefault(); auditoria.handleScanSubmit();}">
+                    <button type="button" class="btn btn-primary no-cooldown" style="padding: 0.6rem 1.05rem; font-weight: 700; white-space: nowrap;" onclick="auditoria.handleScanSubmit()">+ Ler Etiqueta</button>
+                  </div>
+                  <div id="auditoriaScanFeedback" style="margin-top: 0.45rem; font-size: 0.82rem; color: var(--text-muted);">
+                    Pronto para leitura. O sistema falará o tipo de cada etiqueta bipada automaticamente.
+                  </div>
+                </div>
+
+                <!-- Controles da Lista Lida -->
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.55rem;">
+                  <div style="font-size: 0.88rem; font-weight: 700;">
+                    Etiquetas Válidas Lidas (<span id="auditoriaScannedCountBadge">0</span>)
+                    <span id="auditoriaActiveTypeFilterTag" style="display: none; font-size: 0.74rem; margin-left: 0.35rem; padding: 0.12rem 0.5rem; border-radius: 999px; background: rgba(99, 102, 241, 0.2); color: var(--primary-light); cursor: pointer;" onclick="auditoria.toggleScannedTypeFilter(null)"></span>
+                  </div>
+                  <div style="display: flex; gap: 0.4rem; align-items: center;">
+                    <input type="text" id="auditoriaSearchScannedInput" class="form-control" placeholder="🔍 Buscar lidas..." style="width: 155px; padding: 0.28rem 0.55rem; font-size: 0.8rem;" oninput="auditoria._renderScannedTable()">
+                    <button type="button" class="btn btn-secondary btn-sm no-cooldown" style="padding: 0.28rem 0.6rem; font-size: 0.78rem;" onclick="auditoria.openMissingPreviewModal()" title="Ver etiquetas previstas que ainda não foram bipadas">🔎 Faltantes</button>
+                    <button type="button" class="btn btn-secondary btn-sm no-cooldown" style="padding: 0.28rem 0.6rem; font-size: 0.78rem;" onclick="auditoria.clearScannedLabels()" title="Limpar todas as etiquetas bipadas">🧹 Limpar</button>
+                  </div>
+                </div>
+
+                <!-- Tabela de Etiquetas Bipadas -->
+                <div style="max-height: 390px; overflow-y: auto; border: 1px solid var(--border-color, #262626); border-radius: 8px; background: var(--bg-tertiary, #171717);">
+                  <table style="width: 100%; margin: 0; font-size: 0.84rem;">
+                    <thead>
+                      <tr style="position: sticky; top: 0; background: var(--bg-secondary, #0a0a0a); z-index: 1;">
+                        <th style="padding: 0.45rem 0.55rem; text-align: center; width: 42px;">#</th>
+                        <th style="padding: 0.45rem 0.55rem;">ID / Código</th>
+                        <th style="padding: 0.45rem 0.55rem;">Tipo</th>
+                        <th style="padding: 0.45rem 0.55rem; text-align: center;">Origem</th>
+                        <th style="padding: 0.45rem 0.55rem; text-align: right;">Valor</th>
+                        <th style="padding: 0.45rem 0.55rem; text-align: center; width: 52px;"></th>
+                      </tr>
+                    </thead>
+                    <tbody id="auditoriaScannedTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Coluna Direita: Valores Sem Etiqueta + Finalização do Relatório -->
+              <div style="display: flex; flex-direction: column; gap: 1rem;">
+                <!-- Card: Valores Sem Etiqueta -->
+                <div class="aud-panel">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem;">
+                    <h3 style="margin: 0; font-size: 1.02rem;">💵 Valores Sem Etiqueta</h3>
+                    <button type="button" class="btn btn-secondary btn-sm no-cooldown" style="padding: 0.22rem 0.55rem; font-size: 0.76rem;" onclick="auditoria.clearUnlabeledItems()">Limpar</button>
+                  </div>
+
+                  <div style="background: var(--bg-tertiary, #171717); border: 1px solid var(--border-color, #262626); border-radius: 9px; padding: 0.75rem; margin-bottom: 0.75rem;">
+                    <div style="display: grid; grid-template-columns: 1.6fr 0.8fr auto; gap: 0.5rem; align-items: end;">
+                      <div class="input-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.75rem; margin-bottom: 0.25rem;">Tipo Sem Etiqueta *</label>
+                        <select id="auditoriaUnlabeledTypeSelect" onchange="auditoria.onUnlabeledTypeChange()" style="padding: 0.5rem 0.65rem; font-size: 0.85rem;"></select>
+                      </div>
+                      <div class="input-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.75rem; margin-bottom: 0.25rem;">Quantidade *</label>
+                        <input type="number" id="auditoriaUnlabeledQtyInput" min="1" step="1" placeholder="Qtd"
+                          style="padding: 0.5rem 0.65rem; font-size: 0.9rem; font-weight: 700;"
+                          oninput="auditoria.updateUnlabeledPreview()"
+                          onkeydown="if(event.key==='Enter'){event.preventDefault(); auditoria.addUnlabeledItem();}">
+                      </div>
+                      <button type="button" class="btn btn-primary no-cooldown" style="padding: 0.52rem 0.85rem; font-size: 0.85rem; white-space: nowrap;" onclick="auditoria.addUnlabeledItem()">+ Adicionar</button>
+                    </div>
+
+                    <!-- Campos extras apenas quando selecionar "Outro / Malote Personalizado" -->
+                    <div id="auditoriaUnlabeledCustomFields" style="display: none; grid-template-columns: 1.3fr 1fr; gap: 0.5rem; margin-top: 0.55rem;">
+                      <div class="input-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.74rem; margin-bottom: 0.2rem;">Descrição do Tipo *</label>
+                        <input type="text" id="auditoriaUnlabeledCustomLabel" placeholder="Ex: MALOTE LACRADO" style="padding: 0.45rem 0.65rem; font-size: 0.84rem;">
+                      </div>
+                      <div class="input-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.74rem; margin-bottom: 0.2rem;">Valor Unitário (R$) *</label>
+                        <input type="number" id="auditoriaUnlabeledCustomUnitValue" min="0.01" step="0.01" placeholder="0,00" oninput="auditoria.updateUnlabeledPreview()" style="padding: 0.45rem 0.65rem; font-size: 0.84rem;">
+                      </div>
+                    </div>
+
+                    <div id="auditoriaUnlabeledSubtotalPreview" style="margin-top: 0.45rem; font-size: 0.78rem; color: #fbbf24; font-weight: 600;">
+                      Selecione o tipo e informe a quantidade existente sem etiqueta.
+                    </div>
+                  </div>
+
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; font-size: 0.84rem;">
+                    <span style="color: var(--text-secondary); font-weight: 600;">Itens adicionados sem etiqueta</span>
+                    <strong id="auditoriaUnlabeledTotalBadge" style="color: #fbbf24; font-size: 0.95rem;">R$ 0,00</strong>
+                  </div>
+
+                  <div id="auditoriaUnlabeledListContainer" style="max-height: 205px; overflow-y: auto;"></div>
+                </div>
+
+                <!-- Card: Finalização e Salvamento do Relatório -->
+                <div class="aud-panel" style="border-color: rgba(99, 102, 241, 0.35);">
+                  <div class="input-group" style="margin-bottom: 0.75rem;">
+                    <label style="font-size: 0.78rem; margin-bottom: 0.3rem;">📝 Observações / Apontamentos da Auditoria (opcional)</label>
+                    <textarea id="auditoriaNotesInput" rows="2" maxlength="900" placeholder="Registre justificativas, pacotes com etiqueta danificada ou observações gerais..." oninput="auditoria._saveDraft()" style="padding: 0.55rem 0.75rem; font-size: 0.84rem; resize: vertical;"></textarea>
+                  </div>
+
+                  <label style="display: flex; align-items: flex-start; gap: 0.55rem; cursor: pointer; padding: 0.6rem 0.75rem; background: var(--bg-tertiary, #171717); border: 1px solid var(--border-color, #262626); border-radius: 8px; margin-bottom: 0.85rem; font-size: 0.8rem; color: var(--text-secondary);">
+                    <input type="checkbox" id="auditoriaSyncStockCheckbox" style="margin-top: 0.18rem; cursor: pointer;">
+                    <span>
+                      <strong style="color: var(--text-primary);">Sincronizar estoque do Cofre ao salvar</strong>
+                      <small style="display: block; color: var(--text-muted); margin-top: 0.1rem;">Opcional: mantém ativas no cofre apenas as etiquetas bipadas (preservando montagens na rua) e baixa as perdidas como consumidas.</small>
+                    </span>
+                  </label>
+
+                  <div style="display: flex; gap: 0.55rem; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-secondary no-cooldown" style="padding: 0.68rem 0.9rem; font-size: 0.84rem;" onclick="auditoria.resetFullSession()" title="Reiniciar contagem atual">🔄 Zerar Sessão</button>
+                    <button type="button" id="btnFinalizeVaultAudit" class="btn btn-success no-cooldown" style="flex: 1; justify-content: center; padding: 0.72rem 1.1rem; font-weight: 800; font-size: 0.92rem;" onclick="auditoria.submitAudit()">
+                      📊 Gerar e Salvar Relatório de Auditoria
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SEÇÃO 2: HISTÓRICO DE RELATÓRIOS SALVOS -->
+          <div id="auditoriaSectionHistorico" class="hidden">
+            <div class="filters" style="display: flex; flex-wrap: wrap; gap: 0.85rem; align-items: flex-end; margin-bottom: 1rem;">
+              <div class="input-group" style="margin-bottom: 0; width: auto;">
+                <label style="font-size: 0.78rem;">Data Inicial</label>
+                <input type="date" id="audHistStartDate" onchange="auditoria.loadHistory()" style="padding: 0.5rem 0.7rem;">
+              </div>
+              <div class="input-group" style="margin-bottom: 0; width: auto;">
+                <label style="font-size: 0.78rem;">Data Final</label>
+                <input type="date" id="audHistEndDate" onchange="auditoria.loadHistory()" style="padding: 0.5rem 0.7rem;">
+              </div>
+              <div class="input-group" style="margin-bottom: 0; width: auto;">
+                <label style="font-size: 0.78rem;">Resultado</label>
+                <select id="audHistStatusFilter" onchange="auditoria.loadHistory()" style="padding: 0.5rem 0.7rem;">
+                  <option value="todos" selected>Todos</option>
+                  <option value="conforme">✅ Conformes (Sem Divergência)</option>
+                  <option value="falta">🔴 Com Falta (-)</option>
+                  <option value="sobra">🔵 Com Sobra (+)</option>
+                </select>
+              </div>
+              <div class="input-group" style="margin-bottom: 0; flex: 1; min-width: 210px;">
+                <label style="font-size: 0.78rem;">Pesquisar Protocolo / Responsável</label>
+                <input type="text" id="audHistSearchInput" placeholder="🔍 Ex: AUD-0001, nome do responsável..." oninput="debouncedCall('audHistSearch', () => auditoria.loadHistory(), 350)" style="padding: 0.5rem 0.75rem;">
+              </div>
+              <button type="button" class="btn btn-secondary no-cooldown" style="padding: 0.52rem 0.9rem;" onclick="document.getElementById('audHistStartDate').value=''; document.getElementById('audHistEndDate').value=''; document.getElementById('audHistStatusFilter').value='todos'; document.getElementById('audHistSearchInput').value=''; auditoria.loadHistory();">Limpar Filtros</button>
+            </div>
+
+            <div id="auditoriaHistorySummaryBar"></div>
+
+            <div style="overflow-x: auto;">
+              <table id="auditoriaHistoryTable">
+                <thead>
+                  <tr>
+                    <th>Protocolo</th>
+                    <th>Data / Hora</th>
+                    <th>Responsável</th>
+                    <th style="text-align: right;">Previsto</th>
+                    <th style="text-align: right;">Lido (Etiquetas)</th>
+                    <th style="text-align: right;">Sem Etiqueta</th>
+                    <th style="text-align: center;">Perdidas</th>
+                    <th style="text-align: right;">Divergência</th>
+                    <th style="text-align: center;">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="auditoriaHistoryTableBody">
+                  <tr>
+                    <td colspan="9" class="text-center text-muted" style="padding: 2rem;">Carregando histórico...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- View: Fluxo Financeiro -->
       <div id="fluxoView" class="view-content hidden">
         <div class="card">
@@ -2083,7 +2367,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
 
-  <script src="/js/app.js?v=20261127_1440"></script>
+  <script src="/js/app.js?v=20261229_1255"></script>
   <script src="/js/utils.js?v=20261221_1515"></script>
   <script src="/js/components/login.js?v=20261120_1010"></script>
   <script src="/js/components/dashboard.js?v=20261221_1515"></script>
@@ -2094,6 +2378,7 @@
   <script src="/js/components/auditLogs.js?v=20261120_1010"></script>
   <script src="/js/components/calculator.js?v=20261120_1010"></script>
   <script src="/js/components/blocagem.js?v=20261229_1240"></script>
+  <script src="/js/components/auditoria.js?v=20261229_1255"></script>
   <script src="/js/components/etiqueta.js?v=20261122_1545"></script>
   <script src="/js/components/mainDashboard.js?v=20261127_1440"></script>
   <script src="/js/components/fluxo.js?v=20261122_1922"></script>
