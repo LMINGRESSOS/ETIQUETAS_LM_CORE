@@ -1822,10 +1822,11 @@ const montagem = {
                     }
                 }
 
-                // 3. Cache pode estar desatualizado: se o cache diz 'montada', reconfirmar no backend
-                // antes de rejeitar (a etiqueta pode ter sido liberada após o prefetch)
+                // 3. Cache pode estar desatualizado: se o cache diz 'montada' ou 'consumida'/'desfeita',
+                // reconfirmar no backend antes de rejeitar (a etiqueta pode ter sido liberada, reciclada ou auditada após o prefetch)
                 const isOwnSessionLabel = (lbl) => !!(this._sessionLabelIds && this._sessionLabelIds.has(String(lbl.id)));
-                if (matchedLabel && matchedFromCache && matchedLabel.status === 'montada' && !isOwnSessionLabel(matchedLabel)) {
+                const cachedSt = matchedLabel && matchedLabel.status ? String(matchedLabel.status).toLowerCase().trim() : '';
+                if (matchedLabel && matchedFromCache && (cachedSt === 'montada' || cachedSt === 'consumida' || cachedSt === 'desfeita') && !isOwnSessionLabel(matchedLabel)) {
                     try {
                         const res = await app.apiRequest(`/api/labels?ids=${encodeURIComponent(matchedLabel.id)}&view=montagem`);
                         if (res.ok) {
@@ -1840,17 +1841,43 @@ const montagem = {
                 }
 
                 if (matchedLabel) {
+                    const realStatus = matchedLabel.status ? String(matchedLabel.status).toLowerCase().trim() : '';
                     if (this.scannedLabels.some(l => String(l.id) === String(matchedLabel.id))) {
                         if (rawCodes.length === 1) {
                             this.playWarningBeep();
                             this.showErrorPopup(`A etiqueta #${matchedLabel.id} já foi adicionada!`);
                         }
-                    } else if (matchedLabel.status === 'montada' && !isOwnSessionLabel(matchedLabel)) {
+                    } else if (realStatus === 'montada' && !isOwnSessionLabel(matchedLabel)) {
                         if (rawCodes.length === 1) {
                             this.playMontadaBeep();
                             this.showErrorPopup(`Etiqueta #${matchedLabel.id} já montada em outro troco!`);
                         }
+                    } else if ((realStatus === 'consumida' || realStatus === 'desfeita') && !isOwnSessionLabel(matchedLabel)) {
+                        if (rawCodes.length === 1) {
+                            this.playErrorBeep();
+                            this.showErrorPopup(`Etiqueta #${matchedLabel.id} (${matchedLabel.note_type}) está CONSUMIDA / fora do cofre! Confira o código.`);
+                        }
                     } else {
+                        // Vacina contra erro de digitação manual (sem QR Code) em pacotes que possuem QR Code (Tipo 2, 5, 10, Bloco)
+                        const normNoteType = String(matchedLabel.note_type || '').toLowerCase().trim();
+                        const isQrBlockType = ['2', '5', '10', 'bloco'].includes(normNoteType);
+                        const typedExactFullCode = matchedLabel.code && String(code).trim().toLowerCase() === String(matchedLabel.code).trim().toLowerCase();
+                        if (rawCodes.length === 1 && isQrBlockType && !typedExactFullCode && !isOwnSessionLabel(matchedLabel)) {
+                            this.playWarningBeep();
+                            const typeLabel = normNoteType === 'bloco' ? 'Bloco (250)' : `Tipo ${normNoteType}`;
+                            const confirmedManual = confirm(
+                                `⚠️ Digitação manual sem leitura do QR Code!\n\n` +
+                                `• Etiqueta encontrada: #${matchedLabel.id} (${matchedLabel.code || '-'})\n` +
+                                `• Tipo do pacote: ${typeLabel}\n\n` +
+                                `Confirma que o pacote físico em mãos é realmente o #${matchedLabel.id} (${typeLabel})?`
+                            );
+                            const scannerInp = document.getElementById('montagemScannerInput');
+                            if (scannerInp) scannerInp.focus();
+                            if (!confirmedManual) {
+                                continue;
+                            }
+                        }
+
                         // Assinalar a etiqueta à caixa atualmente aberta
                         // Fazer uma cópia para não alterar o cache original
                         const newLabel = { ...matchedLabel };

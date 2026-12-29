@@ -454,6 +454,24 @@ const blocagem = {
                     continue;
                 }
 
+                // Vacina contra erro de digitação manual em pacotes que possuem QR Code (Tipo 2, 5, 10, Bloco)
+                const isQrBlockType = ['2', '5', '10', 'bloco'].includes(normType);
+                const typedExactFullCode = resolved.code && token.toLowerCase() === String(resolved.code).trim().toLowerCase();
+                if (tokens.length === 1 && isQrBlockType && !typedExactFullCode) {
+                    this._playAuditoriaBeep('warn');
+                    const ok = confirm(
+                        `⚠️ Digitação manual sem QR Code!\n\n` +
+                        `• Etiqueta encontrada: #${numId} (${resolved.code || numId})\n` +
+                        `• Tipo do pacote: ${cfg.label}\n\n` +
+                        `Confirma que o pacote físico que será baixado do cofre é realmente o #${numId} (${cfg.label})?`
+                    );
+                    if (input) input.focus();
+                    if (!ok) {
+                        this._setBaixaFeedback(`🚫 Leitura manual de <strong>#${numId}</strong> (${cfg.label}) cancelada. Bipe o QR Code ou confira o número.`, 'warn');
+                        return;
+                    }
+                }
+
                 this.baixaScannedLabels.unshift({
                     id: numId,
                     code: resolved.code || String(numId),
@@ -906,6 +924,46 @@ const blocagem = {
                     dupCount++;
                     lastAdded = { duplicate: true, id: numId, code: resolved.code, label: cfg.label };
                     continue;
+                }
+
+                // Vacina contra erro de digitação manual na Auditoria:
+                // 1) Se digitou manualmente sem QR Code e caiu em pacote que POSSUI QR Code (Tipo 2, 5, 10 ou Bloco — ex.: digitar 48 em vez de 1048)
+                // 2) Se digitou manualmente sem código completo uma Moeda/Moeda Miúda que já constava como CONSUMIDA (possível erro de dígito)
+                const isQrBlockType = ['2', '5', '10', 'bloco'].includes(normType);
+                const typedExactFullCode = resolved.code && token.toLowerCase() === String(resolved.code).trim().toLowerCase();
+                const currentSt = resolved.status ? String(resolved.status).toLowerCase().trim() : '';
+                if (tokens.length === 1 && !typedExactFullCode) {
+                    if (isQrBlockType) {
+                        this._playAuditoriaBeep('warn');
+                        const ok = confirm(
+                            `⚠️ Digitação manual sem QR Code!\n\n` +
+                            `O número digitado ("${token}") pertence à etiqueta #${numId} (${resolved.code || numId}), que é do tipo ${cfg.label} (pacote com QR Code).\n\n` +
+                            `Se você estava digitando uma Moeda, clique em Cancelar e confira o número.\n` +
+                            `Deseja realmente incluir #${numId} (${cfg.label}) na Auditoria?`
+                        );
+                        if (input) input.focus();
+                        if (!ok) {
+                            this._setAuditoriaFeedback(
+                                `🚫 Inclusão manual de <strong>#${numId}</strong> (${cfg.label}) cancelada. Bipe o QR Code ou confira o número.`,
+                                'warn'
+                            );
+                            return;
+                        }
+                    } else if (currentSt === 'consumida' || currentSt === 'desfeita') {
+                        this._playAuditoriaBeep('warn');
+                        const ok = confirm(
+                            `⚠️ Atenção: a etiqueta #${numId} (${cfg.label} — ${resolved.code || numId}) consta atualmente como CONSUMIDA no sistema.\n\n` +
+                            `Confirma que o pacote físico #${numId} está realmente em mãos no cofre para reativá-lo?`
+                        );
+                        if (input) input.focus();
+                        if (!ok) {
+                            this._setAuditoriaFeedback(
+                                `🚫 Reativação manual de <strong>#${numId}</strong> (${cfg.label}) cancelada. Confira o número da etiqueta física.`,
+                                'warn'
+                            );
+                            return;
+                        }
+                    }
                 }
 
                 const entry = {

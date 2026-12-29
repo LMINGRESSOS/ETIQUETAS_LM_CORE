@@ -26,6 +26,49 @@ function extractLabelIds(scannedLabels) {
         .filter(id => Number.isFinite(id) && id > 0);
 }
 
+// Vacina anti-divergência: impede que etiquetas 'consumida'/'desfeita' (fora do cofre) ou já montadas em outro evento
+// sejam gravadas em uma montagem (evita que erros de digitação inflem o estoque e deixem o pacote real preso no cofre).
+async function validateAssembledLabelsInCofre(assembledIds, prevOwnedSet, effectiveEventId, effectiveEventName) {
+    const idsToCheck = [...new Set(assembledIds)].filter(id => !prevOwnedSet.has(id));
+    if (idsToCheck.length === 0) return null;
+
+    const rowsById = new Map();
+    for (let i = 0; i < idsToCheck.length; i += 30) {
+        const chunk = idsToCheck.slice(i, i + 30);
+        const placeholders = chunk.map(() => '?').join(',');
+        const rows = await db.all(
+            `SELECT id, note_type, status, event_id, event_name, deleted_at FROM labels WHERE id IN (${placeholders})`,
+            chunk
+        );
+        for (const r of rows) {
+            if (r && r.id !== undefined && r.id !== null) {
+                rowsById.set(Number(r.id), r);
+            }
+        }
+    }
+
+    const normEventName = String(effectiveEventName || '').trim().toLowerCase();
+    for (const lid of idsToCheck) {
+        const row = rowsById.get(lid);
+        if (!row || row.deleted_at) {
+            return `Etiqueta #${lid} não existe ou foi excluída.`;
+        }
+        const st = row.status ? String(row.status).toLowerCase().trim() : '';
+        if (st === 'consumida' || st === 'desfeita') {
+            return `Etiqueta #${lid} (${row.note_type}) consta como CONSUMIDA (fora do cofre) e não pode ser montada. Confira o número da etiqueta.`;
+        }
+        if (st === 'montada') {
+            const sameEvent = (effectiveEventId && row.event_id)
+                ? String(row.event_id) === String(effectiveEventId)
+                : (!effectiveEventId && !row.event_id && normEventName && String(row.event_name || '').trim().toLowerCase() === normEventName);
+            if (!sameEvent) {
+                return `Etiqueta #${lid} (${row.note_type}) já está montada em outro evento (${row.event_name || 'ativo'}).`;
+            }
+        }
+    }
+    return null;
+}
+
 // Libera etiquetas que saíram de uma montagem (removidas na edição ou montagem excluída):
 // 'montada' -> 'aguardando', SOMENTE se a etiqueta ainda estiver montada neste mesmo evento
 // (se já foi montada em outro evento, não mexe).
@@ -158,6 +201,13 @@ router.post('/', async (req, res) => {
         }
 
         const effectiveEventId = (event_id && String(event_id).trim() !== '') ? String(event_id).trim() : randomUUID();
+        const assembledIdsToCheck = [...new Set(extractLabelIds(scanned_labels))];
+        if (assembledIdsToCheck.length > 0) {
+            const validationErr = await validateAssembledLabelsInCofre(assembledIdsToCheck, new Set(), effectiveEventId, event_name);
+            if (validationErr) {
+                return res.status(400).json({ error: validationErr });
+            }
+        }
         const scannedLabelsJson = typeof scanned_labels === 'string' ? scanned_labels : JSON.stringify(scanned_labels);
         const boxes = box_count || 0;
         const boxDataJson = box_data ? (typeof box_data === 'string' ? box_data : JSON.stringify(box_data)) : '[]';
@@ -272,6 +322,14 @@ router.put('/:id', async (req, res) => {
         const effectiveEventId = (event_id && String(event_id).trim() !== '')
             ? String(event_id).trim()
             : (existingRecord.event_id || randomUUID());
+        const prevOwnedSet = new Set(extractLabelIds(existingRecord.scanned_labels));
+        const nextAssembledIds = [...new Set(extractLabelIds(scanned_labels))];
+        if (nextAssembledIds.length > 0) {
+            const validationErr = await validateAssembledLabelsInCofre(nextAssembledIds, prevOwnedSet, effectiveEventId, event_name);
+            if (validationErr) {
+                return res.status(400).json({ error: validationErr });
+            }
+        }
         const scannedLabelsJson = typeof scanned_labels === 'string' ? scanned_labels : JSON.stringify(scanned_labels);
         const newTotalValue = parseFloat(total_value);
         const boxes = box_count !== undefined ? box_count : (existingRecord.box_count || 0);
