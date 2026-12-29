@@ -107,7 +107,7 @@ const calculoTrocoModule = {
           <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem;">
             <div class="input-group" style="margin-bottom: 0;">
               <label style="font-size: 0.75rem; margin-bottom: 2px;">Fluxo Espécie</label>
-              <input type="text" id="ct-b3" value="Médio" placeholder="Digite..." autocomplete="off" list="fluxoEspecieList" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
+              <input type="text" id="ct-b3" value="Médio" placeholder="Digite..." autocomplete="off" list="fluxoEspecieList" style="padding: 0.35rem 0.5rem; font-size: 0.85rem; color-scheme: dark;">
               <datalist id="fluxoEspecieList">
                 <option value="Muito Alto"></option>
                 <option value="Alto"></option>
@@ -384,11 +384,11 @@ const calculoTrocoModule = {
 
           <div class="input-group" style="margin-bottom: 0.65rem;">
             <label style="font-size: 0.8rem;">Fluxo Espécie do Produtor</label>
-            <select id="ct-suggestProdFluxo" style="width: 100%; padding: 0.52rem 0.6rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-size: 0.88rem; box-sizing: border-box;">
-              <option value="Muito Alto">Muito Alto</option>
-              <option value="Alto">Alto</option>
-              <option value="Médio" selected>Médio</option>
-              <option value="Baixo">Baixo</option>
+            <select id="ct-suggestProdFluxo" style="width: 100%; padding: 0.52rem 0.6rem; border-radius: 6px; border: 1px solid var(--border-color); background-color: #171717; color: #f1f5f9; color-scheme: dark; font-size: 0.88rem; box-sizing: border-box;">
+              <option value="Muito Alto" style="background-color: #171717; color: #f1f5f9;">Muito Alto</option>
+              <option value="Alto" style="background-color: #171717; color: #f1f5f9;">Alto</option>
+              <option value="Médio" selected style="background-color: #171717; color: #f1f5f9;">Médio</option>
+              <option value="Baixo" style="background-color: #171717; color: #f1f5f9;">Baixo</option>
             </select>
           </div>
 

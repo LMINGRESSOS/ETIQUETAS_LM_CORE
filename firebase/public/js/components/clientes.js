@@ -81,11 +81,11 @@ const clientesModule = {
                         <span id="cliente-fluxo-dot-${client.id}" class="clientes-fluxo-dot" style="background: ${fluxoColor};"></span>
                         Fluxo Espécie:
                     </span>
-                    <select id="cliente-fluxo-sel-${client.id}" class="cliente-fluxo-select" onchange="clientesModule.updateClientFluxo('${client.id}', this.value)" style="border-left: 3px solid ${fluxoColor};">
-                        <option value="Muito Alto" ${fluxo === 'Muito Alto' ? 'selected' : ''}>Muito Alto</option>
-                        <option value="Alto" ${fluxo === 'Alto' ? 'selected' : ''}>Alto</option>
-                        <option value="Médio" ${fluxo === 'Médio' ? 'selected' : ''}>Médio</option>
-                        <option value="Baixo" ${fluxo === 'Baixo' ? 'selected' : ''}>Baixo</option>
+                    <select id="cliente-fluxo-sel-${client.id}" class="cliente-fluxo-select" onchange="clientesModule.updateClientFluxo('${client.id}', this.value)" style="border-left: 3px solid ${fluxoColor}; background-color: #171717; color: #f1f5f9; color-scheme: dark;">
+                        <option value="Muito Alto" style="background-color: #171717; color: #f1f5f9;" ${fluxo === 'Muito Alto' ? 'selected' : ''}>Muito Alto</option>
+                        <option value="Alto" style="background-color: #171717; color: #f1f5f9;" ${fluxo === 'Alto' ? 'selected' : ''}>Alto</option>
+                        <option value="Médio" style="background-color: #171717; color: #f1f5f9;" ${fluxo === 'Médio' ? 'selected' : ''}>Médio</option>
+                        <option value="Baixo" style="background-color: #171717; color: #f1f5f9;" ${fluxo === 'Baixo' ? 'selected' : ''}>Baixo</option>
                     </select>
                 </div>
             </div>

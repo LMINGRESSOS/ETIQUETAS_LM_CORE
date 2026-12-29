@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles/main.css?v=20261224_1146">
+  <link rel="stylesheet" href="/styles/main.css?v=20261229_1515">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels" defer></script>
@@ -617,11 +617,11 @@
           </div>
           <div class="input-group" style="margin-top: 0.5rem;">
             <label>Fluxo Espécie do Parceiro</label>
-            <select id="cliente-modalFluxo" style="width: 100%; padding: 0.55rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); font-size: 0.9rem;">
-              <option value="Muito Alto">Muito Alto</option>
-              <option value="Alto">Alto</option>
-              <option value="Médio" selected>Médio</option>
-              <option value="Baixo">Baixo</option>
+            <select id="cliente-modalFluxo" style="width: 100%; padding: 0.55rem; border-radius: 6px; border: 1px solid var(--border-color); background-color: #171717; color: #f1f5f9; color-scheme: dark; font-size: 0.9rem;">
+              <option value="Muito Alto" style="background-color: #171717; color: #f1f5f9;">Muito Alto</option>
+              <option value="Alto" style="background-color: #171717; color: #f1f5f9;">Alto</option>
+              <option value="Médio" selected style="background-color: #171717; color: #f1f5f9;">Médio</option>
+              <option value="Baixo" style="background-color: #171717; color: #f1f5f9;">Baixo</option>
             </select>
           </div>
           
@@ -641,11 +641,11 @@
               <h2 style="margin: 0;">Parceiro: <span id="b2bPartnerName" style="color: var(--primary);"></span></h2>
               <div style="display: inline-flex; align-items: center; gap: 0.45rem; background: var(--bg-surface); padding: 0.35rem 0.65rem; border-radius: 6px; border: 1px solid var(--border-color);">
                 <label for="b2bPartnerFluxoSelect" style="margin: 0; font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">Fluxo:</label>
-                <select id="b2bPartnerFluxoSelect" onchange="clientesModule.updateClientFluxo(b2b.currentClientId, this.value)" style="padding: 0.22rem 0.5rem; border-radius: 5px; border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-color); font-size: 0.82rem; font-weight: 700; cursor: pointer;">
-                  <option value="Muito Alto">Muito Alto</option>
-                  <option value="Alto">Alto</option>
-                  <option value="Médio">Médio</option>
-                  <option value="Baixo">Baixo</option>
+                <select id="b2bPartnerFluxoSelect" onchange="clientesModule.updateClientFluxo(b2b.currentClientId, this.value)" style="padding: 0.22rem 0.5rem; border-radius: 5px; border: 1px solid var(--border-color); background-color: #171717; color: #f1f5f9; color-scheme: dark; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                  <option value="Muito Alto" style="background-color: #171717; color: #f1f5f9;">Muito Alto</option>
+                  <option value="Alto" style="background-color: #171717; color: #f1f5f9;">Alto</option>
+                  <option value="Médio" style="background-color: #171717; color: #f1f5f9;">Médio</option>
+                  <option value="Baixo" style="background-color: #171717; color: #f1f5f9;">Baixo</option>
                 </select>
               </div>
               <button class="btn" onclick="b2b.editCurrentPartner()" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-color); padding: 0.5rem; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Editar Parceiro">✏</button>
@@ -2384,8 +2384,8 @@
   <script src="/js/components/fluxo.js?v=20261122_1922"></script>
   <script src="/js/data/fluxoData.js?v=20261221_1515"></script>
   <script src="/js/components/extrato.js?v=20261122_1905"></script>
-  <script src="/js/components/calculoTroco.js?v=20261224_1045"></script>
-  <script src="/js/components/clientes.js?v=20261224_1146"></script>
+  <script src="/js/components/calculoTroco.js?v=20261229_1515"></script>
+  <script src="/js/components/clientes.js?v=20261229_1515"></script>
   <script src="/js/components/b2b.js?v=20261210_1650"></script>
   <script src="/js/components/blacklist.js?v=20261120_1010"></script>
   <script src="/js/components/calendario.js?v=20261127_1440"></script>

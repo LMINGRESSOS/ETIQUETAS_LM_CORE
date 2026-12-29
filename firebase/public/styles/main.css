@@ -1523,9 +1523,27 @@ input[type="text"]:not(#username), input[type="search"], textarea { text-transfo
   padding: 0.25rem 0.5rem;
   border-radius: 6px;
   border: 1px solid var(--border-color);
-  background: var(--bg-surface, var(--bg-card));
-  color: var(--text-primary);
+  background-color: #171717;
+  color: #f1f5f9;
+  color-scheme: dark;
   font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
+}
+
+#ct-suggestProdFluxo,
+#cliente-modalFluxo,
+#b2bPartnerFluxoSelect,
+.cliente-fluxo-select {
+  background-color: #171717;
+  color: #f1f5f9;
+  color-scheme: dark;
+}
+
+#ct-suggestProdFluxo option,
+#cliente-modalFluxo option,
+#b2bPartnerFluxoSelect option,
+.cliente-fluxo-select option {
+  background-color: #171717;
+  color: #f1f5f9;
 }
