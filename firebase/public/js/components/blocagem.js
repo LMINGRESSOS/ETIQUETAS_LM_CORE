@@ -21,6 +21,7 @@ const blocagem = {
     _auditoriaCatalogPromise: null,
     _auditoriaSubmitting: false,
     _audioCtx: null,
+    _ptVoice: undefined,
 
     init() {
         const now = new Date();
@@ -714,6 +715,51 @@ const blocagem = {
         } catch (e) {}
     },
 
+    _getSpokenBlockType(noteType) {
+        const norm = this._normalizeNoteType(noteType) || String(noteType || '').toLowerCase().trim();
+        if (norm === '2') return '2';
+        if (norm === '5') return '5';
+        if (norm === '10') return '10';
+        if (norm === 'bloco') return 'Bloco';
+        if (norm === 'moedas') return 'Moedas';
+        if (norm === 'moedas_miudas') return 'Moedas Miúdas';
+        return String(noteType || '');
+    },
+
+    _speakAuditoriaBlockType(noteType) {
+        const texto = this._getSpokenBlockType(noteType);
+        if (!texto) return;
+
+        setTimeout(() => {
+            try {
+                if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+
+                // Cancelar fala anterior para não acumular fila em leituras rápidas
+                window.speechSynthesis.cancel();
+
+                const utterance = new SpeechSynthesisUtterance(texto);
+                utterance.lang = 'pt-BR';
+                utterance.rate = 1.2;
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
+
+                if (!this._ptVoice) {
+                    const voices = window.speechSynthesis.getVoices();
+                    if (voices && voices.length > 0) {
+                        this._ptVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('pt-br'))
+                            || voices.find(v => v.lang && v.lang.toLowerCase().startsWith('pt'))
+                            || null;
+                    }
+                }
+                if (this._ptVoice) {
+                    utterance.voice = this._ptVoice;
+                }
+
+                window.speechSynthesis.speak(utterance);
+            } catch (e) {}
+        }, 0);
+    },
+
     _setAuditoriaFeedback(messageHtml, level = 'neutral') {
         const el = document.getElementById('blocagemAuditoriaFeedback');
         if (!el) return;
@@ -758,6 +804,9 @@ const blocagem = {
         }
 
         this._prefetchAuditoriaCatalog();
+        if (window.speechSynthesis) {
+            try { window.speechSynthesis.getVoices(); } catch (e) {}
+        }
         this.renderAuditoriaModalState();
         this._setAuditoriaFeedback(
             this.auditoriaScannedLabels.length > 0
@@ -778,6 +827,9 @@ const blocagem = {
 
     closeAuditoriaModal() {
         if (this._auditoriaSubmitting) return;
+        if (window.speechSynthesis) {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
         const modal = document.getElementById('blocagemAuditoriaModal');
         if (modal) modal.classList.remove('active');
     },
@@ -877,6 +929,7 @@ const blocagem = {
         if (tokens.length === 1) {
             if (addedCount === 1 && lastAdded && !lastAdded.duplicate) {
                 this._playAuditoriaBeep('success');
+                this._speakAuditoriaBlockType(lastAdded.entry.note_type);
                 const valFmt = lastAdded.cfg.unitValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
                 this._setAuditoriaFeedback(
                     `✅ Lida: <strong>#${lastAdded.entry.id}</strong> (${app.escapeHtml(lastAdded.entry.code)}) — <strong>${lastAdded.cfg.label}</strong> (${valFmt})`,
