@@ -1105,6 +1105,14 @@ const desmontagem = {
                     </div>
                 `;
 
+                const transactedHtml = !isSobra ? `
+                    <div style="margin-bottom: 0.6rem;">
+                        <label style="display: block; font-weight: bold; font-size: 0.86rem; margin-bottom: 0.25rem; color: var(--text-color);">💵 Valor Total Transacionado em Dinheiro</label>
+                        <input type="text" id="conclusionTransactedInput" placeholder="R$ 0,00" style="width: 100%; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 0.92rem; box-sizing: border-box;">
+                        <p id="conclusionToleranceMsg" style="display: none; margin: 0.25rem 0 0 0; font-size: 0.78rem; color: var(--text-muted);"></p>
+                    </div>
+                ` : '';
+
                 extraHtml = `
                     <div style="background: ${alertColor}; border-left: 4px solid ${borderColor}; padding: 0.55rem 0.8rem; margin-bottom: 0.6rem; border-radius: 4px;">
                         <h4 style="margin: 0 0 0.25rem 0; font-size: 0.9rem; color: ${borderColor};">${alertTitle}</h4>
@@ -1115,11 +1123,7 @@ const desmontagem = {
                         </div>
                     </div>
 
-                    <div style="margin-bottom: 0.6rem;">
-                        <label style="display: block; font-weight: bold; font-size: 0.86rem; margin-bottom: 0.25rem; color: var(--text-color);">💵 Valor Total Transacionado em Dinheiro</label>
-                        <input type="text" id="conclusionTransactedInput" placeholder="R$ 0,00" style="width: 100%; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 0.92rem; box-sizing: border-box;">
-                        <p id="conclusionToleranceMsg" style="display: none; margin: 0.25rem 0 0 0; font-size: 0.78rem; color: var(--text-muted);"></p>
-                    </div>
+                    ${transactedHtml}
 
                     ${optionsHtml}
 
@@ -1289,7 +1293,8 @@ const desmontagem = {
 
                 if (hasBreakage) {
                     const isSobra = falta < 0;
-                    const transactedStr = document.getElementById('conclusionTransactedInput').value;
+                    const transactedInputEl = document.getElementById('conclusionTransactedInput');
+                    const transactedStr = (!isSobra && transactedInputEl) ? transactedInputEl.value : '';
                     let val = transactedStr.replace(/\D/g, '');
                     if (val === '') val = '0';
                     transactedValue = parseInt(val, 10) / 100;
@@ -1329,12 +1334,14 @@ const desmontagem = {
                         justText = rawJustification || (isSobra ? 'Sobra registrada' : 'Falta dentro da tolerância (Automático)');
                     }
                     const label = isSobra ? 'Sobra' : 'Falta';
-                    justification = `[${label}: R$ ${absFalta.toFixed(2)} | Transacionado: R$ ${transactedValue.toFixed(2)} | Tolerância: R$ ${tolerance.toFixed(2)}] ` + justText;
+                    justification = isSobra
+                        ? `[${label}: R$ ${absFalta.toFixed(2)}] ` + justText
+                        : `[${label}: R$ ${absFalta.toFixed(2)} | Transacionado: R$ ${transactedValue.toFixed(2)} | Tolerância: R$ ${tolerance.toFixed(2)}] ` + justText;
                 }
 
                 const toleranceCalc = transactedValue * 0.0025;
                 overlay.remove();
-                resolve({ selectedManagerIds, transactedValue, justification, isTeamPayment, isNegativeClosing, breakageValue: hasBreakage ? Math.abs(falta) : 0, toleranceValue: hasBreakage ? toleranceCalc : 0, withinTolerance: hasBreakage ? (Math.abs(falta) <= toleranceCalc) : null });
+                resolve({ selectedManagerIds, transactedValue, justification, isTeamPayment, isNegativeClosing, breakageValue: hasBreakage ? Math.abs(falta) : 0, toleranceValue: (hasBreakage && falta > 0) ? toleranceCalc : 0, withinTolerance: (hasBreakage && falta > 0) ? (Math.abs(falta) <= toleranceCalc) : null });
             };
 
             document.getElementById('managerConclusionCancel').onclick = () => {
