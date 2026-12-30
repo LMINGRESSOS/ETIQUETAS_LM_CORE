@@ -1065,7 +1065,7 @@ const desmontagem = {
             overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:10000;display:flex;align-items:center;justify-content:center;';
 
             const modal = document.createElement('div');
-            modal.style.cssText = 'background:var(--bg-card, #1e1e1e);border-radius:12px;padding:1.5rem;max-width:500px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.5);border:1px solid var(--border-color, #333);max-height: 90vh;overflow-y: auto;';
+            modal.style.cssText = 'background:var(--bg-card, #1e1e1e);border-radius:12px;padding:1rem 1.25rem;max-width:560px;width:92%;box-shadow:0 8px 32px rgba(0,0,0,0.5);border:1px solid var(--border-color, #333);max-height:94vh;overflow-y:auto;';
 
             let extraHtml = '';
             if (hasBreakage) {
@@ -1076,64 +1076,73 @@ const desmontagem = {
                 const alertTitle = isSobra ? '📈 Atenção: Sobra Identificada' : '⚠️ Atenção: Quebra/Falta Identificada';
                 const diffLabel = isSobra ? 'Sobra' : 'Falta';
                 const diffColor = isSobra ? 'var(--success-color)' : 'var(--error-color)';
-                const teamPaymentHtml = !isSobra ? `
-                    <div style="margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.6rem;">
-                        <label for="conclusionTeamPaymentCheckbox" style="display: flex; align-items: center; gap: 0.65rem; padding: 0.75rem 0.9rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-tertiary); cursor: pointer; user-select: none;">
-                            <input type="checkbox" id="conclusionTeamPaymentCheckbox" style="width: 18px; height: 18px; cursor: pointer; accent-color: var(--primary);">
-                            <div>
-                                <strong style="color: var(--text-color); font-size: 0.95rem;">👷 Pagamento Equipe</strong>
-                                <div style="font-size: 0.78rem; color: var(--text-muted);">Retirada para pagamento de equipe (retira a obrigatoriedade da justificativa).</div>
-                            </div>
-                        </label>
-                        <label for="conclusionNegativeClosingCheckbox" style="display: flex; align-items: center; gap: 0.65rem; padding: 0.75rem 0.9rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-tertiary); cursor: pointer; user-select: none;">
-                            <input type="checkbox" id="conclusionNegativeClosingCheckbox" style="width: 18px; height: 18px; cursor: pointer; accent-color: #f59e0b;">
-                            <div>
-                                <strong style="color: var(--text-color); font-size: 0.95rem;">📉 Fechamento Negativo</strong>
-                                <div style="font-size: 0.78rem; color: var(--text-muted);">Retorno / fechamento negativo do evento (retira a obrigatoriedade da justificativa).</div>
+                const optionsHtml = isSobra ? `
+                    <div style="margin-bottom: 0.55rem;">
+                        <label for="conclusionUnjustifiedSurplusCheckbox" style="display: flex; align-items: center; gap: 0.55rem; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); cursor: pointer; user-select: none;">
+                            <input type="checkbox" id="conclusionUnjustifiedSurplusCheckbox" style="width: 16px; height: 16px; cursor: pointer; accent-color: var(--success-color, #2ecc71); flex-shrink: 0;">
+                            <div style="line-height: 1.2;">
+                                <strong style="color: var(--text-color); font-size: 0.88rem;">Sobra não justificada</strong>
+                                <span style="font-size: 0.76rem; color: var(--text-muted); margin-left: 0.3rem;">(preenche a justificativa automaticamente)</span>
                             </div>
                         </label>
                     </div>
-                ` : '';
+                ` : `
+                    <div style="margin-bottom: 0.55rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                        <label for="conclusionTeamPaymentCheckbox" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.65rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); cursor: pointer; user-select: none;">
+                            <input type="checkbox" id="conclusionTeamPaymentCheckbox" style="width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary); flex-shrink: 0;">
+                            <div style="line-height: 1.15;">
+                                <strong style="color: var(--text-color); font-size: 0.84rem;">👷 Pagamento Equipe</strong>
+                                <div style="font-size: 0.72rem; color: var(--text-muted);">Justificativa opcional</div>
+                            </div>
+                        </label>
+                        <label for="conclusionNegativeClosingCheckbox" style="display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.65rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); cursor: pointer; user-select: none;">
+                            <input type="checkbox" id="conclusionNegativeClosingCheckbox" style="width: 16px; height: 16px; cursor: pointer; accent-color: #f59e0b; flex-shrink: 0;">
+                            <div style="line-height: 1.15;">
+                                <strong style="color: var(--text-color); font-size: 0.84rem;">📉 Fechamento Negativo</strong>
+                                <div style="font-size: 0.72rem; color: var(--text-muted);">Justificativa opcional</div>
+                            </div>
+                        </label>
+                    </div>
+                `;
 
                 extraHtml = `
-                    <div style="background: ${alertColor}; border-left: 4px solid ${borderColor}; padding: 1rem; margin-bottom: 1rem; border-radius: 4px;">
-                        <h4 style="margin: 0 0 0.5rem 0; color: ${borderColor};">${alertTitle}</h4>
-                        <p style="margin: 0 0 0.5rem 0; font-size: 0.9rem;">
-                            Valor Montado: <strong>R$ ${totalMontado.toFixed(2)}</strong><br>
-                            Valor Desmontado: <strong>R$ ${projectedFinalTotal.toFixed(2)}</strong><br>
-                            ${diffLabel}: <strong style="color: ${diffColor};">R$ ${absFalta.toFixed(2)}</strong>
-                        </p>
+                    <div style="background: ${alertColor}; border-left: 4px solid ${borderColor}; padding: 0.55rem 0.8rem; margin-bottom: 0.6rem; border-radius: 4px;">
+                        <h4 style="margin: 0 0 0.25rem 0; font-size: 0.9rem; color: ${borderColor};">${alertTitle}</h4>
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; font-size: 0.85rem;">
+                            <span>Valor Montado: <strong>R$ ${totalMontado.toFixed(2)}</strong></span>
+                            <span>Valor Desmontado: <strong>R$ ${projectedFinalTotal.toFixed(2)}</strong></span>
+                            <span>${diffLabel}: <strong style="color: ${diffColor};">R$ ${absFalta.toFixed(2)}</strong></span>
+                        </div>
                     </div>
 
-                    <div style="margin-bottom: 1rem;">
-                        <label style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">💵 Valor Total Transacionado em Dinheiro</label>
-                        <input type="text" id="conclusionTransactedInput" placeholder="R$ 0,00" style="width: 100%; padding: 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 1rem;">
-                        <p id="conclusionToleranceMsg" style="margin: 0.5rem 0 0 0; font-size: 0.85rem; color: var(--text-muted);"></p>
+                    <div style="margin-bottom: 0.6rem;">
+                        <label style="display: block; font-weight: bold; font-size: 0.86rem; margin-bottom: 0.25rem; color: var(--text-color);">💵 Valor Total Transacionado em Dinheiro</label>
+                        <input type="text" id="conclusionTransactedInput" placeholder="R$ 0,00" style="width: 100%; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 0.92rem; box-sizing: border-box;">
+                        <p id="conclusionToleranceMsg" style="display: none; margin: 0.25rem 0 0 0; font-size: 0.78rem; color: var(--text-muted);"></p>
                     </div>
 
-                    ${teamPaymentHtml}
+                    ${optionsHtml}
 
-                    <div style="margin-bottom: 1rem;">
-                        <label id="conclusionJustificationLabel" style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">📝 Justificativa <span style="color: var(--error-color);">(Obrigatória)</span></label>
-                        <textarea id="conclusionJustificationInput" rows="3" placeholder="${isSobra ? 'Explique o motivo da sobra...' : 'Explique o motivo da quebra...'}" style="width: 100%; padding: 0.8rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 1rem; resize: vertical; box-sizing: border-box;"></textarea>
+                    <div style="margin-bottom: 0.6rem;">
+                        <label id="conclusionJustificationLabel" style="display: block; font-weight: bold; font-size: 0.86rem; margin-bottom: 0.25rem; color: var(--text-color);">📝 Justificativa <span style="color: var(--error-color);">(Obrigatória)</span></label>
+                        <textarea id="conclusionJustificationInput" rows="2" placeholder="${isSobra ? 'Explique o motivo da sobra...' : 'Explique o motivo da quebra...'}" style="width: 100%; padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-color); font-size: 0.9rem; resize: none; box-sizing: border-box;"></textarea>
                     </div>
                 `;
             }
 
             modal.innerHTML = `
-                <h3 style="margin:0 0 1rem 0;color:var(--text-color, #fff);">✅ Concluir Desmontagem</h3>
+                <h3 style="margin:0 0 0.6rem 0;font-size:1.05rem;color:var(--text-color, #fff);">✅ Concluir Desmontagem</h3>
                 
                 ${extraHtml}
 
-                <div style="margin-bottom: 1.5rem;">
-                    <label style="display: block; font-weight: bold; margin-bottom: 0.5rem; color: var(--text-color);">👤 Gerente Responsável</label>
-                    <p style="margin:0 0 0.5rem 0;color:var(--text-muted, #aaa);font-size:0.85rem;">Selecione o gerente responsável pelo evento (opcional):</p>
+                <div style="margin-bottom: 0.75rem;">
+                    <label style="display: block; font-weight: bold; font-size: 0.86rem; margin-bottom: 0.25rem; color: var(--text-color);">👤 Gerente Responsável <span style="font-weight: normal; color: var(--text-muted, #aaa); font-size: 0.78rem;">(opcional)</span></label>
                     <div id="managerConclusionSelect"></div>
                 </div>
 
                 <div style="display:flex;gap:0.5rem;justify-content:flex-end;">
-                    <button id="managerConclusionCancel" class="btn btn-secondary" style="padding:0.6rem 1.2rem;">Cancelar</button>
-                    <button id="managerConclusionConfirm" class="btn btn-primary" style="padding:0.6rem 1.2rem;">Confirmar</button>
+                    <button id="managerConclusionCancel" class="btn btn-secondary" style="padding:0.45rem 1.1rem;font-size:0.9rem;">Cancelar</button>
+                    <button id="managerConclusionConfirm" class="btn btn-primary" style="padding:0.45rem 1.1rem;font-size:0.9rem;">Confirmar</button>
                 </div>
             `;
 
@@ -1147,6 +1156,36 @@ const desmontagem = {
                 const transactedInput = document.getElementById('conclusionTransactedInput');
                 const teamPaymentCb = document.getElementById('conclusionTeamPaymentCheckbox');
                 const negativeClosingCb = document.getElementById('conclusionNegativeClosingCheckbox');
+                const unjustifiedSurplusCb = document.getElementById('conclusionUnjustifiedSurplusCheckbox');
+                const justInputElInit = document.getElementById('conclusionJustificationInput');
+                const UNJUSTIFIED_SURPLUS_TEXT = 'SOBRA NÃO JUSTIFICADA';
+                let previousCustomSurplusText = '';
+
+                if (unjustifiedSurplusCb && justInputElInit) {
+                    if (this.editingId && this.editingUnjustifiedSurplus) {
+                        unjustifiedSurplusCb.checked = true;
+                        justInputElInit.value = UNJUSTIFIED_SURPLUS_TEXT;
+                    }
+                    unjustifiedSurplusCb.addEventListener('change', () => {
+                        if (unjustifiedSurplusCb.checked) {
+                            const current = justInputElInit.value.trim();
+                            if (current && current.toUpperCase() !== UNJUSTIFIED_SURPLUS_TEXT) {
+                                previousCustomSurplusText = justInputElInit.value;
+                            }
+                            justInputElInit.value = UNJUSTIFIED_SURPLUS_TEXT;
+                        } else {
+                            if (justInputElInit.value.trim().toUpperCase() === UNJUSTIFIED_SURPLUS_TEXT) {
+                                justInputElInit.value = previousCustomSurplusText || '';
+                            }
+                            justInputElInit.focus();
+                        }
+                    });
+                    justInputElInit.addEventListener('input', () => {
+                        if (unjustifiedSurplusCb.checked && justInputElInit.value.trim() === '') {
+                            unjustifiedSurplusCb.checked = false;
+                        }
+                    });
+                }
 
                 const updateBreakageUi = (fromInputEvent = false) => {
                     let rawDigits = transactedInput ? transactedInput.value.replace(/\D/g, '') : '';
@@ -1170,8 +1209,10 @@ const desmontagem = {
                     const reasonLabel = activeReasons.join(' + ');
 
                     if (isSobra) {
-                        if (hasTypedValue && msgEl) {
-                            msgEl.innerHTML = `<span style="color: var(--warning-color);">Sobra identificada. Justificativa obrigatória.</span>`;
+                        if (msgEl) {
+                            msgEl.innerHTML = hasTypedValue
+                                ? `<span style="color: var(--warning-color);">Sobra identificada. Justificativa obrigatória.</span>`
+                                : '';
                         }
                         if (justLabelEl) justLabelEl.innerHTML = '📝 Justificativa <span style="color: var(--error-color);">(Obrigatória)</span>';
                     } else if (hasExemption) {
@@ -1199,6 +1240,9 @@ const desmontagem = {
                             }
                             if (justLabelEl) justLabelEl.innerHTML = '📝 Justificativa <span style="color: var(--text-muted);">(Opcional)</span>';
                         }
+                    }
+                    if (msgEl) {
+                        msgEl.style.display = msgEl.innerHTML ? 'block' : 'none';
                     }
                 };
 
@@ -1251,7 +1295,11 @@ const desmontagem = {
                     transactedValue = parseInt(val, 10) / 100;
                     
                     const tolerance = transactedValue * 0.0025;
-                    const rawJustification = document.getElementById('conclusionJustificationInput').value.trim();
+                    let rawJustification = document.getElementById('conclusionJustificationInput').value.trim();
+                    const unjustifiedCb = document.getElementById('conclusionUnjustifiedSurplusCheckbox');
+                    if (isSobra && unjustifiedCb && unjustifiedCb.checked && !rawJustification) {
+                        rawJustification = 'SOBRA NÃO JUSTIFICADA';
+                    }
                     const teamCb = document.getElementById('conclusionTeamPaymentCheckbox');
                     const negCb = document.getElementById('conclusionNegativeClosingCheckbox');
                     isTeamPayment = !isSobra && Boolean(teamCb && teamCb.checked);
@@ -1424,6 +1472,7 @@ const desmontagem = {
         this.editingOriginalValue = 0;
         this.editingTeamPayment = false;
         this.editingNegativeClosing = false;
+        this.editingUnjustifiedSurplus = false;
         this.loadedAssemblies = [];
         this.activeManagerIds = [];
 
@@ -1567,6 +1616,7 @@ const desmontagem = {
         this.editingOriginalValue = 0;
         this.editingTeamPayment = false;
         this.editingNegativeClosing = false;
+        this.editingUnjustifiedSurplus = false;
         this.totalPreviousLooseChange = 0;
         this.looseChangeEntries = [];
         this.activeManagerIds = [];
@@ -2755,6 +2805,7 @@ const desmontagem = {
                 this.editingOriginalValue = parseFloat(d.total_value) || 0;
                 this.editingTeamPayment = Boolean(d.is_team_payment == 1 || d.is_team_payment === true || (d.justification && String(d.justification).includes('Pagamento Equipe')));
                 this.editingNegativeClosing = Boolean(d.is_negative_closing == 1 || d.is_negative_closing === true || (d.justification && String(d.justification).includes('Fechamento Negativo')));
+                this.editingUnjustifiedSurplus = Boolean(d.justification && /sobra n[aã]o justificada/i.test(String(d.justification)));
                 
                 this.totalDesmontadoAnterior = 0;
                 let evtInfo = null;
