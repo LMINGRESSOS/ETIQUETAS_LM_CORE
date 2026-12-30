@@ -183,8 +183,10 @@ const app = {
             if (!statusResponse.ok) return;
             const data = await statusResponse.json();
             
-            const previsao = data.previsao;
-            const sistemaCounts = data.sistema;
+            const previsao = data.previsao || {};
+            const sistemaCounts = data.sistema || {};
+            const montadaCounts = data.montada || {};
+            const cofreCounts = data.cofre || null;
 
             const tipos = [
                 { key: 'tipo_2',     type: '2',     label: 'Tipo 2',  color: '#3498db' },
@@ -200,10 +202,12 @@ const app = {
                 const previsto = parseInt(previsao[t.key], 10) || 0;
                 if (previsto === 0) continue;
                 
-                const sistema = sistemaCounts[t.key] || 0;
+                const cofre = (cofreCounts && cofreCounts[t.key] !== undefined)
+                    ? (Number(cofreCounts[t.key]) || 0)
+                    : Math.max(0, (Number(sistemaCounts[t.key]) || 0) - (Number(montadaCounts[t.key]) || 0));
                 
-                if (sistema < previsto) {
-                    alertas.push({ label: t.label, color: t.color, sistema, previsto, faltam: previsto - sistema });
+                if (cofre < previsto) {
+                    alertas.push({ label: t.label, color: t.color, cofre, previsto, faltam: previsto - cofre });
                 }
             }
 
@@ -223,10 +227,11 @@ const app = {
         let html = '';
         alertas.forEach(a => {
             const color = a.color || 'var(--warning-color)';
+            const cofre = a.cofre !== undefined ? a.cofre : (a.sistema || 0);
             html += `
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0.6rem; background: var(--bg-secondary); border-radius: 8px; margin-bottom: 0.4rem; border-left: 3px solid ${color}; font-size: 0.95rem;">
                     <strong style="color: ${color};">${a.label}</strong>
-                    <span>Sistema: <strong>${a.sistema}</strong> / Previsto: <strong>${a.previsto}</strong></span>
+                    <span>No Cofre: <strong>${cofre}</strong> / Previsto: <strong>${a.previsto}</strong></span>
                     <span style="color: var(--error-color); font-weight: 700;">Faltam ${a.faltam}</span>
                 </div>
             `;
